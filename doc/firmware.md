@@ -47,15 +47,38 @@ test/       host tests and the OCXO/GPS simulation model
 
 ### Display and controls
 
-Turn to switch status screens: time, date (both with state), lock history
-(time locked or in holdover, number of lock losses), frequency offset
-(`f ppb`, always signed, e.g. `+1.234`), EFC PWM, time error and loop
-time constant, u-blox qErr, satellites (used/in view, e.g. `Sat 9/23`, or `S45/120` above 99; distinct satellites over all constellations and signals, used from GSA where available) with fix quality and HDOP, satellites per
-constellation and per signal (see below), diagnostics,
-latitude, longitude, locator, altitude, calibration, version and uptime,
-unit ID. With the PPS-only reference, the time screen shows "PPS only"
-instead of the time, and the date, qErr, satellite and position screens
-are skipped.
+Turn to switch status screens. Some screens are compact expert screens
+with one-letter keys; the table explains every field (examples in the
+8x2 layout, top row / bottom row):
+
+| Screen | Example | Meaning |
+|---|---|---|
+| Time | `10:42:07` / `L  -0.4n` | Time of day (UTC + offset); state and time error |
+| Date | `11/12/26` / `L  -0.4n` | Date in the selected format; state and time error |
+| Lock | `L 2h03m` / `Unlck  0` | Time locked (`L`) or in holdover (`H`), or `Unlocked`; `Unlck`: how often the lock was lost since start-up (not lost PPS, see `M`) |
+| Frequency | `f ppb` / `-1.234` | Free-running OCXO offset at the calibrated PWM value, always signed |
+| EFC | `EFC PWM` / `50012` | Current EFC PWM value (0..65535) |
+| Phase | `x-0.4n` / `T300s` | Time error; current loop time constant tau |
+| qErr | `q-10.5ns` / `S-1 T` | Last u-blox qErr; `S` sign in use (`S+0` none), `?` pairing alarm, `T` timing firmware; see the qErr section |
+| GPS | `Sat34/49` / `Q1 H0.92` | Satellites used / in view (`S45/120` above 99); fix quality (GGA); HDOP |
+| Constellations, signals | `G 9/12`, `G L1  11` | See below |
+| Diagnostics | `O3 R0` / `E7 M2` | `O` PPS samples rejected as outliers, `R` timebase resynchronisations, `E` NMEA framing/checksum errors, `M` seconds without PPS (all since start-up) |
+| Latitude, longitude | `Lat` / `49.5973` | Degrees, 4 decimals (about 10 m; 3 west of -100 deg to fit 8 characters), negative south/west, `-` without fix |
+| Locator | `Locator` / `JN59NO` | Maidenhead locator |
+| Altitude | `Alt m` / `312.1` | Altitude above mean sea level (GGA) |
+| Calibration | `K1.52p` / `S20s E0` | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` last calibration error (0 none, codes under Operation); `No cal` without a calibration |
+| Version | `v1.0-dev` / `Up 2h03m` | Firmware version; uptime |
+| Unit ID | `Unit ID` / `3A7F21C4` | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
+
+State letters in the bottom row of time and date: `A` acquire, `T`
+tracking, `L` locked (each with the time error), `H` holdover (with its
+duration), `NoFix`, `No PPS`, `GPS ok`, `Cal` + stage (`C` coarse, `W`
+warm-up, `F` fine) + minutes. The time error is shown with one decimal
+below 10 ns (`-0.4n`), in whole ns up to 1 us (`-85n`), then in us
+(`+3.4u`) and ms (`+250m`).
+
+With the PPS-only reference, the time screen shows "PPS only" instead of
+the time, and the date, qErr, satellite and position screens are skipped.
 
 Satellite screens, two lines per page, turning continues through the
 pages:
@@ -67,10 +90,6 @@ pages:
   e.g. L1, L2CL, L5Q, G1, G2, E5a, E1BC, B1I, B1C, B2a), satellites
   tracked on it (with C/N0). Receivers without signal IDs (NMEA before
   4.10) show one line per constellation with `-` as signal.
-
-Diagnostics screen: `O` PPS samples rejected as outliers, `R` timebase
-resynchronisations, `E` NMEA framing/checksum errors, `M` seconds without
-PPS (all since start-up).
 
 Click opens the menu. Main level: UTC offset, date format, contrast,
 "Advanced", exit. Advanced: PPS output offset (ns, for cable and input

@@ -106,7 +106,7 @@ int main(void)
     app.mode = MODE_RUNNING; pll_start(&app.pll, &cfg, 1520, 50012); app.pwm = 50012;
     app.pll.state = PLL_ACQUIRE; app.phase_ps = 3400000; show("acquiring, +3.4 us");
     app.pll.state = PLL_TRACK; app.pll.tau = 120; app.phase_ps = -85000; show("tracking, -85 ns");
-    app.pll.state = PLL_LOCKED; app.pll.tau = 300; app.phase_ps = 3000; app.pll.integ_e6 = -1234000000LL;
+    app.pll.state = PLL_LOCKED; app.pll.tau = 300; app.phase_ps = -420; app.pll.integ_e6 = -1234000000LL;
     app.locked = true; app.locked_since_s = 0; app.uptime_s = 7380;
     gs.hdop_valid = true; gs.hdop_centi = 92; gs.position_valid = true; gs.lat_e7 = 495973000; gs.lon_e7 = 110043000;
     strcpy(gs.locator, "JN59NO"); gs.altitude_valid = true; gs.altitude_dm = 3121;
@@ -122,7 +122,7 @@ int main(void)
     app.mode = MODE_WAIT_GPS; app.pps_present = false; show("wait, no PPS");
     app.pps_present = true; show("wait, PPS present (10 s)");
     app.mode = MODE_CALIBRATING; app.cal.state = 3; app.cal.elapsed_s = 1500; show("calibration fine");
-    app.settings.cal_valid = 1; app.mode = MODE_RUNNING; app.pll.state = PLL_LOCKED; app.phase_ps = 2000;
+    app.settings.cal_valid = 1; app.mode = MODE_RUNNING; app.pll.state = PLL_LOCKED; app.phase_ps = 2370;
     app.locked = true; app.locked_since_s = 0; app.uptime_s = 7380;
     screens("locked, PPS only", 10);
 

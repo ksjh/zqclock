@@ -199,12 +199,16 @@ void ui_init(void)
 
 // ---------------------------------------------------------------- formatting
 
-// Time error with unit: "+12n", "-3.4u", "+250m"
+// Time error with unit: "+0.4n", "-9.9n", "+12n", "-3.4u", "+250m". One
+// decimal below 10 ns, where the qErr-corrected phase usually is
 static void fmt_phase(char* buf, size_t size, int64_t ps)
 {
     const int64_t a    = ps < 0 ? -ps : ps;
     const char    sign = ps < 0 ? '-' : '+';
-    if (a < 1000000LL) {
+    if (a < 9950LL) {
+        const long t = (long)((a + 50) / 100); // 0.1 ns, at most 99
+        snprintf(buf, size, "%c%ld.%ldn", sign, t / 10, t % 10);
+    } else if (a < 1000000LL) {
         snprintf(buf, size, "%c%ldn", sign, (long)((a + 500) / 1000));
     } else if (a < 1000000000LL) {
         const long t = (long)((a + 50000) / 100000);
@@ -309,7 +313,9 @@ static void draw_status(void)
             } else {
                 snprintf(r0, sizeof(r0), "Unlocked");
             }
-            snprintf(r1, sizeof(r1), "Lost%4lu", (unsigned long)app.lock_losses);
+            // Times the lock was lost (not lost PPS: that is M on the
+            // diagnostics screen)
+            snprintf(r1, sizeof(r1), "Unlck%3lu", (unsigned long)(app.lock_losses > 999u ? 999u : app.lock_losses));
             break;
         case SCR_FREQ:
             // Integrator frequency: the OCXO's free-running offset at pwm0
@@ -411,7 +417,13 @@ static void draw_status(void)
         case SCR_LON:
             snprintf(r0, sizeof(r0), "%s", screen == SCR_LAT ? "Lat" : "Lon");
             if (g->position_valid) {
-                fmt_fixed(r1, sizeof(r1), (screen == SCR_LAT ? g->lat_e7 : g->lon_e7) / 1000, 4);
+                const int32_t e4 = (screen == SCR_LAT ? g->lat_e7 : g->lon_e7) / 1000;
+                if (e4 <= -1000000) {
+                    // West of -100 deg: "-122.4194" would be 9 characters
+                    fmt_fixed(r1, sizeof(r1), e4 / 10, 3);
+                } else {
+                    fmt_fixed(r1, sizeof(r1), e4, 4);
+                }
             } else {
                 snprintf(r1, sizeof(r1), "-");
             }
