@@ -115,6 +115,15 @@ zqclock is a redesign, but it stands on the work of others:
 
 The git history of this repository includes that earlier firmware.
 
+### How zqclock was written
+
+All code and documentation of the zqclock redesign were written by an AI
+system, Anthropic's **Claude** (Claude Opus 5.5, via Claude Code); none of it
+was written by hand. ksjh set the requirements and design decisions and
+reviewed the results. Claude's commits are marked with a `Co-Authored-By:
+Claude` trailer. As stated above, the firmware has not yet been verified on
+real hardware.
+
 ## License
 
 GNU General Public License v3.0, see [`LICENSE.md`](LICENSE.md).
