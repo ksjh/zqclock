@@ -10,7 +10,7 @@ void settings_defaults(settings_t* s)
     s->cal_valid     = 0;
     s->pwm0          = 32768;
     s->utc_offset_h  = 0;
-    s->date_format   = 0;
+    s->date_format   = 4; // yy-mm-dd: year first, unlike any national format
     s->contrast      = 80;
     s->pps_offset_ns = 0;
     s->gps_baud      = 9600;
@@ -32,7 +32,7 @@ bool settings_sanitize(settings_t* s)
         changed  = true;        \
     }
     FIX(s->utc_offset_h >= -14 && s->utc_offset_h <= 14, utc_offset_h);
-    FIX(s->date_format <= 4, date_format);
+    FIX(s->date_format <= 5, date_format);
     FIX(s->contrast <= 100, contrast);
     FIX(s->pps_offset_ns > -1000000 && s->pps_offset_ns < 1000000, pps_offset_ns);
     FIX(s->gps_baud == 9600 || s->gps_baud == 19200 || s->gps_baud == 38400 || s->gps_baud == 57600

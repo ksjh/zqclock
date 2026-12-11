@@ -63,7 +63,7 @@ static const char* const item_names[] = {
 static const item_t level_main[]     = { I_UTC, I_DATE, I_CONTRAST, I_ADVANCED, I_EXIT };
 static const item_t level_advanced[] = { I_PPS_OFS, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_RECAL, I_BACK };
 
-static const char* const date_names[5] = { "dd/mm/yy", "mm/dd/yy", "yy/mm/dd", "dd.mm.yy", "yy-mm-dd" };
+static const char* const date_names[6] = { "dd/mm/yy", "mm/dd/yy", "yy/mm/dd", "dd.mm.yy", "yy-mm-dd", "yyyymmdd" };
 static const uint16_t    tau_values[]  = { 60, 120, 300, 600, 1200, 2400, 3600 };
 static const uint32_t    baud_values[] = { 9600, 19200, 38400, 57600, 115200 };
 
@@ -488,7 +488,7 @@ static void edit_value(int d)
             edit.utc_offset_h = (int8_t)(wrap(edit.utc_offset_h + 14 + d, 29) - 14);
             break;
         case I_DATE:
-            edit.date_format = (uint8_t)wrap(edit.date_format + d, 5);
+            edit.date_format = (uint8_t)wrap(edit.date_format + d, 6);
             break;
         case I_CONTRAST: {
             const int c   = edit.contrast + 5 * d;
@@ -536,7 +536,7 @@ static void draw_menu(void)
     char              r0[16], r1[24] = "";
     switch (it) {
         case I_UTC:      snprintf(r1, sizeof(r1), "%+dh", s->utc_offset_h); break;
-        case I_DATE:     snprintf(r1, sizeof(r1), "%s", date_names[s->date_format % 5]); break;
+        case I_DATE:     snprintf(r1, sizeof(r1), "%s", date_names[s->date_format % 6]); break;
         case I_CONTRAST: snprintf(r1, sizeof(r1), "%u%%", s->contrast); break;
         case I_PPS_OFS:  snprintf(r1, sizeof(r1), "%ldns", (long)s->pps_offset_ns); break;
         case I_TAU:      snprintf(r1, sizeof(r1), "%us", s->tau_max_s); break;

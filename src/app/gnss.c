@@ -153,10 +153,20 @@ static void put2(char* dst, unsigned v)
     dst[1] = (char)('0' + v % 10u);
 }
 
-// Formats 0..4 as in the original firmware: dd/mm/yy, mm/dd/yy, yy/mm/dd, dd.mm.yy, yy-mm-dd
+// Formats 0..4 as in the original firmware: dd/mm/yy, mm/dd/yy, yy/mm/dd,
+// dd.mm.yy, yy-mm-dd (default); 5: yyyymmdd (ISO 8601 basic format)
 static void format_date(const civil_time_t* t)
 {
     const unsigned yy = (unsigned)(t->year % 100);
+    if (date_format == 5) {
+        const unsigned y = (unsigned)t->year % 10000u;
+        put2(st.date, y / 100u);
+        put2(st.date + 2, y % 100u);
+        put2(st.date + 4, t->month);
+        put2(st.date + 6, t->day);
+        st.date[8] = '\0';
+        return;
+    }
     unsigned       a, b, c;
     char           sep = '/';
     switch (date_format) {

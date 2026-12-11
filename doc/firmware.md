@@ -54,7 +54,7 @@ with one-letter keys; the table explains every field (examples in the
 | Screen | Example | Meaning |
 |---|---|---|
 | Time | `10:42:07` / `L  -0.4n` | Time of day (UTC + offset); state and time error |
-| Date | `11/12/26` / `L  -0.4n` | Date in the selected format; state and time error |
+| Date | `26-12-11` / `L  -0.4n` | Date in the selected format (default `yy-mm-dd`); state and time error |
 | Lock | `L 2h03m` / `Unlck  0` | Time locked (`L`) or in holdover (`H`), or `Unlocked`; `Unlck`: how often the lock was lost since start-up (not lost PPS, see `M`) |
 | Frequency | `f ppb` / `-1.234` | Free-running OCXO offset at the calibrated PWM value, always signed |
 | EFC | `EFC PWM` / `50012` | Current EFC PWM value (0..65535) |
@@ -90,6 +90,12 @@ pages:
   e.g. L1, L2CL, L5Q, G1, G2, E5a, E1BC, B1I, B1C, B2a), satellites
   tracked on it (with C/N0). Receivers without signal IDs (NMEA before
   4.10) show one line per constellation with `-` as signal.
+
+Date formats (menu "Date"): `yy-mm-dd` (default; the hyphen marks year
+first, as in ISO 8601, and no national format uses it), `yyyymmdd` (ISO
+8601 basic format, the only unambiguous one that fits 8 characters),
+`dd.mm.yy`, `dd/mm/yy`, `mm/dd/yy`, `yy/mm/dd`. The full `yyyy-mm-dd`
+needs 10 characters and does not fit.
 
 Click opens the menu. Main level: UTC offset, date format, contrast,
 "Advanced", exit. Advanced: PPS output offset (ns, for cable and input

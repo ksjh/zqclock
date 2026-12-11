@@ -96,7 +96,7 @@ int main(void)
     app.mode = MODE_WAIT_GPS; fix = false; app.pps_present = false; show("wait, no fix, no PPS");
     app.pps_present = true; show("wait, PPS but no fix yet");
     strcpy(gs.time, "10:42:07"); fix = true; gs.fix_quality = 1; gs.sats = 34; view = 49; multi = true; show("wait, fix + PPS (10 s)");
-    strcpy(gs.date, "11/12/26");
+    strcpy(gs.date, "26-12-11");
     app.mode = MODE_CALIBRATING; app.cal.state = 0; app.cal.elapsed_s = 40; show("calibration coarse");
     app.cal.state = 2; app.cal.elapsed_s = 600; show("calibration warm-up");
     app.cal.state = 3; app.cal.elapsed_s = 1500; show("calibration fine");
