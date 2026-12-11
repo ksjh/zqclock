@@ -89,7 +89,7 @@ sentence is used instead:
 | Text id | When | Content |
 |---|---|---|
 | 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>` |
-| 91 | every second | `S=<state>;X=<time error ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>` |
+| 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
 | 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>` |
 | 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>` |
 | 94 | every 10 s, with TIM-TP only | `QS=<sign 1/-1/0>;QE=<last qErr ps>;QC=<corrected samples>;QA=<pairing alarms>` |
@@ -97,13 +97,31 @@ sentence is used instead:
 
 States: W wait for GPS, C calibrating, A acquire, T tracking, L locked,
 H holdover. X is the measured time error of the local timescale against the
-GPS PPS (positive: local clock ahead). F is the PLL's estimate of the
-free-running OCXO offset at the calibrated PWM value.
+GPS PPS (positive: local clock ahead), with one decimal: the qErr
+correction brings the scatter below 1 ns, and rounding to whole ns would
+then dominate the ADEV at short tau. X is limited to +-0.5 s and F to
++-1e-3. F is the PLL's estimate of the free-running OCXO offset at the
+calibrated PWM value.
+
+C counts the samples since start-up: one per second of the local
+timescale, including seconds without a PPS (those also raise M in 93). It
+starts at 1 and gives every sentence 91 its own second:
+
+- Consecutive sentences differ by 1. A larger step without a matching rise
+  of M means lines were lost on the serial link.
+- A logger needs to relate C to UTC only once (for example from the RMC
+  sentences of a few seconds); after that, each value belongs to exactly
+  one second, without the +-1 s ambiguity of pairing every line with the
+  nearest RMC. C restarts at 1 after a reset, which sentence 90 also
+  shows.
+
+The worst case of 91 (`S=H;X=-500000000.0;F=-999999.999;P=65535;T=65535;C=4294967295`)
+is exactly 61 characters, the limit for TXT text.
 
 Example:
 ```
 $ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4*16
-$ZQTXT,01,01,91,S=L;X=12;F=-1.234;P=50012;T=300*62
+$ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00
 $ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0*7F
 $ZQTXT,01,01,93,O=3;R=0;E=7;M=42*45
 ```

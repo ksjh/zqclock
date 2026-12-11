@@ -44,13 +44,23 @@ size_t status_build(char* out, size_t size, unsigned text_id, const status_repor
     char text[96];
     switch (text_id) {
         case STATUS_MAIN_TEXT_ID: {
-            // Time error in ns, limited to the range a phase can have (+-0.5 s)
-            int64_t ns = (r->phase_ps >= 0 ? r->phase_ps + 500 : r->phase_ps - 500) / 1000;
-            if (ns > 999999999) ns = 999999999;
-            if (ns < -999999999) ns = -999999999;
+            // Time error in 0.1 ns, rounded half away from zero and limited
+            // to the range a phase can have (+-0.5 s)
+            int64_t d = (r->phase_ps >= 0 ? r->phase_ps + 50 : r->phase_ps - 50) / 100;
+            if (d > 5000000000LL) d = 5000000000LL;
+            if (d < -5000000000LL) d = -5000000000LL;
+            const uint64_t a = (uint64_t)(d < 0 ? -d : d);
+            char           x[16];
+            snprintf(x, sizeof(x), "%s%lu.%u", d < 0 ? "-" : "", (unsigned long)(a / 10u), (unsigned)(a % 10u));
+            // Frequency limited to +-1e-3, far beyond any OCXO; keeps the
+            // worst case within the 61 text characters
+            int32_t ppt = r->freq_ppt;
+            if (ppt > 999999999) ppt = 999999999;
+            if (ppt < -999999999) ppt = -999999999;
             char f[16];
-            fmt_fixed(f, sizeof(f), r->freq_ppt, 3);
-            snprintf(text, sizeof(text), "S=%c;X=%ld;F=%s;P=%u;T=%u", r->state, (long)ns, f, r->pwm, r->tau_s);
+            fmt_fixed(f, sizeof(f), ppt, 3);
+            snprintf(text, sizeof(text), "S=%c;X=%s;F=%s;P=%u;T=%u;C=%lu", r->state, x, f, r->pwm, r->tau_s,
+                     (unsigned long)r->second);
             break;
         }
         case STATUS_GNSS_TEXT_ID: {

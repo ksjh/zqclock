@@ -46,6 +46,7 @@ static uint32_t     save_after_edge;
 static uint32_t     last_pwm0_save_s;
 static uint32_t     last_uptime_ms;
 static uint32_t     status_count;    // status reports sent
+static uint32_t     sample_count;    // samples fed: one per second of the local timescale
 
 // ---------------------------------------------------------------- settings
 
@@ -181,6 +182,7 @@ static bool reference_ok(void)
 static void feed(bool valid, int64_t phase_ps)
 {
     last_sample_ms = system_ms();
+    sample_count++;
 
     switch (app.mode) {
         case MODE_WAIT_GPS:
@@ -279,6 +281,7 @@ static void send_status(void)
     r.resyncs     = app.timebase_resyncs;
     r.nmea_errors = g->errors;
     r.missing_pps = app.missing_pps;
+    r.second      = sample_count;
     const qerr_t* q  = gnss_qerr();
     r.qerr_sign      = q->sign;
     r.qerr_last_ps   = q->last_q_ps;

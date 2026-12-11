@@ -52,11 +52,23 @@ int main(void)
     CHECK(strstr(s, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4") != NULL);
 
     // Typical status
-    status_report_t r = { 'L', 12345, -1234, 50012, 300, 12, 23, 1, 3600, 0, 3, 0, 7, 42, 'P', 0, 0, 0, 0, { 0 }, { 0 } };
+    status_report_t r = { 'L', 12345, -1234, 50012, 300, 12, 23, 1, 3600, 0, 3, 0, 7, 42, 'P', 0, 0, 0, 0, { 0 }, { 0 }, 86400 };
     n = status_build(s, sizeof(s), 91, &r);
     printf("%s", s);
     check_sentence(s, n, 91);
-    CHECK(strstr(s, "S=L;X=12;F=-1.234;P=50012;T=300*") != NULL);
+    CHECK(strstr(s, "S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*") != NULL);
+
+    // X rounding in 0.1 ns, half away from zero, with sign below 1 ns
+    const struct { int64_t ps; const char* x; } xr[] = {
+        { 0, "X=0.0;" }, { 49, "X=0.0;" }, { 50, "X=0.1;" }, { -49, "X=0.0;" }, { -50, "X=-0.1;" },
+        { -450, "X=-0.5;" }, { 999949, "X=999.9;" }, { 999950, "X=1000.0;" }, { -12345, "X=-12.3;" },
+    };
+    for (size_t i = 0; i < sizeof(xr) / sizeof(xr[0]); i++) {
+        r.phase_ps = xr[i].ps;
+        status_build(s, sizeof(s), 91, &r);
+        CHECK(strstr(s, xr[i].x) != NULL);
+    }
+    r.phase_ps = 12345;
     n = status_build(s, sizeof(s), 92, &r);
     printf("%s", s);
     check_sentence(s, n, 92);
@@ -85,15 +97,20 @@ int main(void)
     status_report_t w = { 'H', -500000000000LL, INT32_MIN, 65535, 65535, 255, 32767, 255,
                           UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX,
                           'G', -1, INT32_MIN, UINT32_MAX, UINT32_MAX,
-                          { 9999, 9999, 9999, 9999, 9999, 9999 }, { 9999, 9999, 9999, 9999, 9999, 9999 } };
+                          { 9999, 9999, 9999, 9999, 9999, 9999 }, { 9999, 9999, 9999, 9999, 9999, 9999 }, UINT32_MAX };
     for (unsigned id = 91; id <= 95; id++) {
         n = status_build(s, sizeof(s), id, &w);
         check_sentence(s, n, id);
     }
     // Phase beyond the 9-digit range is clamped
+    // The worst case of 91 is exactly at the limit
+    n = status_build(s, sizeof(s), 91, &w);
+    CHECK(strstr(s, ",91,S=H;X=-500000000.0;F=-999999.999;P=65535;T=65535;C=4294967295*") != NULL);
+    // Phase beyond +-0.5 s and frequency beyond +-1e-3 are clamped
     w.phase_ps = INT64_MAX / 2;
+    w.freq_ppt = INT32_MAX;
     n          = status_build(s, sizeof(s), 91, &w);
-    CHECK(strstr(s, "X=999999999;") != NULL);
+    CHECK(strstr(s, "X=500000000.0;F=999999.999;") != NULL);
 
     // Text rules: too long, reserved characters
     char long_text[70];

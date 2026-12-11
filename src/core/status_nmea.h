@@ -68,6 +68,7 @@ typedef struct {
     // used / in view, -1 if not reported
     int16_t  sys_used[6];
     int16_t  sys_view[6];
+    uint32_t second;       // sample counter, +1 per second of the local timescale
 } status_report_t;
 
 // Wraps text into a TXT sentence; returns its length, or 0 if the text is
