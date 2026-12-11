@@ -88,6 +88,9 @@ mode 1 with preload (contrast). zqclock uses the same channels.
   mode (HSEBYP not set), so the OCXO drives the oscillator circuit.
 - AFIO: JTAG off, SWD on (as in zqclock).
 
-zqclock runs at 70 MHz (HSE bypass × 7), within the specification. With
+zqclock runs at 70 MHz (HSE bypass × 7) by default, within the
+specification; the build option `ZQ_SYSCLK_MHZ=100` runs it at 100 MHz
+(× 10, APB1 50 MHz) like the stock firmware, see "System clock" in
+`doc/firmware.md`. With
 HSE bypass the OCXO must reach OSC_IN (pin 5); see the README for the
 wiring fix on units where it is soldered to OSC_OUT.
