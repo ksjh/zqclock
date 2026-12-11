@@ -101,7 +101,12 @@ Requirements: CMake ≥ 3.22 and `arm-none-eabi-gcc`.
 cmake -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build            # build/zqclock.elf and build/zqclock.bin
 
-cmake -S test -B build-test    # host tests (gcc, ASan/UBSan)
+# Optional: 100 MHz system clock (finer capture, beyond the MCU's
+# specification, as the stock firmware runs; see doc/firmware.md)
+cmake -B build-100 -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=100
+cmake --build build-100        # build-100/zqclock-100mhz.elf and .bin
+
+cmake -S test -B build-test    # host tests (gcc, ASan/UBSan); -DZQ_SYSCLK_MHZ=100 for that build
 cmake --build build-test
 ctest --test-dir build-test
 build-test/ui_preview          # prints the LCD screens for typical states

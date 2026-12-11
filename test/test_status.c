@@ -1,3 +1,4 @@
+#include "core/clock.h"
 #include "core/host_filter.h"
 #include "core/nmea.h"
 #include "core/status_nmea.h"
@@ -49,7 +50,8 @@ int main(void)
     n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u);
     printf("%s", s);
     check_sentence(s, n, 90);
-    CHECK(strstr(s, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4") != NULL);
+    CHECK(strstr(s, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=") != NULL);
+    CHECK(strstr(s, ZQ_SYSCLK_MHZ == 70 ? ";CK=70*" : ";CK=100*") != NULL);
 
     // Typical status
     status_report_t r = { 'L', 12345, -1234, 50012, 300, 12, 23, 1, 3600, 0, 3, 0, 7, 42, 'P', 0, 0, 0, 0, { 0 }, { 0 }, 86400, -1, 38400, 0, 5, 0, 1 };

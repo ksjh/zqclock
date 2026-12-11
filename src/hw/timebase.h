@@ -1,17 +1,18 @@
 /*
  * Timebase: PPS capture, PPS output, EFC and contrast PWM.
  *
- * TIM1  70 MHz, free-running 16 bit. CH1 captures the GPS PPS (PA8),
+ * TIM1  system clock, free-running 16 bit. CH1 captures the GPS PPS (PA8),
  *       CH2 is the EFC PWM (PA9), CH3 the contrast PWM (PA10). Its counter
  *       enable is TRGO, which starts TIM3 in the same cycle.
- * TIM3  70 MHz, free-running 16 bit, started by TIM1 (trigger mode). CH4
+ * TIM3  system clock, free-running 16 bit, started by TIM1 (trigger mode). CH4
  *       drives the PPS output (PB1) by output compare. TRGO = update.
  * TIM2  counts TIM3 overflows (external clock mode 1 from ITR2), so
- *       TIM2:TIM3 is a 32-bit 70 MHz timebase (wraps every 61 s). The CH1
+ *       TIM2:TIM3 is a 32-bit timebase at the system clock (wraps every
+ *       61 s at 70 MHz, 43 s at 100 MHz). The CH1
  *       compare interrupt arms the PPS output in the overflow period of the
  *       edge (see ts_arm_plan).
  *
- * Local timescale: second boundaries every 70e6 ticks of TIM2:TIM3. The
+ * Local timescale: second boundaries every TS_TICKS_PER_SECOND ticks of TIM2:TIM3. The
  * output edge is a boundary plus the configured offset. TIM3 runs a few
  * ticks behind TIM1 (trigger delay); this constant is part of that offset.
  *

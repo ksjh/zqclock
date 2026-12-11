@@ -1,10 +1,12 @@
 /*
- * Arithmetic of the local timescale on a 70 MHz tick counter.
+ * Arithmetic of the local timescale on a tick counter at the system clock
+ * (core/clock.h: 70 MHz, or 100 MHz as a build option).
  *
  * Phase from 16-bit captures: between two GPS PPS captures exactly
- * k * 70e6 + d ticks pass, where d is the phase change (|d| << 2^15 for
- * any usable oscillator: 32767 ticks in k seconds is 468 us). Since
- * 70e6 mod 2^16 = 7552, d = int16(cap - prev - k * 7552). This needs no
+ * k * f + d ticks pass, where d is the phase change (|d| << 2^15 for any
+ * usable oscillator: 32767 ticks are 468 us at 70 MHz, 328 us at 100 MHz).
+ * With m = f mod 2^16 (7552 at 70 MHz, 57600 at 100 MHz),
+ * d = int16(cap - prev - k * m). This needs no
  * overflow counting and no interrupt latency guarantee: the capture
  * register holds the value until it is read, so the interrupt may run late,
  * e.g. while flash is being erased.
@@ -18,28 +20,33 @@
 #ifndef TIMESCALE_H
 #define TIMESCALE_H
 
+#include "clock.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
-#define TS_TICKS_PER_SECOND 70000000L
-#define TS_MAX_GAP_S        400 // beyond this, d could exceed the 16-bit range at 1 ppm
+#define TS_TICKS_PER_SECOND ZQ_SYSCLK_HZ
+// Beyond this gap d could exceed the 16-bit range at 1 ppm (468 s at
+// 70 MHz, 328 s at 100 MHz, with some margin)
+#define TS_MAX_GAP_S        (ZQ_SYSCLK_MHZ == 70 ? 400 : 280)
 #define TS_MISMATCH_LIMIT   3
 
 // Phase change in ticks between two captures `seconds` apart.
 int32_t ts_phase_delta(uint16_t cap, uint16_t prev_cap, uint32_t seconds);
 
-// Conversions; 1 tick = 1e12 / 70e6 ps = 100000/7 ps (14285.714 ps), rounded
+// Conversions; 1 tick = 1e6 / f[MHz] ps (14285.714 ps at 70 MHz, 10000 ps
+// at 100 MHz), rounded
 int64_t ts_ticks_to_ps(int64_t ticks);
 int64_t ts_ps_to_ticks(int64_t ps);
 
-// Reduces a tick difference to (-35e6, 35e6], i.e. modulo one second
+// Reduces a tick difference to (-f/2, f/2], i.e. modulo one second
 int64_t ts_wrap_second(int64_t ticks);
 
 // Raw capture data from the driver
 typedef struct {
     uint16_t cap16;           // TIM1 capture register
     uint32_t ms;              // millisecond clock when the capture was read
-    int64_t  phase_abs_ticks; // latency-dependent phase estimate, (-35e6, 35e6]
+    int64_t  phase_abs_ticks; // latency-dependent phase estimate, (-f/2, f/2]
     bool     overcapture;     // a capture was lost before this one was read
 } ts_raw_t;
 

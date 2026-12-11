@@ -7,7 +7,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Switches to HSE bypass (OCXO) x7 = 70 MHz. Returns false if the 10 MHz
+// Switches to HSE bypass (OCXO) x7 = 70 MHz (or x10 = 100 MHz, core/clock.h). Returns false if the 10 MHz
 // input is missing; the MCU then stays on the internal 8 MHz oscillator.
 bool system_clock_init(void);
 

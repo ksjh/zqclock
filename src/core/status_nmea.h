@@ -6,7 +6,7 @@
  *
  * Text identifiers:
  *   90  identification, at start-up, every 60 s and on query:
- *       ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex digits>
+ *       ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex digits>;CK=<system clock MHz>
  *   91  every second: S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<pwm>;T=<tau s>;
  *       C=<second counter>
  *   92  every second: N=<satellites>;Q=<fix quality>;L=<s locked>;H=<s holdover>;

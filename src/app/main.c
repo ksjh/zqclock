@@ -91,9 +91,9 @@ static void save_if_due(void)
 
 static int32_t pps_offset_ticks(void)
 {
-    // ns -> ticks (70 per microsecond), rounded
+    // ns -> ticks (ZQ_SYSCLK_MHZ per microsecond), rounded; |ns| < 1e6
     const int32_t ns = app.settings.pps_offset_ns;
-    return (ns >= 0) ? (ns * 7 + 50) / 100 : -((-ns * 7 + 50) / 100);
+    return (ns >= 0) ? (ns * ZQ_SYSCLK_MHZ + 500) / 1000 : -((-ns * ZQ_SYSCLK_MHZ + 500) / 1000);
 }
 
 void app_settings_changed(void)
@@ -464,7 +464,7 @@ static void process_pps(void)
 
 // No 10 MHz (at start-up or lost while running): outputs off, show the error
 // and wait for the OCXO; once its clock is back and stable, restart, as
-// timers and baud rates were set up for 70 MHz.
+// timers and baud rates were set up for the PLL clock.
 static void no_clock_loop(void)
 {
     timebase_halt();

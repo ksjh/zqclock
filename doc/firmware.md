@@ -120,7 +120,7 @@ sentence is used instead:
 
 | Text id | When | Content |
 |---|---|---|
-| 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>` |
+| 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70 or 100>` |
 | 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
 | 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>` |
 | 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>` |
@@ -154,7 +154,7 @@ is exactly 61 characters, the limit for TXT text.
 
 Example:
 ```
-$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4*16
+$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70*1F
 $ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00
 $ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0*7F
 $ZQTXT,01,01,93,O=3;R=0;E=7;M=42*45
@@ -362,7 +362,8 @@ M8T-class receivers) and reports, in UBX-TIM-TP, the quantisation error
 
 Limits:
 
-- **Capture resolution.** TIM1 captures with 14.3 ns resolution (70 MHz),
+- **Capture resolution.** TIM1 captures with 14.3 ns resolution (70 MHz;
+  10 ns in the 100 MHz build, see "System clock"),
   which is of the same order as the M8T sawtooth. Once qErr is removed, the
   capture quantisation itself becomes a hanging bridge whenever the
   receiver sawtooth moves slowly. In the simulation (21 ns sawtooth, 2 ns
@@ -429,11 +430,52 @@ signal for this is accessible on the stock device either:
 | Frequency lock | PA1, active low | lock state as a level, e.g. for a grandmaster host or an LED | optional |
 | GPS lock | PA0, active low | fix and PPS present, LED | optional |
 
+## System clock: 70 MHz or 100 MHz
+
+The firmware is built for one system clock (`src/core/clock.h`):
+
+| Build | `ZQ_SYSCLK_MHZ` | PLL | Capture resolution | EFC PWM | Specification |
+|---|---|---|---|---|---|
+| `zqclock` (default) | 70 | 10 MHz × 7 | 14.3 ns | 1.07 kHz | within (max. 72 MHz, APB1 35 MHz) |
+| `zqclock-100mhz` | 100 | 10 MHz × 10 | 10 ns | 1.53 kHz | beyond: SYSCLK 100 MHz, APB1 50 MHz (max. 36 MHz), flash latency 2 |
+
+```sh
+cmake -B build-100 -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=100
+cmake --build build-100        # build-100/zqclock-100mhz.elf and .bin
+```
+
+APB1 has to stay at SYSCLK/2: TIM2 and TIM3 sit on APB1 and must count at
+the same rate as TIM1, which a prescaler of 4 would halve. The stock
+firmware runs exactly so (× 10, APB1 /2, two wait states, see
+`doc/stock-firmware.md`), so many units evidently tolerate it; the margin
+over temperature and supply voltage is not specified. Sentence 90 reports
+the clock (`CK=70` or `CK=100`).
+
+The gain is the capture resolution, which matters once the qErr
+correction has removed the receiver's sawtooth. Simulation (host test
+`test_qerr`, closed loop, one seed, T = 300 s; sd of the true time error
+without → with qErr correction; see "Limits" in the qErr section):
+
+| Sawtooth period | 70 MHz | 100 MHz |
+|---|---|---|
+| 73 s | 0.37 → 0.27 ns | 0.37 → 0.21 ns |
+| 333 s | 1.17 → 1.21 ns (correction stays off) | 1.37 → 0.82 ns |
+
+The time constants, the 16-bit phase arithmetic and the PPS offset follow
+the clock; the 32-bit timebase wraps every 43 s instead of 61 s (only
+differences are used). A calibration does not depend on the clock (K is
+measured per PWM step), but switching between the builds keeps the
+settings, so a recalibration is not needed.
+
 ## Hardware assumptions to check
 
 - **Timer trigger connections**: TIM3 started by TIM1 via ITR0, TIM2
   clocked by TIM3 overflows via ITR2 (RM0008 internal trigger table).
   Clone MCUs (GD32, CKS32, APM32) on "blue pill" type boards may differ.
+  The Bluepill is the cheapest part of the device: on a unit with a clone
+  MCU, replacing it with a board carrying a genuine STM32F103 (crystal
+  removed, OCXO to OSC_IN as described in the README) is the simpler
+  remedy than adapting the firmware.
 - **TIM1 to TIM3 offset**: TIM3 starts a few cycles after TIM1. This and
   the input synchroniser delay appear as a constant PPS output offset,
   which the "PPS ofs" setting compensates.
@@ -463,8 +505,9 @@ signal for this is accessible on the stock device either:
 
 1. Flash `zqclock.bin`, without OCXO lock expectations: the display should
    show the time screen, the LED should blink at 0.5 Hz (toggles per edge).
-2. Scope: PB1 (PPS out) 100 ms pulses at 1 Hz; PA9 PWM ~1.07 kHz,
-   swinging 0–5 V (open-drain with the board's pull-up).
+2. Scope: PB1 (PPS out) 100 ms pulses at 1 Hz; PA9 PWM ~1.07 kHz
+   (1.53 kHz in the 100 MHz build), swinging 0–5 V (open-drain with the
+   board's pull-up).
 3. With GPS: "GPS ok" after the fix, then "Cal C..." – watch the PWM screen
    change during calibration.
 4. Compare PPS out with the GPS PPS (PA8) once locked; set "PPS ofs" to

@@ -13,7 +13,7 @@
 #include <stdint.h>
 
 typedef struct {
-    double f0;              // capture counter frequency [Hz], 70e6
+    double f0;              // capture counter frequency [Hz], the system clock
     double capture_phase;   // fixed sub-tick offset of the counter [0, 1)
 
     // EFC: local slope dy/dp = k * (1 + nonlinearity * (p - 32768) / 32768),

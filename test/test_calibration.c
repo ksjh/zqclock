@@ -159,11 +159,13 @@ int main(void)
     p.k_per_lsb = 0;
     check_failure("no EFC response", &p, 32768, CALIB_ERR_NO_RESPONSE);
 
-    // Drift above 1 ppb/min for more than an hour (300 ppb decaying with 10000 s)
+    // Drift well above 1 ppb/min for more than an hour (300 ppb decaying with
+    // 4000 s: still 1.8 ppb/min after 3600 s; with 10000 s it was 1.3 ppb/min,
+    // close enough to the limit for the measurement noise to decide)
     ocxo_sim_default_params(&p);
     p.pwm0         = 32768;
     p.warmup_amp   = 3e-7;
-    p.warmup_tau_s = 10000;
+    p.warmup_tau_s = 4000;
     check_failure("endless drift", &p, 32768, CALIB_ERR_WARMUP_TIMEOUT);
 
     ocxo_sim_default_params(&p);

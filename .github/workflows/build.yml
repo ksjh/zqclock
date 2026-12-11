@@ -10,11 +10,13 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
-    - name: Build and run host tests
+    - name: Build and run host tests (70 and 100 MHz system clock)
       run: |
-        cmake -S test -B build-test
-        cmake --build build-test
-        ctest --test-dir build-test --output-on-failure
+        for mhz in 70 100; do
+          cmake -S test -B build-test-$mhz -DZQ_SYSCLK_MHZ=$mhz
+          cmake --build build-test-$mhz
+          ctest --test-dir build-test-$mhz --output-on-failure
+        done
         python3 tools/zqclock_log.py --selftest
 
   firmware:
@@ -26,11 +28,14 @@ jobs:
       with:
         release: 'latest'
 
-    - name: Build firmware
+    - name: Build firmware (70 MHz default, 100 MHz option)
       run: |
         cmake -B build -DCMAKE_BUILD_TYPE=Release
         cmake --build build
         arm-none-eabi-size build/zqclock.elf
+        cmake -B build-100 -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=100
+        cmake --build build-100
+        arm-none-eabi-size build-100/zqclock-100mhz.elf
 
     - uses: actions/upload-artifact@v4
       with:
@@ -38,3 +43,5 @@ jobs:
         path: |
           build/zqclock.elf
           build/zqclock.bin
+          build-100/zqclock-100mhz.elf
+          build-100/zqclock-100mhz.bin

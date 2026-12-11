@@ -1,6 +1,6 @@
 #include "timescale.h"
 
-#define TICKS_MOD_2_16 7552u // 70e6 - 1068 * 65536
+#define TICKS_MOD_2_16 ((uint32_t)(TS_TICKS_PER_SECOND % 65536L)) // 7552 at 70 MHz, 57600 at 100 MHz
 
 int32_t ts_phase_delta(uint16_t cap, uint16_t prev_cap, uint32_t seconds)
 {
@@ -13,13 +13,13 @@ static int64_t div_round(int64_t num, int64_t den)
     return (num >= 0) ? (num + den / 2) / den : -((-num + den / 2) / den);
 }
 
-int64_t ts_ticks_to_ps(int64_t ticks) { return div_round(ticks * 100000, 7); }
+int64_t ts_ticks_to_ps(int64_t ticks) { return div_round(ticks * 1000000, ZQ_SYSCLK_MHZ); }
 
-int64_t ts_ps_to_ticks(int64_t ps) { return div_round(ps * 7, 100000); }
+int64_t ts_ps_to_ticks(int64_t ps) { return div_round(ps * ZQ_SYSCLK_MHZ, 1000000); }
 
 int64_t ts_wrap_second(int64_t ticks)
 {
-    ticks %= TS_TICKS_PER_SECOND; // (-70e6, 70e6)
+    ticks %= TS_TICKS_PER_SECOND; // (-f, f)
     if (ticks > TS_TICKS_PER_SECOND / 2) {
         ticks -= TS_TICKS_PER_SECOND;
     } else if (ticks <= -TS_TICKS_PER_SECOND / 2) {

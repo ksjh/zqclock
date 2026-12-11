@@ -1,3 +1,4 @@
+#include "core/clock.h"
 #include "ocxo_sim.h"
 
 #include <math.h>
@@ -8,7 +9,7 @@
 void ocxo_sim_default_params(ocxo_sim_params_t* p)
 {
     memset(p, 0, sizeof(*p));
-    p->f0              = 70e6;
+    p->f0              = (double)ZQ_SYSCLK_HZ;
     p->capture_phase   = 0.37;
     p->k_per_lsb       = 1e-11;
     p->pwm0            = 50000;

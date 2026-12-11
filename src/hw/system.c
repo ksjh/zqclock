@@ -19,11 +19,19 @@ bool system_clock_init(void)
         }
     }
 
-    // 70 MHz needs two flash wait states (> 48 MHz)
+    // Two flash wait states (> 48 MHz; specified up to 72 MHz, the stock
+    // firmware also runs 100 MHz with them)
     FLASH->ACR = FLASH_ACR_PRFTBE | FLASH_ACR_LATENCY_2;
 
-    // PLL = HSE x 7; AHB /1, APB2 /1, APB1 /2 (max. 36 MHz)
-    RCC->CFGR = RCC_CFGR_PLLSRC | RCC_CFGR_PLLMULL7 | RCC_CFGR_HPRE_DIV1 | RCC_CFGR_PPRE2_DIV1 | RCC_CFGR_PPRE1_DIV2;
+    // PLL = HSE x 7 (70 MHz) or x 10 (100 MHz); AHB /1, APB2 /1, APB1 /2
+    // (35 MHz within the 36 MHz maximum, or 50 MHz beyond it: APB1 must stay
+    // at SYSCLK/2 for TIM2/TIM3 to count at the full rate)
+#if ZQ_SYSCLK_MHZ == 100
+    const uint32_t pllmul = RCC_CFGR_PLLMULL10;
+#else
+    const uint32_t pllmul = RCC_CFGR_PLLMULL7;
+#endif
+    RCC->CFGR = RCC_CFGR_PLLSRC | pllmul | RCC_CFGR_HPRE_DIV1 | RCC_CFGR_PPRE2_DIV1 | RCC_CFGR_PPRE1_DIV2;
     RCC->CR |= RCC_CR_PLLON;
     while (!(RCC->CR & RCC_CR_PLLRDY)) {
     }

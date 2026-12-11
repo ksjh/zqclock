@@ -54,16 +54,30 @@ target_include_directories(zqclock PRIVATE
     lib/cmsis/Include
     lib/cmsis/Device/ST/STM32F1xx/Include
 )
-target_compile_definitions(zqclock PRIVATE STM32F103xB)
+# System clock: 70 MHz (default, within the STM32F103 specification) or
+# 100 MHz (as the stock firmware; beyond the specification), see
+# src/core/clock.h. The 100 MHz build is named zqclock-100mhz.
+set(ZQ_SYSCLK_MHZ 70 CACHE STRING "System clock in MHz: 70 or 100")
+set_property(CACHE ZQ_SYSCLK_MHZ PROPERTY STRINGS 70 100)
+if(ZQ_SYSCLK_MHZ STREQUAL "70")
+    set(ZQ_NAME zqclock)
+elseif(ZQ_SYSCLK_MHZ STREQUAL "100")
+    set(ZQ_NAME zqclock-100mhz)
+else()
+    message(FATAL_ERROR "ZQ_SYSCLK_MHZ must be 70 or 100")
+endif()
+message("System clock: ${ZQ_SYSCLK_MHZ} MHz, output ${ZQ_NAME}")
+set_target_properties(zqclock PROPERTIES OUTPUT_NAME ${ZQ_NAME})
+target_compile_definitions(zqclock PRIVATE STM32F103xB ZQ_SYSCLK_MHZ=${ZQ_SYSCLK_MHZ})
 target_compile_options(zqclock PRIVATE -mthumb)
 target_link_options(zqclock PRIVATE
     -T${CMAKE_SOURCE_DIR}/src/app/zqclock.ld
     --specs=nosys.specs
-    -Wl,-Map=zqclock.map
+    -Wl,-Map=${ZQ_NAME}.map
 )
 
 # Raw binary for flashing
 add_custom_command(TARGET zqclock POST_BUILD
-    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:zqclock> zqclock.bin
-    COMMENT "zqclock.bin"
+    COMMAND ${CMAKE_OBJCOPY} -O binary $<TARGET_FILE:zqclock> ${ZQ_NAME}.bin
+    COMMENT "${ZQ_NAME}.bin"
 )

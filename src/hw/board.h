@@ -1,7 +1,8 @@
 /*
  * Board: STM32F103C8 GPSDO, 10 MHz OCXO into OSC_IN (HSE bypass).
- * Clocks: SYSCLK = HCLK = 70 MHz (PLL x7), APB2 = 70 MHz, APB1 = 35 MHz
- * (APB1 timer clock 70 MHz). All timers therefore count the OCXO at 70 MHz.
+ * Clocks: SYSCLK = HCLK = APB2 = 70 MHz (PLL x7) or, as a build option,
+ * 100 MHz (PLL x10, core/clock.h); APB1 = SYSCLK/2 (APB1 timer clock =
+ * SYSCLK). All timers therefore count the OCXO at the system clock.
  *
  * Pin  Function                Peripheral
  * PA0  GPS lock output         GPIO, active low
@@ -23,10 +24,11 @@
 #ifndef BOARD_H
 #define BOARD_H
 
+#include "core/clock.h"
 #include "stm32f1xx.h"
 
-#define BOARD_HCLK_HZ  70000000u
-#define BOARD_APB1_HZ  35000000u
+#define BOARD_HCLK_HZ  ((uint32_t)ZQ_SYSCLK_HZ)
+#define BOARD_APB1_HZ  (BOARD_HCLK_HZ / 2u)
 
 // Encoder direction depends on the part and wiring; flip if turning is reversed
 #define BOARD_ENCODER_REVERSE 0

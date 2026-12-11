@@ -10,6 +10,10 @@ set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../src/core)
 
 add_compile_options(-Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all)
+
+# System clock the tests assume (core/clock.h): 70 (default) or 100
+set(ZQ_SYSCLK_MHZ 70 CACHE STRING "System clock in MHz: 70 or 100")
+add_compile_definitions(ZQ_SYSCLK_MHZ=${ZQ_SYSCLK_MHZ})
 add_link_options(-fsanitize=address,undefined)
 
 enable_testing()
@@ -29,6 +33,7 @@ target_link_libraries(test_linfit m)
 
 # Simulation model of OCXO, EFC filter, GPS PPS and capture (host only)
 add_library(ocxo_sim STATIC sim/ocxo_sim.c)
+target_include_directories(ocxo_sim PRIVATE ${CORE_DIR}/..)
 target_link_libraries(ocxo_sim m)
 
 add_core_test(ocxo_sim ${CORE_DIR}/linfit.c)

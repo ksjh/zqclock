@@ -1,3 +1,4 @@
+#include "core/clock.h"
 /* Sanity checks of the simulation model itself, so calibration tests rest on a known plant. */
 #include "core/linfit.h"
 #include "sim/ocxo_sim.h"
@@ -24,8 +25,8 @@ int main(void)
     for (int t = 0; t < 100; t++) {
         CHECK(ocxo_sim_tick(&s, 40000, &ph));
         if (t > 0) {
-            // successive captures differ by whole ticks (14285.714 ps)
-            const double ticks = (ph - prev) / (1e12 / 70e6);
+            // successive captures differ by whole ticks (1e6 / f[MHz] ps)
+            const double ticks = (ph - prev) / (1e12 / (double)ZQ_SYSCLK_HZ);
             CHECK(fabs(ticks - round(ticks)) < 1e-3);
         }
         prev = ph;

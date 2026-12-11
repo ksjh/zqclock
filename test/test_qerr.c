@@ -1,3 +1,4 @@
+#include "core/clock.h"
 #include "core/pll.h"
 #include "core/qerr.h"
 #include "sim/ocxo_sim.h"
@@ -53,7 +54,7 @@ static int open_loop(double rate, int conv, int lag, bool valid, int seconds, do
 }
 
 // Closed loop with the PLL; returns the sd of the true time error in ns
-// f0: capture resolution. 70 MHz is the real TIM1; 10 GHz stands for a TDC.
+// f0: capture resolution. The system clock is the real TIM1; 10 GHz stands for a TDC.
 static double closed_loop(double rate, double f0, bool use_qerr, int* sign)
 {
     ocxo_sim_params_t p;
@@ -133,19 +134,19 @@ int main(void)
     CHECK_EQ_INT(sign, 0);
     CHECK(fabs(corr - raw) < 1e-9);
 
-    // Closed loop: true time error with and without correction. With 70 MHz
-    // capture the 14.3 ns quantisation is itself a hanging bridge comparable
+    // Closed loop: true time error with and without correction. With the
+    // timer capture the 14.3 ns (70 MHz) or 10 ns quantisation is itself a hanging bridge comparable
     // to the M8T saw-tooth, so the gain is limited; with fine capture the
     // correction removes the saw-tooth almost completely.
     const double slow[] = { 0.0137, 0.003 };
     for (int r = 0; r < 2; r++) {
         for (int fine = 0; fine < 2; fine++) {
-            const double f0 = fine ? 1e10 : 70e6;
+            const double f0 = fine ? 1e10 : (double)ZQ_SYSCLK_HZ;
             int          s_used;
             const double without = closed_loop(slow[r], f0, false, &s_used);
             const double with    = closed_loop(slow[r], f0, true, &s_used);
-            printf("PLL, saw-tooth rate %.4f/s, capture %s: sd of true time error %.2f -> %.2f ns (sign %+d)\n",
-                   slow[r], fine ? "100 ps " : "14.3 ns", without, with, s_used);
+            printf("PLL, saw-tooth rate %.4f/s, capture %5.1f ns: sd of true time error %.2f -> %.2f ns (sign %+d)\n",
+                   slow[r], 1e9 / f0, without, with, s_used);
             if (fine || r == 0) {
                 CHECK_EQ_INT(s_used, -1);
             }
