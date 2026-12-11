@@ -13,6 +13,7 @@
  */
 #include "app.h"
 
+#include "core/linfit.h"
 #include "core/status_nmea.h"
 #include "core/timescale.h"
 #include "gnss.h"
@@ -22,6 +23,7 @@
 #include "hw/lcd.h"
 #include "hw/system.h"
 #include "hw/timebase.h"
+#include "hw/uart.h"
 #include "ui.h"
 
 #include <string.h>
@@ -140,6 +142,87 @@ static void start_pll(void)
     set_pwm(app.pll.pwm);
 }
 
+// ---------------------------------------------------------------- manual EFC
+
+#define MANUAL_WINDOW_S 600u     // fit window; restarted when full
+#define MANUAL_MIN_S    30u      // samples before a frequency is shown
+#define MANUAL_JUMP_PS  1000000LL // phase jump that restarts the fit (1 us)
+
+static linfit_t manual_fit;
+static int32_t  manual_t;        // seconds into the fit window
+static uint32_t manual_settle;   // samples still to skip after a PWM change
+static int64_t  manual_last_ps;
+
+static void manual_restart_fit(void)
+{
+    linfit_reset(&manual_fit);
+    manual_t      = 0;
+    manual_settle = app.settings.cal_settle_s > 10u ? app.settings.cal_settle_s : 10u; // EFC filter
+}
+
+static void manual_feed(bool valid, int64_t phase_ps)
+{
+    if (!valid) {
+        if (manual_settle == 0 && manual_t > 0) {
+            manual_t++; // a gap: the time index keeps counting
+        }
+        return;
+    }
+    if (manual_settle > 0) {
+        manual_settle--;
+        manual_last_ps = phase_ps;
+        return;
+    }
+    const int64_t d = phase_ps - manual_last_ps;
+    manual_last_ps  = phase_ps;
+    if (manual_t > 0 && (d > MANUAL_JUMP_PS || d < -MANUAL_JUMP_PS)) {
+        linfit_reset(&manual_fit); // timescale resync or phase wrap
+        manual_t = 0;
+    }
+    if ((uint32_t)manual_t >= MANUAL_WINDOW_S) {
+        linfit_reset(&manual_fit); // keep the last result until the new window has enough
+        manual_t = 0;
+    }
+    linfit_add(&manual_fit, manual_t++, phase_ps);
+    int32_t slope;
+    if (manual_fit.n >= (int32_t)MANUAL_MIN_S && linfit_slope(&manual_fit, &slope)) {
+        app.manual_freq_ppt   = slope;
+        app.manual_freq_valid = true;
+    }
+}
+
+void app_set_manual(bool on)
+{
+    if (app.mode == MODE_NO_CLOCK || on == (app.mode == MODE_MANUAL)) {
+        return;
+    }
+    if (on) {
+        if (app.locked) {
+            app.lock_losses++;
+        }
+        app.locked            = false;
+        app.holdover          = false;
+        app.mode              = MODE_MANUAL;
+        app.manual_freq_valid = false;
+        manual_restart_fit(); // the PWM stays where it is
+    } else if (app.settings.cal_valid) {
+        start_pll();
+    } else {
+        app.mode = MODE_WAIT_GPS; // calibration was interrupted: start over
+        gps_ok_s = 0;
+    }
+}
+
+void app_set_manual_pwm(uint16_t pwm)
+{
+    if (app.mode != MODE_MANUAL || pwm == app.pwm) {
+        return;
+    }
+    set_pwm(pwm);
+    app.manual_freq_valid = false;
+    manual_restart_fit();
+}
+
 void app_recalibrate(void)
 {
     if (app.locked) {
@@ -235,6 +318,10 @@ static void feed(bool valid, int64_t phase_ps)
             break;
         }
 
+        case MODE_MANUAL:
+            manual_feed(valid && reference_ok(), phase_ps);
+            break;
+
         default:
             break;
     }
@@ -246,6 +333,7 @@ static char state_char(void)
         case MODE_WAIT_GPS:    return 'W';
         case MODE_CALIBRATING: return 'C';
         case MODE_RUNNING:     return "ATLH"[pll_state(&app.pll)];
+        case MODE_MANUAL:      return 'M';
         default:               return '?';
     }
 }
@@ -268,7 +356,9 @@ static void send_status(void)
     status_report_t      r;
     r.state       = state_char();
     r.phase_ps    = app.phase_ps;
-    r.freq_ppt    = app.mode == MODE_RUNNING ? pll_frequency_ppt(&app.pll) : 0;
+    r.freq_ppt    = app.mode == MODE_RUNNING                           ? pll_frequency_ppt(&app.pll)
+                    : (app.mode == MODE_MANUAL && app.manual_freq_valid) ? app.manual_freq_ppt
+                                                                          : 0;
     r.pwm         = app.pwm;
     r.tau_s       = app.mode == MODE_RUNNING ? pll_tau(&app.pll) : 0;
     r.sats        = (uint8_t)(gnss_sats_used() > 255 ? 255 : gnss_sats_used());
@@ -282,6 +372,12 @@ static void send_status(void)
     r.nmea_errors = g->errors;
     r.missing_pps = app.missing_pps;
     r.second      = sample_count;
+    r.efc_limit   = app.mode == MODE_RUNNING ? (int8_t)pll_efc_limit(&app.pll) : 0;
+    r.gps_baud    = gnss_baud_actual();
+    r.baud_state  = gnss_baud_state();
+    r.host_drops  = g->host_drops;
+    r.gps_rx_overflows  = uart_rx_overflows(UART_GPS);
+    r.host_rx_overflows = uart_rx_overflows(UART_HOST);
     const qerr_t* q  = gnss_qerr();
     r.qerr_sign      = q->sign;
     r.qerr_last_ps   = q->last_q_ps;
@@ -304,6 +400,7 @@ static void send_status(void)
     if (status_count % DIAG_PERIOD_S == 0 && g->tim_tp > 0 && status_build(s, sizeof(s), STATUS_QERR_TEXT_ID, &r)) {
         gnss_host_send(s);
     }
+    if (status_count % DIAG_PERIOD_S == 0 && status_build(s, sizeof(s), STATUS_LINK_TEXT_ID, &r)) gnss_host_send(s);
     if (status_count % DIAG_PERIOD_S == 0 && status_build(s, sizeof(s), STATUS_SATS_TEXT_ID, &r)) {
         gnss_host_send(s); // only built while constellations are reported
     }

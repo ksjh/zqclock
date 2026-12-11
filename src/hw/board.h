@@ -9,10 +9,10 @@
  * PA2  USART2 TX (to host)     USART2, DMA1 ch7
  * PA3  USART2 RX (from host)   USART2, DMA1 ch6
  * PA5  encoder push button     GPIO, pull-up, active low
- * PA6  encoder A               GPIO, pull-down (polled; TIM3 is used for the PPS output)
- * PA7  encoder B               GPIO, pull-down
+ * PA6  encoder A               GPIO, pull-up (polled; TIM3 is used for the PPS output)
+ * PA7  encoder B               GPIO, pull-up
  * PA8  GPS PPS input           TIM1 CH1 input capture
- * PA9  EFC (VCO control) PWM   TIM1 CH2
+ * PA9  EFC (VCO control) PWM   TIM1 CH2, open-drain (pull-up to 5 V on the board)
  * PA10 LCD contrast PWM        TIM1 CH3
  * PB1  PPS output              TIM3 CH4 output compare
  * PB3..PB9 HD44780 LCD (RW, D4..D7, EN, RS), 4-bit, write only

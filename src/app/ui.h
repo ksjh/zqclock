@@ -22,7 +22,9 @@
  * click to apply and save. Main level: UTC offset, date format, contrast,
  * "Advanced", exit. Advanced: PPS offset, final loop time constant, GPS baud
  * rate, status output on/off, qErr correction, reference (GNSS/PPS), own
- * commands to the receiver (GPS TX: Auto/Listen), recalibration, back.
+ * commands to the receiver (GPS TX: Auto/Listen), loop (Auto/Manual) and
+ * EFC PWM (set by hand with Loop = Manual; both not saved), recalibration,
+ * back.
  * A long press anywhere returns to the time screen (an edit is discarded).
  */
 #ifndef UI_H

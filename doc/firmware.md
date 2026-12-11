@@ -13,6 +13,7 @@ src/core/   hardware-independent, host-tested (test/)
   pll           PI phase-locked loop
   timescale     phase from 16-bit captures, output arming plan
   quadrature    encoder decoding
+  baud_search   finding the receiver's baud rate
   settings      CRC records in two flash pages
   gnss_demux, ubx, qerr   NMEA/UBX stream split, UBX frames, TIM-TP
                           sawtooth (qErr) correction
@@ -56,8 +57,8 @@ with one-letter keys; the table explains every field (examples in the
 | Time | `10:42:07` / `L  -0.4n` | Time of day (UTC + offset); state and time error |
 | Date | `26-12-11` / `L  -0.4n` | Date in the selected format (default `yy-mm-dd`); state and time error |
 | Lock | `L 2h03m` / `Unlck  0` | Time locked (`L`) or in holdover (`H`), or `Unlocked`; `Unlck`: how often the lock was lost since start-up (not lost PPS, see `M`) |
-| Frequency | `f ppb` / `-1.234` | Free-running OCXO offset at the calibrated PWM value, always signed |
-| EFC | `EFC PWM` / `50012` | Current EFC PWM value (0..65535) |
+| Frequency | `f ppb` / `-1.234` | Free-running OCXO offset at the calibrated PWM value, always signed; with manual EFC the measured offset at the PWM set (`-` until measured) |
+| EFC | `EFC PWM` / `50012` | Current EFC PWM value (0..65535); suffix `HI`/`LO`: the loop hit the upper/lower end of the PWM range since it last locked (see "EFC range"), `M`: set by hand |
 | Phase | `x-0.4n` / `T300s` | Time error; current loop time constant tau |
 | qErr | `q-10.5ns` / `S-1 T` | Last u-blox qErr; `S` sign in use (`S+0` none), `?` pairing alarm, `T` timing firmware; see the qErr section |
 | GPS | `Sat34/49` / `Q1 H0.92` | Satellites used / in view (`S45/120` above 99); fix quality (GGA); HDOP |
@@ -71,8 +72,8 @@ with one-letter keys; the table explains every field (examples in the
 | Unit ID | `Unit ID` / `3A7F21C4` | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
 
 State letters in the bottom row of time and date: `A` acquire, `T`
-tracking, `L` locked (each with the time error), `H` holdover (with its
-duration), `NoFix`, `No PPS`, `GPS ok`, `Cal` + stage (`C` coarse, `W`
+tracking, `L` locked, `M` manual EFC (each with the time error), `H`
+holdover (with its duration), `NoFix`, `No PPS`, `GPS ok`, `Cal` + stage (`C` coarse, `W`
 warm-up, `F` fine) + minutes. The time error is shown with one decimal
 below 10 ns (`-0.4n`), in whole ns up to 1 us (`-85n`), then in us
 (`+3.4u`) and ms (`+250m`).
@@ -100,8 +101,14 @@ needs 10 characters and does not fit.
 Click opens the menu. Main level: UTC offset, date format, contrast,
 "Advanced", exit. Advanced: PPS output offset (ns, for cable and input
 delays), final loop time constant, GPS baud rate, status output on/off,
-qErr correction (Auto/Off), reference (GNSS/PPS), own commands to the receiver ("GPS TX": Auto/Listen), recalibration, back. Click edits/applies (and saves), a long press anywhere
-returns to the time screen.
+qErr correction (Auto/Off), reference (GNSS/PPS), own commands to the
+receiver ("GPS TX": Auto/Listen), loop ("Loop": Auto/Manual), EFC PWM
+("EFC", editable with Loop = Manual), recalibration, back. Click
+edits/applies (and saves), a long press anywhere returns to the time
+screen and discards an edit in progress. "GPS bd" shows the rate in use
+with an asterisk (`9600*`) if the receiver talks at a rate other than the
+configured one (see "Receiver baud rate"). Loop and EFC are not saved: after
+a restart the loop is closed again.
 
 ## Status output on the host port
 
@@ -115,13 +122,15 @@ sentence is used instead:
 |---|---|---|
 | 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>` |
 | 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
-| 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>` |
+| 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>` |
 | 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>` |
 | 94 | every 10 s, with TIM-TP only | `QS=<sign 1/-1/0>;QE=<last qErr ps>;QC=<corrected samples>;QA=<pairing alarms>` |
 | 95 | every 10 s, while GSV/GSA are reported | `SG=<used>/<in view>;SR=..;SE=..;SC=..;SJ=..;SI=..` per constellation (RINEX letters, up to 99, only reported ones) |
+| 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |
 
 States: W wait for GPS, C calibrating, A acquire, T tracking, L locked,
-H holdover. X is the measured time error of the local timescale against the
+H holdover, M manual EFC (loop open; F is then the measured offset at
+the PWM set, 0 until measured, and T is 0). X is the measured time error of the local timescale against the
 GPS PPS (positive: local clock ahead), with one decimal: the qErr
 correction brings the scatter below 1 ns, and rounding to whole ns would
 then dominate the ADEV at short tau. X is limited to +-0.5 s and F to
@@ -171,14 +180,102 @@ second (`--query` asks for the identification instead of waiting up to 60 s;
 
 ### Host port and passthrough
 
-The host port (USART2, PA2/PA3) always runs at the configured GPS baud
-rate. Receiver → host: everything the receiver sends (NMEA and binary),
-with the ZQTXT sentences inserted between complete sentences/frames.
+The host port (USART2, PA2/PA3) runs at the rate the receiver talks at:
+normally the configured GPS baud rate (see "Receiver baud rate" for the
+exception). Receiver → host: everything the receiver sends (NMEA and
+binary), with the ZQTXT sentences inserted between complete
+sentences/frames.
+
+The port carries no more than its baud rate allows. If the receiver's
+output plus the status sentences exceed it (a talkative multi-GNSS
+receiver at 9600 baud), something has to give, and the firmware decides
+per message, never per byte:
+
+- Receiver data come first: own sentences are only queued while at least
+  96 bytes stay free in the 512-byte transmit ring.
+- A receiver message (NMEA sentence or UBX frame) is only started towards
+  the host with 96 bytes free; otherwise it is dropped as a whole. If the
+  ring fills up within a long message anyway, the rest is dropped and the
+  line is ended (CR LF) before the next message, so two messages never run
+  together. `HD` in sentence 96 counts both cases.
+- While the two ports run at different rates (during a baud search),
+  nothing is passed through.
+
+A higher baud rate, or fewer receiver sentences, avoids the drops. The
+firmware itself is not affected: it parses everything the receiver sends.
+Receive overflows (more bytes arrived than the 512-byte ring holds since
+the main loop last read it) are detected from the DMA half/complete
+interrupts and counted in `GO`/`HO`; the ring is then dropped and
+reception continues.
 Host → receiver: byte-transparent, so binary data such as RTCM 3
 corrections (e.g. from an NTRIP client) or u-center commands pass
 unchanged. The only intervention: a `$` byte starts a short hold (at most
 a few bytes or 20 ms) to recognise the `$ttZQQ,TXT` query; anything that
 does not match is passed on in order.
+
+## Receiver baud rate
+
+Some receivers keep a changed baud rate only in battery-backed RAM: the
+ATGM336H falls back to 9600 after some time without power, which on the
+forum was the most common cause of "no time, no satellites" with the
+earlier alternative firmware. zqclock therefore looks for the receiver:
+
+- No valid NMEA sentence or UBX frame for 10 s at the rate in use starts a
+  search: the rates 9600, 115200, 38400, 57600, 19200 and the configured
+  one are tried for 3 s each, in rounds, until valid data arrive.
+- Found at the configured rate: nothing else happens.
+- Found at another rate: the firmware tells the receiver to switch back,
+  at the rate it was found at, with the commands of the receivers it knows
+  (ATGM336H `$PCAS01` plus `$PCAS00` to save; u-blox CFG-PRT for 6/7/8 and
+  CFG-VALSET for 9/10, RAM layer). With an unknown receiver all of them are
+  sent; each family ignores the other's. Up to three attempts.
+- If that fails, or with "GPS TX: Listen" (no commands to the receiver),
+  the rate found is kept until the next restart or until the setting is
+  changed. The host port follows it, "GPS bd" shows it with an asterisk,
+  and sentence 96 reports `BS=2`.
+
+Changing "GPS bd" in the menu tells the receiver to switch (same commands,
+not in listen-only or PPS-only mode), then changes both ports. With the
+PPS-only reference there is no search.
+
+## EFC range
+
+The EFC output (PA9) is open-drain, as in the stock firmware (see
+`doc/stock-firmware.md`); the board pulls it up to +5 V, so the PWM covers
+0–5 V. The earlier alternative firmware drove it push-pull (0–3.3 V),
+which left some OCXOs short of 10 MHz.
+
+If an OCXO still cannot be pulled far enough (ageing, a different OCXO
+type, a fault), the PWM runs into 0 or 65535. The loop then cannot remove
+the frequency error, the phase runs away, and the loop keeps re-aligning
+the phase without ever locking. The firmware reports this:
+
+- EFC screen: suffix `HI` or `LO` after the PWM value.
+- Sentence 92: `EL=1` or `EL=-1`.
+
+Both mean "a correction was clipped at that end since the loop last
+locked"; they clear once the loop locks. A calibration that finds the
+nominal frequency outside the PWM range ends with error 3 instead.
+
+## Manual EFC (loop open)
+
+For checking an OCXO, its EFC range, or for measurements of the free
+running oscillator (e.g. against GNSS at long tau, see the TimeLab
+discussion), the loop can be opened:
+
+- Menu "Loop" = Manual: the PLL stops, the PWM stays where it was, state
+  `M`. The PPS output keeps running from the free-running OCXO.
+- Menu "EFC" (only with Loop = Manual): set the PWM by turning, 16 steps
+  per detent, 1024 when turned quickly. It takes effect at once; a long
+  press discards the change.
+- Frequency screen and `F` in sentence 91: the measured offset of the OCXO
+  at the PWM set, from a straight-line fit through the phase. After each
+  PWM change the firmware waits for the EFC filter to settle (the settling
+  time from the calibration, at least 10 s) and shows a value after 30 s
+  of data; the fit restarts every 600 s and after phase jumps.
+- Loop = Auto closes the loop again (restart of the PLL from the stored
+  calibration, or a new calibration if there is none). Not saved: after a
+  restart the loop is closed.
 
 ## Pure PPSDO operation (reference "PPS")
 
@@ -342,6 +439,10 @@ signal for this is accessible on the stock device either:
   which the "PPS ofs" setting compensates.
 - **Encoder direction**: `BOARD_ENCODER_REVERSE` in `src/hw/board.h`.
   One detent = one full quadrature cycle (as in the original firmware).
+  A, B and the button use the internal pull-ups, as in the stock firmware.
+- **EFC pull-up**: PA9 is open-drain and relies on the board's pull-up to
+  +5 V (as the stock firmware does). Without it the EFC voltage stays near
+  0 V and the calibration ends with error 2 (no response).
 - **LCD**: 8x2 assumed (the original firmware never wrote more than 8
   characters per line).
 - **Flash**: settings in the last two 1 KB pages (0x0800F800). Erasing
@@ -362,7 +463,8 @@ signal for this is accessible on the stock device either:
 
 1. Flash `zqclock.bin`, without OCXO lock expectations: the display should
    show the time screen, the LED should blink at 0.5 Hz (toggles per edge).
-2. Scope: PB1 (PPS out) 100 ms pulses at 1 Hz; PA9 PWM ~1.07 kHz.
+2. Scope: PB1 (PPS out) 100 ms pulses at 1 Hz; PA9 PWM ~1.07 kHz,
+   swinging 0–5 V (open-drain with the board's pull-up).
 3. With GPS: "GPS ok" after the fix, then "Cal C..." – watch the PWM screen
    change during calibration.
 4. Compare PPS out with the GPS PPS (PA8) once locked; set "PPS ofs" to

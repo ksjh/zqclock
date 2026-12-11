@@ -15,9 +15,15 @@ typedef struct {
     uint16_t             tx_head;  // next free byte
     uint16_t             tx_tail;  // first byte not yet sent
     uint16_t             tx_busy;  // length of the running DMA transfer
+    volatile uint32_t    rx_halves;   // half-ring boundaries the RX DMA passed (interrupt)
+    uint32_t             rx_consumed; // bytes read since uart_init
+    uint32_t             baud;
 } port_t;
 
-static port_t ports[2]; // in .bss; peripherals assigned in uart_init
+static port_t   ports[2];       // in .bss; peripherals assigned in uart_init
+static uint32_t rx_overflows[2]; // kept across uart_init
+
+#define HALF (RX_SIZE / 2u)
 
 static uint16_t brr(uint32_t baud) { return (uint16_t)((BOARD_APB1_HZ + baud / 2u) / baud); }
 
@@ -47,8 +53,18 @@ void uart_init(uart_port_t port, uint32_t baud)
     p->rx_dma->CPAR  = (uint32_t)&p->usart->DR;
     p->rx_dma->CMAR  = (uint32_t)p->rx;
     p->rx_dma->CNDTR = RX_SIZE;
-    p->rx_dma->CCR   = DMA_CCR_MINC | DMA_CCR_CIRC | DMA_CCR_EN;
     p->rx_tail       = 0;
+    p->rx_halves     = 0;
+    p->rx_consumed   = 0;
+    p->baud          = baud;
+    // Half-transfer and transfer-complete interrupts count the half-ring
+    // boundaries passed, which tells how many bytes arrived in total
+    const IRQn_Type irq = (port == UART_GPS) ? DMA1_Channel3_IRQn : DMA1_Channel6_IRQn;
+    DMA1->IFCR          = (port == UART_GPS) ? DMA_IFCR_CGIF3 : DMA_IFCR_CGIF6; // no stale boundary
+    NVIC_ClearPendingIRQ(irq);
+    p->rx_dma->CCR = DMA_CCR_MINC | DMA_CCR_CIRC | DMA_CCR_HTIE | DMA_CCR_TCIE | DMA_CCR_EN;
+    NVIC_SetPriority(irq, 3);
+    NVIC_EnableIRQ(irq);
 
     // TX: memory -> peripheral, configured per transfer
     p->tx_dma->CCR  = 0;
@@ -73,17 +89,52 @@ void uart_set_baud(uart_port_t port, uint32_t baud)
     p->usart->CR1 &= ~USART_CR1_UE;
     p->usart->BRR = brr(baud);
     p->usart->CR1 |= USART_CR1_UE;
+    p->baud = baud;
+}
+
+uint32_t uart_baud(uart_port_t port) { return ports[port].baud; }
+
+uint32_t uart_rx_overflows(uart_port_t port) { return rx_overflows[port]; }
+
+void DMA1_Channel3_IRQHandler(void)
+{
+    DMA1->IFCR = DMA_IFCR_CGIF3;
+    ports[UART_GPS].rx_halves++;
+}
+
+void DMA1_Channel6_IRQHandler(void)
+{
+    DMA1->IFCR = DMA_IFCR_CGIF6;
+    ports[UART_HOST].rx_halves++;
 }
 
 size_t uart_read(uart_port_t port, uint8_t* buf, size_t max)
 {
-    port_t*        p    = &ports[port];
-    const uint16_t head = (uint16_t)(RX_SIZE - p->rx_dma->CNDTR); // CNDTR counts down, reloads at 0
-    size_t         n    = 0;
-    while (p->rx_tail != (head % RX_SIZE) && n < max) {
+    port_t*  p = &ports[port];
+    uint32_t halves;
+    uint16_t head;
+    do { // consistent pair: no boundary interrupt between the two reads
+        halves = p->rx_halves;
+        head   = (uint16_t)((RX_SIZE - p->rx_dma->CNDTR) % RX_SIZE); // CNDTR counts down, reloads at 0
+    } while (halves != p->rx_halves);
+    // Bytes received in total. Just after a boundary, before its interrupt
+    // has run, this is HALF too low: the difference below is then negative
+    // and nothing is concluded from it.
+    const uint32_t written = halves * HALF + head % HALF;
+    const int32_t  unread  = (int32_t)(written - p->rx_consumed);
+    if (unread >= (int32_t)RX_SIZE) { // a full ring looks empty: count it as lost too
+        // The DMA overtook the reader: the ring holds a mix of old and new
+        // bytes. Drop it and continue with what arrives from here on.
+        rx_overflows[port]++;
+        p->rx_tail     = head;
+        p->rx_consumed = written;
+    }
+    size_t n = 0;
+    while (p->rx_tail != head && n < max) {
         buf[n++]   = p->rx[p->rx_tail];
         p->rx_tail = (uint16_t)((p->rx_tail + 1u) % RX_SIZE);
     }
+    p->rx_consumed += (uint32_t)n;
     // Overrun/framing/noise flags are cleared by reading SR then DR; with
     // DMA reading DR, reading SR alone keeps them from accumulating
     (void)p->usart->SR;

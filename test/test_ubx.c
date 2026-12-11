@@ -46,6 +46,21 @@ int main(void)
     CHECK(buf[2] == 0x06 && buf[3] == 0x8A && buf[4] == 9);
     CHECK(buf[10] == 0x7E && buf[11] == 0x01 && buf[12] == 0x91 && buf[13] == 0x20 && buf[14] == 1);
 
+    // CFG-PRT UART1 115200 8N1, in UBX+NMEA+RTCM, out UBX+NMEA: the frame
+    // commonly given for u-blox 6/7/8, checksum C0 7E
+    n = ubx_build_set_baud_prt(buf, sizeof(buf), 115200);
+    const uint8_t prt[] = { 0xB5, 0x62, 0x06, 0x00, 0x14, 0x00, 0x01, 0x00, 0x00, 0x00, 0xD0, 0x08, 0x00, 0x00,
+                            0x00, 0xC2, 0x01, 0x00, 0x07, 0x00, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC0, 0x7E };
+    CHECK_EQ_INT(n, sizeof(prt));
+    CHECK(memcmp(buf, prt, n) == 0);
+
+    // CFG-VALSET CFG-UART1-BAUDRATE (0x40520001) = 38400 (0x9600)
+    n = ubx_build_set_baud_valset(buf, sizeof(buf), 38400);
+    CHECK_EQ_INT(n, 20);
+    CHECK(buf[2] == 0x06 && buf[3] == 0x8A && buf[4] == 12 && buf[7] == 0x01);
+    CHECK(buf[10] == 0x01 && buf[11] == 0x00 && buf[12] == 0x52 && buf[13] == 0x40);
+    CHECK(buf[14] == 0x00 && buf[15] == 0x96 && buf[16] == 0x00 && buf[17] == 0x00);
+
     // Real TIM-TP from a NEO-M8T (time-nuts, May 2018): qErr -10521 ps, week 2002
     const uint8_t tp_payload[16] = { 0xf0, 0xfb, 0x55, 0x09, 0x00, 0x00, 0x00, 0x00,
                                      0xe7, 0xd6, 0xff, 0xff, 0xd2, 0x07, 0x0a, 0x00 };

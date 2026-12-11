@@ -37,6 +37,7 @@ typedef struct {
     uint32_t     tim_tp;        // TIM-TP messages received
     uint32_t     last_tim_tp_ms;
     uint32_t     ubx_errors;    // UBX checksum errors
+    uint32_t     host_drops;    // receiver messages dropped or cut off on the way to the host (port full)
 } gnss_status_t;
 
 void                 gnss_init(uint32_t baud);
@@ -53,8 +54,14 @@ void                 gnss_sats_system(int sys, int* used, int* view);
 // Signal sets currently reported (sorted); returns the count
 int                  gnss_signals(sats_signal_t* out, int max);
 void                 gnss_set_display(int8_t utc_offset_h, uint8_t date_format);
-// Tells a known receiver to switch, then changes the UART
+// New configured rate: tells the receiver to switch (ATGM336H and u-blox
+// commands; not in listen-only or PPS-only mode), then changes both UARTs
 void                 gnss_set_baud(uint32_t baud);
+// Rate the GPS UART runs at: the configured one, a search candidate, or the
+// rate the receiver was found at if it could not be switched back
+uint32_t             gnss_baud_actual(void);
+// 0 at the configured rate, 1 searching, 2 receiver kept at another rate
+uint8_t              gnss_baud_state(void);
 const char*          gnss_model_name(gnss_model_t m);
 
 // Queues a complete sentence for the host port. It is sent at the next

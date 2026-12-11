@@ -50,6 +50,8 @@ typedef enum {
     I_QERR,
     I_REF,
     I_GTX,
+    I_LOOP,
+    I_EFC,
     I_RECAL,
     I_BACK,
 } item_t;
@@ -57,11 +59,11 @@ typedef enum {
 static const char* const item_names[] = {
     [I_UTC] = "UTC ofs", [I_DATE] = "Date",    [I_CONTRAST] = "Contrst", [I_ADVANCED] = "Advanced",
     [I_EXIT] = "Exit",   [I_PPS_OFS] = "PPS ofs", [I_TAU] = "Tau max", [I_BAUD] = "GPS bd",
-    [I_STATUS] = "Status", [I_QERR] = "qErr", [I_REF] = "Ref", [I_GTX] = "GPS TX", [I_RECAL] = "Recal", [I_BACK] = "Back",
+    [I_STATUS] = "Status", [I_QERR] = "qErr", [I_REF] = "Ref", [I_GTX] = "GPS TX", [I_LOOP] = "Loop", [I_EFC] = "EFC", [I_RECAL] = "Recal", [I_BACK] = "Back",
 };
 
 static const item_t level_main[]     = { I_UTC, I_DATE, I_CONTRAST, I_ADVANCED, I_EXIT };
-static const item_t level_advanced[] = { I_PPS_OFS, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_RECAL, I_BACK };
+static const item_t level_advanced[] = { I_PPS_OFS, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_LOOP, I_EFC, I_RECAL, I_BACK };
 
 static const char* const date_names[6] = { "dd/mm/yy", "mm/dd/yy", "yy/mm/dd", "dd.mm.yy", "yy-mm-dd", "yyyymmdd" };
 static const uint16_t    tau_values[]  = { 60, 120, 300, 600, 1200, 2400, 3600 };
@@ -76,6 +78,9 @@ static int        menu_pos; // position within the menu level
 static bool       editing;
 static settings_t edit;    // working copy while editing
 static bool       recal_yes;
+static bool       loop_manual; // working value of "Loop"
+static uint16_t   efc_edit;    // working value of "EFC" (applied live)
+static uint16_t   efc_before;  // restored if the edit is abandoned
 static uint32_t   last_draw_ms;
 static uint32_t   last_edge;
 
@@ -277,6 +282,10 @@ static void state_text(char* buf, size_t size)
                 snprintf(buf, size, "%c%7s", "ATLH"[pll_state(&app.pll)], ph);
             }
             break;
+        case MODE_MANUAL:
+            fmt_phase(ph, sizeof(ph), app.phase_ps);
+            snprintf(buf, size, "M%7s", ph);
+            break;
         default:
             snprintf(buf, size, "OCXO?");
             break;
@@ -320,16 +329,24 @@ static void draw_status(void)
         case SCR_FREQ:
             // Integrator frequency: the OCXO's free-running offset at pwm0
             snprintf(r0, sizeof(r0), "f ppb");
+            // (manual EFC: measured offset at the PWM set)
             if (app.mode == MODE_RUNNING) {
                 fmt_ppb(r1, sizeof(r1), pll_frequency_ppt(&app.pll));
+            } else if (app.mode == MODE_MANUAL && app.manual_freq_valid) {
+                fmt_ppb(r1, sizeof(r1), app.manual_freq_ppt);
             } else {
                 snprintf(r1, sizeof(r1), "-");
             }
             break;
-        case SCR_PWM:
+        case SCR_PWM: {
+            // Suffix: HI/LO the loop hit the end of the PWM range since it
+            // last locked; M set by hand
+            const int   lim = app.mode == MODE_RUNNING ? pll_efc_limit(&app.pll) : 0;
+            const char* sfx = app.mode == MODE_MANUAL ? "M" : lim > 0 ? "HI" : lim < 0 ? "LO" : "";
             snprintf(r0, sizeof(r0), "EFC PWM");
-            snprintf(r1, sizeof(r1), "%u", app.pwm);
+            snprintf(r1, sizeof(r1), "%-5u %s", app.pwm, sfx);
             break;
+        }
         case SCR_PHASE:
             fmt_phase(t, sizeof(t), app.phase_ps);
             snprintf(r0, sizeof(r0), "x%s", t);
@@ -479,7 +496,16 @@ static int index_of_u32(const uint32_t* v, int n, uint32_t x)
     return 0;
 }
 
-static bool editable(item_t it) { return it != I_ADVANCED && it != I_EXIT && it != I_BACK; }
+static bool editable(item_t it)
+{
+    if (it == I_EFC) {
+        return app.mode == MODE_MANUAL; // set by hand only with the loop open
+    }
+    if (it == I_LOOP) {
+        return app.mode != MODE_NO_CLOCK;
+    }
+    return it != I_ADVANCED && it != I_EXIT && it != I_BACK;
+}
 
 static void edit_value(int d)
 {
@@ -521,6 +547,18 @@ static void edit_value(int d)
         case I_GTX:
             edit.gnss_tx = edit.gnss_tx == GNSS_TX_AUTO ? GNSS_TX_OFF : GNSS_TX_AUTO;
             break;
+        case I_LOOP:
+            loop_manual = !loop_manual;
+            break;
+        case I_EFC: {
+            // 16 PWM steps per detent, 1024 when turned quickly; applied at
+            // once so the effect can be watched
+            const int32_t step = (d > 2 || d < -2) ? d * 1024 : d * 16;
+            const int32_t v    = (int32_t)efc_edit + step;
+            efc_edit           = (uint16_t)(v < 0 ? 0 : v > 65535 ? 65535 : v);
+            app_set_manual_pwm(efc_edit);
+            break;
+        }
         case I_RECAL:
             recal_yes = !recal_yes;
             break;
@@ -540,11 +578,20 @@ static void draw_menu(void)
         case I_CONTRAST: snprintf(r1, sizeof(r1), "%u%%", s->contrast); break;
         case I_PPS_OFS:  snprintf(r1, sizeof(r1), "%ldns", (long)s->pps_offset_ns); break;
         case I_TAU:      snprintf(r1, sizeof(r1), "%us", s->tau_max_s); break;
-        case I_BAUD:     snprintf(r1, sizeof(r1), "%lu", (unsigned long)s->gps_baud); break;
+        case I_BAUD:
+            if (!editing && gnss_baud_actual() != s->gps_baud) {
+                // Receiver not (yet) at the configured rate: the rate in use
+                snprintf(r1, sizeof(r1), "%lu*", (unsigned long)gnss_baud_actual());
+            } else {
+                snprintf(r1, sizeof(r1), "%lu", (unsigned long)s->gps_baud);
+            }
+            break;
         case I_STATUS:   snprintf(r1, sizeof(r1), "%s", s->status_output ? "On" : "Off"); break;
         case I_QERR:     snprintf(r1, sizeof(r1), "%s", s->qerr_mode == QERR_MODE_AUTO ? "Auto" : "Off"); break;
         case I_REF:      snprintf(r1, sizeof(r1), "%s", s->ref_mode == REF_PPS ? "PPS" : "GNSS"); break;
         case I_GTX:      snprintf(r1, sizeof(r1), "%s", s->gnss_tx == GNSS_TX_OFF ? "Listen" : "Auto"); break;
+        case I_LOOP:     snprintf(r1, sizeof(r1), "%s", (editing ? loop_manual : app.mode == MODE_MANUAL) ? "Manual" : "Auto"); break;
+        case I_EFC:      snprintf(r1, sizeof(r1), "%u", editing ? efc_edit : app.pwm); break;
         case I_RECAL:    snprintf(r1, sizeof(r1), "%s", editing ? (recal_yes ? "Yes?" : "No") : ""); break;
         case I_ADVANCED: snprintf(r1, sizeof(r1), ">"); break;
         default:         break;
@@ -562,6 +609,13 @@ static void apply_edit(void)
             app_recalibrate();
         }
         return;
+    }
+    if (it == I_LOOP) {
+        app_set_manual(loop_manual); // runtime only, not saved
+        return;
+    }
+    if (it == I_EFC) {
+        return; // already applied while turning
     }
     const uint32_t old_baud = app.settings.gps_baud;
     const uint16_t old_tau  = app.settings.tau_max_s;
@@ -582,6 +636,9 @@ static void leave_to_main_screen(void)
 {
     if (editing) {
         timebase_set_contrast(app.settings.contrast); // discard a contrast preview
+        if (current_item() == I_EFC) {
+            app_set_manual_pwm(efc_before); // discard a manual EFC change
+        }
     }
     editing = false;
     level   = -1;
@@ -630,9 +687,11 @@ static void handle_input(void)
             level = 0;
             menu_pos = 3; // "Advanced"
         } else if (editable(it)) {
-            editing   = true;
-            edit      = app.settings;
-            recal_yes = false;
+            editing     = true;
+            edit        = app.settings;
+            recal_yes   = false;
+            loop_manual = app.mode == MODE_MANUAL;
+            efc_edit = efc_before = app.pwm;
         }
     }
 }

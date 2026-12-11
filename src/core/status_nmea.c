@@ -68,8 +68,9 @@ size_t status_build(char* out, size_t size, unsigned text_id, const status_repor
             if (r->sats_view >= 0) {
                 snprintf(v, sizeof(v), "%d", r->sats_view);
             }
-            snprintf(text, sizeof(text), "N=%u;Q=%u;L=%lu;H=%lu;RF=%c;V=%s", r->sats, r->fix_quality,
-                     (unsigned long)r->locked_s, (unsigned long)r->holdover_s, r->ref == 'P' ? 'P' : 'G', v);
+            snprintf(text, sizeof(text), "N=%u;Q=%u;L=%lu;H=%lu;RF=%c;V=%s;EL=%d", r->sats, r->fix_quality,
+                     (unsigned long)r->locked_s, (unsigned long)r->holdover_s, r->ref == 'P' ? 'P' : 'G', v,
+                     r->efc_limit > 0 ? 1 : r->efc_limit < 0 ? -1 : 0);
             break;
         }
         case STATUS_DIAG_TEXT_ID:
@@ -94,6 +95,11 @@ size_t status_build(char* out, size_t size, unsigned text_id, const status_repor
             }
             break;
         }
+        case STATUS_LINK_TEXT_ID:
+            snprintf(text, sizeof(text), "B=%lu;BS=%u;HD=%lu;GO=%lu;HO=%lu", (unsigned long)r->gps_baud,
+                     r->baud_state > 2 ? 2u : r->baud_state, (unsigned long)r->host_drops,
+                     (unsigned long)r->gps_rx_overflows, (unsigned long)r->host_rx_overflows);
+            break;
         case STATUS_QERR_TEXT_ID:
             snprintf(text, sizeof(text), "QS=%d;QE=%ld;QC=%lu;QA=%lu", r->qerr_sign, (long)r->qerr_last_ps,
                      (unsigned long)r->qerr_corrected, (unsigned long)r->qerr_alarms);

@@ -245,5 +245,32 @@ int main(void)
     }
 
     free(phase_log);
+    // EFC range too small: an OCXO 100 ppb fast with only +-10 PWM steps
+    // (15 ppt) of range. The correction clips at the low end (K > 0: lower
+    // PWM, lower frequency) and pll_efc_limit reports it.
+    {
+        pll_config_t c = cfg;
+        c.pwm_min      = 30000 - 10;
+        c.pwm_max      = 30000 + 10;
+        pll_t p;
+        pll_start(&p, &c, 1520, 30000);
+        CHECK_EQ_INT(pll_efc_limit(&p), 0);
+        pll_output_t o = { 0 };
+        int64_t      x = 0;
+        for (int t = 0; t < 600; t++) {
+            o = pll_update(&p, true, x);
+            x += 100000 + (int64_t)(o.pwm - 30000) * 1520 / 1000 + o.phase_step_ps; // ps per second
+        }
+        CHECK_EQ_INT(pll_efc_limit(&p), -1);
+        // Small offset well within the range: never clipped
+        x = 0;
+        pll_start(&p, &c, 1520, 30000);
+        for (int t = 0; t < 600; t++) {
+            o = pll_update(&p, true, x);
+            x += 5 + (int64_t)(o.pwm - 30000) * 1520 / 1000 + o.phase_step_ps;
+        }
+        CHECK_EQ_INT(pll_efc_limit(&p), 0);
+    }
+
     return TEST_RESULT();
 }

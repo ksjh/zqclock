@@ -7,9 +7,11 @@
  * Text identifiers:
  *   90  identification, at start-up, every 60 s and on query:
  *       ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex digits>
- *   91  every second: S=<state>;X=<time error ns>;F=<frequency ppb>;P=<pwm>;T=<tau s>
+ *   91  every second: S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<pwm>;T=<tau s>;
+ *       C=<second counter>
  *   92  every second: N=<satellites>;Q=<fix quality>;L=<s locked>;H=<s holdover>;
- *       RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>
+ *       RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;
+ *       EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>
  *   93  every 10 s:   O=<PPS outliers>;R=<timebase resyncs>;E=<NMEA errors>;M=<missing PPS s>
  *   94  every 10 s, only once u-blox TIM-TP messages have been received:
  *       QS=<qErr sign in use: 1 phase-qErr, -1 phase+qErr, 0 none>;QE=<last qErr ps>;
@@ -17,7 +19,12 @@
  *   95  every 10 s, only while the receiver reports GSV or GSA: satellites
  *       used/in view per constellation (up to 99), only reported ones, key
  *       "S" + RINEX letter: SG=<used>/<view>;SR=..;SE=..;SC=..;SJ=..;SI=..
- * States: W wait for GPS, C calibrating, A acquire, T tracking, L locked, H holdover.
+ *   96  every 10 s: serial links: B=<GPS baud rate in use>;BS=<0 configured rate,
+ *       1 searching, 2 receiver found at another rate and kept there>;
+ *       HD=<receiver messages dropped or cut off towards the host>;
+ *       GO=<GPS RX overflows>;HO=<host RX overflows>
+ * States: W wait for GPS, C calibrating, A acquire, T tracking, L locked, H holdover,
+ * M manual EFC (loop open).
  * Values are separated by ';' because ',' is the NMEA field delimiter.
  * A program should interpret 91..93 only after it has seen ID=ksjh/zqclock
  * in a 90 sentence on the same port (91..94); PROTO changes only if keys change
@@ -43,6 +50,7 @@
 #define STATUS_DIAG_TEXT_ID 93
 #define STATUS_QERR_TEXT_ID 94
 #define STATUS_SATS_TEXT_ID 95
+#define STATUS_LINK_TEXT_ID 96
 
 typedef struct {
     char     state;      // W C A T L H
@@ -69,6 +77,12 @@ typedef struct {
     int16_t  sys_used[6];
     int16_t  sys_view[6];
     uint32_t second;       // sample counter, +1 per second of the local timescale
+    int8_t   efc_limit;    // -1, 0, +1
+    uint32_t gps_baud;
+    uint8_t  baud_state;   // 0 configured, 1 searching, 2 other rate kept
+    uint32_t host_drops;
+    uint32_t gps_rx_overflows;
+    uint32_t host_rx_overflows;
 } status_report_t;
 
 // Wraps text into a TXT sentence; returns its length, or 0 if the text is

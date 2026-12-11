@@ -134,3 +134,32 @@ size_t ubx_build_poll_mon_ver(uint8_t* out, size_t size)
 {
     return ubx_build(out, size, UBX_CLASS_MON, UBX_ID_MON_VER, NULL, 0);
 }
+
+static void put_u32(uint8_t* p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+size_t ubx_build_set_baud_prt(uint8_t* out, size_t size, uint32_t baud)
+{
+    // portID 1, reserved, txReady 0, mode 0x08D0 (8 bits, no parity, 1 stop),
+    // baudRate, inProtoMask 0x0007, outProtoMask 0x0003, flags 0, reserved
+    uint8_t payload[20] = { 1, 0, 0, 0 };
+    put_u32(&payload[4], 0x000008D0u);
+    put_u32(&payload[8], baud);
+    payload[12] = 0x07;
+    payload[14] = 0x03;
+    return ubx_build(out, size, UBX_CLASS_CFG, UBX_ID_CFG_PRT, payload, sizeof(payload));
+}
+
+size_t ubx_build_set_baud_valset(uint8_t* out, size_t size, uint32_t baud)
+{
+    // CFG-VALSET: version 0, layers = RAM, 2 reserved, key (U4), value (U4)
+    uint8_t payload[12] = { 0x00, 0x01, 0x00, 0x00 };
+    put_u32(&payload[4], UBX_KEY_UART1_BAUDRATE);
+    put_u32(&payload[8], baud);
+    return ubx_build(out, size, UBX_CLASS_CFG, UBX_ID_CFG_VALSET, payload, sizeof(payload));
+}

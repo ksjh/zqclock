@@ -52,7 +52,7 @@ int main(void)
     CHECK(strstr(s, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4") != NULL);
 
     // Typical status
-    status_report_t r = { 'L', 12345, -1234, 50012, 300, 12, 23, 1, 3600, 0, 3, 0, 7, 42, 'P', 0, 0, 0, 0, { 0 }, { 0 }, 86400 };
+    status_report_t r = { 'L', 12345, -1234, 50012, 300, 12, 23, 1, 3600, 0, 3, 0, 7, 42, 'P', 0, 0, 0, 0, { 0 }, { 0 }, 86400, -1, 38400, 0, 5, 0, 1 };
     n = status_build(s, sizeof(s), 91, &r);
     printf("%s", s);
     check_sentence(s, n, 91);
@@ -72,10 +72,14 @@ int main(void)
     n = status_build(s, sizeof(s), 92, &r);
     printf("%s", s);
     check_sentence(s, n, 92);
-    CHECK(strstr(s, ";RF=P;V=23*") != NULL);
+    CHECK(strstr(s, ";RF=P;V=23;EL=-1*") != NULL);
     n = status_build(s, sizeof(s), 93, &r);
     printf("%s", s);
     check_sentence(s, n, 93);
+    n = status_build(s, sizeof(s), 96, &r);
+    printf("%s", s);
+    check_sentence(s, n, 96);
+    CHECK(strstr(s, ",96,B=38400;BS=0;HD=5;GO=0;HO=1*") != NULL);
     r.qerr_sign = -1; r.qerr_last_ps = -10521; r.qerr_corrected = 3600; r.qerr_alarms = 0;
     n = status_build(s, sizeof(s), 94, &r);
     printf("%s", s);
@@ -97,8 +101,9 @@ int main(void)
     status_report_t w = { 'H', -500000000000LL, INT32_MIN, 65535, 65535, 255, 32767, 255,
                           UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX,
                           'G', -1, INT32_MIN, UINT32_MAX, UINT32_MAX,
-                          { 9999, 9999, 9999, 9999, 9999, 9999 }, { 9999, 9999, 9999, 9999, 9999, 9999 }, UINT32_MAX };
-    for (unsigned id = 91; id <= 95; id++) {
+                          { 9999, 9999, 9999, 9999, 9999, 9999 }, { 9999, 9999, 9999, 9999, 9999, 9999 }, UINT32_MAX,
+                          -1, 115200, 2, UINT32_MAX, UINT32_MAX, UINT32_MAX };
+    for (unsigned id = 91; id <= 96; id++) {
         n = status_build(s, sizeof(s), id, &w);
         check_sentence(s, n, id);
     }

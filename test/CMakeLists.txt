@@ -65,3 +65,5 @@ add_executable(ui_preview ui_preview.c ${CORE_DIR}/../app/ui.c ${CORE_DIR}/fmt.c
 target_include_directories(ui_preview PRIVATE ${CORE_DIR}/..)
 
 add_core_test(sats_view ${CORE_DIR}/sats_view.c ${CORE_DIR}/nmea.c)
+
+add_core_test(baud_search ${CORE_DIR}/baud_search.c)

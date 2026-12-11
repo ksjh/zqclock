@@ -1,5 +1,6 @@
 #include "gnss.h"
 
+#include "core/baud_search.h"
 #include "core/display_clock.h"
 #include "core/fmt.h"
 #include "core/gnss_demux.h"
@@ -15,7 +16,9 @@
 
 #include <string.h>
 
-#define RECONFIGURE_MS   10000u
+// Free space kept in the host TX ring for receiver data: own sentences are
+// queued only above it, and a receiver message is only started if it fits
+#define HOST_RESERVE 96u
 
 // u-blox probing and TIM-TP configuration (qErr mode auto)
 #define PROBE_START_MS     2000u  // after the first sentence: receiver is up
@@ -30,9 +33,10 @@ static gnss_status_t   st;
 static display_clock_t clock;
 static int8_t          utc_offset_h;
 static uint8_t         date_format;
-static uint32_t        baud_rate;
 static gnss_demux_t    demux;
-static uint32_t        last_reconfigure_ms;
+static baud_search_t   bsearch;
+static bool            forwarding;   // current receiver message goes to the host
+static bool            host_cut;     // a message to the host was cut off: end the line first
 
 static qerr_t   qerr;
 static sats_view_t sats_view;
@@ -47,7 +51,7 @@ static uint32_t last_enable_ms;
 static uint32_t last_host_rx_ms;
 
 // Sentences of our own for the host, inserted between receiver sentences
-#define HOST_QUEUE 6
+#define HOST_QUEUE 8 // up to 7 own sentences in one second (90..96)
 static char          host_queue[HOST_QUEUE][STATUS_SENTENCE_MAX];
 static uint8_t       host_queue_head, host_queue_count;
 static bool          host_at_line_start = true; // last byte forwarded to the host was '\n'
@@ -58,10 +62,9 @@ void gnss_init(uint32_t baud)
 {
     memset(&st, 0, sizeof(st));
     memset(&clock, 0, sizeof(clock));
-    baud_rate = baud;
     uart_init(UART_GPS, baud);
     uart_init(UART_HOST, baud);
-    last_reconfigure_ms = system_ms();
+    baud_search_init(&bsearch, baud, system_ms());
     host_filter_init(&host_filter);
     gnss_demux_init(&demux);
     qerr_init(&qerr);
@@ -95,11 +98,15 @@ bool gnss_take_id_query(void)
 
 static void flush_host_queue(void)
 {
-    while (host_queue_count > 0 && host_at_line_start) {
+    if (host_queue_count > 0 && host_at_line_start && host_cut && uart_tx_free(UART_HOST) >= 2u + HOST_RESERVE) {
+        uart_write(UART_HOST, (const uint8_t*)"\r\n", 2); // end the line that was cut off
+        host_cut = false;
+    }
+    while (host_queue_count > 0 && host_at_line_start && !host_cut) {
         const char*  sentence = host_queue[host_queue_head];
         const size_t len      = strlen(sentence);
-        if (uart_tx_free(UART_HOST) < len) {
-            return; // whole sentences only; try again later
+        if (uart_tx_free(UART_HOST) < len + HOST_RESERVE) {
+            return; // whole sentences only, receiver data first; try again later
         }
         uart_write(UART_HOST, (const uint8_t*)sentence, len);
         host_queue_head = (uint8_t)((host_queue_head + 1u) % HOST_QUEUE);
@@ -224,6 +231,67 @@ static void handle_gga(const nmea_gga_t* g)
     }
 }
 
+static void write_gps_blocking(const uint8_t* data, size_t len)
+{
+    uart_write(UART_GPS, data, len);
+    while (!uart_tx_idle(UART_GPS)) uart_poll(UART_GPS);
+}
+
+// Tells the receiver, at the rate the GPS UART runs at now, to switch to
+// `target`, then switches the GPS UART. ATGM336H: $PCAS01 (and $PCAS00 to
+// save, at the new rate); u-blox: CFG-PRT (6/7/8) and CFG-VALSET (9/10),
+// RAM layer. With an unknown receiver all of them are sent: each family
+// ignores the other's commands.
+static void switch_receiver_baud(uint32_t target)
+{
+    static const struct {
+        uint32_t    baud;
+        const char* cmd;
+    } atgm[] = {
+        { 9600, "$PCAS01,1*1D\r\n" },  { 19200, "$PCAS01,2*1E\r\n" },  { 38400, "$PCAS01,3*1F\r\n" },
+        { 57600, "$PCAS01,4*18\r\n" }, { 115200, "$PCAS01,5*19\r\n" },
+    };
+    const bool ublox = st.ubx_seen || st.model == GNSS_MODEL_NEO6M || st.model == GNSS_MODEL_NEOM9N ||
+                       st.model == GNSS_MODEL_UBLOX;
+    const bool is_atgm = st.model == GNSS_MODEL_ATGM336H;
+    bool       save  = false;
+    if (is_atgm || !ublox) {
+        for (unsigned i = 0; i < sizeof(atgm) / sizeof(atgm[0]); i++) {
+            if (atgm[i].baud == target) {
+                write_gps_blocking((const uint8_t*)atgm[i].cmd, strlen(atgm[i].cmd));
+                save = true;
+            }
+        }
+    }
+    if (ublox || !is_atgm) {
+        uint8_t frame[32];
+        write_gps_blocking(frame, ubx_build_set_baud_prt(frame, sizeof(frame), target));
+        write_gps_blocking(frame, ubx_build_set_baud_valset(frame, sizeof(frame), target));
+    }
+    delay_ms(50); // let the receiver switch
+    uart_set_baud(UART_GPS, target);
+    if (save) {
+        write_gps_blocking((const uint8_t*)"$PCAS00*01\r\n", 12);
+    }
+}
+
+// A valid sentence or UBX frame at the rate the GPS UART runs at
+static void valid_data(void)
+{
+    const uint32_t now = system_ms();
+    if (baud_search_data(&bsearch, now) == BAUD_DATA_FOUND_OTHER) {
+        if (!listen_only && baud_search_restore(&bsearch, now)) {
+            switch_receiver_baud(bsearch.configured);
+            return; // the next valid data show whether it worked
+        }
+        baud_search_adopt(&bsearch);
+    }
+    // The host port follows the rate the receiver talks at
+    if (!bsearch.searching && uart_baud(UART_HOST) != bsearch.current) {
+        uart_set_baud(UART_HOST, bsearch.current);
+    }
+}
+
 static void detect_model(const char* text)
 {
     if (st.model != GNSS_MODEL_UNKNOWN) return;
@@ -242,6 +310,7 @@ static void parse_line(char* line) // split in place: the demux is done with it
     }
     st.sentences++;
     st.last_sentence_ms = system_ms();
+    valid_data();
     if (first_sentence_ms == 0) {
         first_sentence_ms = st.last_sentence_ms | 1u; // 0 means "none yet"
     }
@@ -263,6 +332,7 @@ static void parse_line(char* line) // split in place: the demux is done with it
 
 static void handle_ubx(const ubx_parser_t* f)
 {
+    valid_data();
     st.ubx_seen = true;
     if (st.model == GNSS_MODEL_UNKNOWN) {
         st.model = GNSS_MODEL_UBLOX;
@@ -324,10 +394,29 @@ void gnss_poll(void)
     uint8_t buf[64];
     size_t  n;
 
-    // Receiver -> parser and host
+    // Receiver -> parser and host. Passthrough only while both ports run at
+    // the same rate (not during a baud search), and per whole message: a
+    // message is started only with HOST_RESERVE bytes free, and if the ring
+    // fills up anyway, the rest of it is dropped and the line ended before
+    // the next one, so the host never sees two messages run together.
+    const bool same_rate = uart_baud(UART_GPS) == uart_baud(UART_HOST);
     while ((n = uart_read(UART_GPS, buf, sizeof(buf))) > 0) {
-        uart_write(UART_HOST, buf, n);
         for (size_t i = 0; i < n; i++) {
+            if (gnss_demux_idle(&demux)) { // this byte starts a message (or is noise between them)
+                forwarding = same_rate && uart_tx_free(UART_HOST) >= HOST_RESERVE;
+                if (forwarding && host_cut) {
+                    uart_write(UART_HOST, (const uint8_t*)"\r\n", 2);
+                    host_cut = false;
+                }
+                if (!forwarding && same_rate) {
+                    st.host_drops++;
+                }
+            }
+            if (forwarding && uart_write(UART_HOST, &buf[i], 1) == 0) {
+                forwarding = false;
+                host_cut   = true;
+                st.host_drops++;
+            }
             switch (gnss_demux_byte(&demux, buf[i])) {
                 case DEMUX_LINE: parse_line(demux.line); break;
                 case DEMUX_UBX:  handle_ubx(&demux.ubx); break;
@@ -359,41 +448,30 @@ void gnss_poll(void)
     uart_poll(UART_GPS);
     uart_poll(UART_HOST);
 
-    // No valid sentence for a while: restart the UARTs at the configured rate
-    const uint32_t now  = system_ms();
+    // No valid data for a while: look for the receiver at the other rates
+    // (restarting the UART also clears any stuck state)
+    const uint32_t now = system_ms();
     configure_ublox(now);
-    const uint32_t last = st.last_sentence_ms > last_reconfigure_ms ? st.last_sentence_ms : last_reconfigure_ms;
-    if (!pps_only && now - last > RECONFIGURE_MS) {
-        uart_init(UART_GPS, baud_rate);
-        uart_init(UART_HOST, baud_rate);
-        last_reconfigure_ms = now;
+    if (!pps_only) {
+        const uint32_t rate = baud_search_poll(&bsearch, now);
+        if (rate != 0) {
+            uart_init(UART_GPS, rate);
+        }
     }
 }
 
-void gnss_set_baud(uint32_t baud)
+uint32_t gnss_baud_actual(void) { return bsearch.current; }
+
+uint8_t gnss_baud_state(void) { return bsearch.searching ? 1u : bsearch.adopted ? 2u : 0u; }
+
+void gnss_set_baud(uint32_t rate)
 {
-    // ATGM336H: $PCAS01,n with n = 1..5 for 9600..115200, then save ($PCAS00)
-    static const struct {
-        uint32_t    baud;
-        const char* cmd;
-    } atgm[] = {
-        { 9600, "$PCAS01,1*1D\r\n" },  { 19200, "$PCAS01,2*1E\r\n" },  { 38400, "$PCAS01,3*1F\r\n" },
-        { 57600, "$PCAS01,4*18\r\n" }, { 115200, "$PCAS01,5*19\r\n" },
-    };
-    if (!listen_only && st.model == GNSS_MODEL_ATGM336H) {
-        for (unsigned i = 0; i < sizeof(atgm) / sizeof(atgm[0]); i++) {
-            if (atgm[i].baud == baud) {
-                uart_write(UART_GPS, (const uint8_t*)atgm[i].cmd, strlen(atgm[i].cmd));
-                while (!uart_tx_idle(UART_GPS)) uart_poll(UART_GPS);
-                delay_ms(50); // let the module switch before the save command
-                uart_set_baud(UART_GPS, baud);
-                uart_write(UART_GPS, (const uint8_t*)"$PCAS00*01\r\n", 12);
-                while (!uart_tx_idle(UART_GPS)) uart_poll(UART_GPS);
-                break;
-            }
-        }
+    // Tell the receiver first (it listens at the rate in use), unless it
+    // must not be talked to
+    if (!listen_only && !pps_only && !bsearch.searching) {
+        switch_receiver_baud(rate);
     }
-    baud_rate = baud;
-    uart_set_baud(UART_GPS, baud);
-    uart_set_baud(UART_HOST, baud);
+    uart_set_baud(UART_GPS, rate);
+    uart_set_baud(UART_HOST, rate);
+    baud_search_init(&bsearch, rate, system_ms());
 }

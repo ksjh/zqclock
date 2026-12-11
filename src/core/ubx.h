@@ -27,11 +27,13 @@
 #define UBX_CLASS_TIM 0x0D
 #define UBX_ID_TIM_TP 0x01
 #define UBX_ID_MON_VER 0x04
+#define UBX_ID_CFG_PRT 0x00
 #define UBX_ID_CFG_MSG 0x01
 #define UBX_ID_CFG_VALSET 0x8A
 
 // CFG-MSGOUT-UBX_TIM_TP_UART1 (F9/F10 configuration interface)
 #define UBX_KEY_MSGOUT_TIM_TP_UART1 0x2091017Eu
+#define UBX_KEY_UART1_BAUDRATE      0x40520001u
 
 typedef enum { UBX_BUSY, UBX_FRAME, UBX_BAD } ubx_result_t;
 
@@ -69,5 +71,10 @@ bool ubx_mon_ver_is_timing(const ubx_parser_t* p);
 size_t ubx_build_enable_tim_tp_m8(uint8_t* out, size_t size);
 size_t ubx_build_enable_tim_tp_valset(uint8_t* out, size_t size);
 size_t ubx_build_poll_mon_ver(uint8_t* out, size_t size);
+
+// Baud rate of UART1, RAM layer only: u-blox 6/7/8 (CFG-PRT: 8N1, input
+// UBX+NMEA+RTCM, output UBX+NMEA) and F9/F10 (CFG-VALSET)
+size_t ubx_build_set_baud_prt(uint8_t* out, size_t size, uint32_t baud);
+size_t ubx_build_set_baud_valset(uint8_t* out, size_t size, uint32_t baud);
 
 #endif

@@ -18,7 +18,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SETTINGS_VERSION 4
+#define SETTINGS_VERSION 5 // 5: EFC open-drain (0..5 V), older calibrations no longer apply
 
 enum { QERR_MODE_AUTO = 0, QERR_MODE_OFF = 1 };
 enum { REF_GNSS = 0, REF_PPS = 1 };

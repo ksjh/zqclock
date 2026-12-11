@@ -84,6 +84,7 @@ typedef struct {
     uint16_t    pwm;
     uint32_t    since_step_s; // seconds since the last requested phase step
     uint32_t    outliers_total; // rejected samples (diagnostics)
+    int8_t      efc_limit;    // a command clipped since the last lock: +1 at pwm_max, -1 at pwm_min
 } pll_t;
 
 void pll_default_config(pll_config_t* cfg);
@@ -97,5 +98,10 @@ uint16_t    pll_tau(const pll_t* p);
 int64_t     pll_phase_ps(const pll_t* p);      // last accepted time error
 int32_t     pll_frequency_ppt(const pll_t* p); // integrator I: estimated free-running offset at pwm0 (+ = fast)
 uint16_t    pll_holdover_pwm(const pll_t* p);  // PWM for the integrator frequency alone (worth saving)
+// +1/-1 if the PWM range clipped a correction at its upper/lower end since
+// the loop was last locked: the OCXO cannot be pulled far enough (EFC
+// range, OCXO ageing or a fault). With a frequency offset beyond the range
+// the loop never locks and keeps re-aligning the phase, so the flag stays.
+int         pll_efc_limit(const pll_t* p);
 
 #endif

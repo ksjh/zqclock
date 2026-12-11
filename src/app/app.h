@@ -18,6 +18,7 @@ typedef enum {
     MODE_WAIT_GPS,    // waiting for fix and PPS
     MODE_CALIBRATING,
     MODE_RUNNING,     // PLL active (includes holdover)
+    MODE_MANUAL,      // loop open: EFC PWM set by hand, frequency measured
 } app_mode_t;
 
 typedef struct {
@@ -41,6 +42,10 @@ typedef struct {
     bool          holdover;
     uint32_t      holdover_since_s;
     uint32_t      lock_losses;      // LOCKED left for another state
+    // Manual EFC: free-running frequency at the PWM set, from a straight
+    // line through the phase (after the EFC filter has settled)
+    bool          manual_freq_valid;
+    int32_t       manual_freq_ppt;  // + = fast
 } app_t;
 
 // Seconds in the current lock or holdover (0 if not in that state)
@@ -52,5 +57,9 @@ extern app_t app;
 // Requests from the UI
 void app_settings_changed(void); // apply and save
 void app_recalibrate(void);
+// Manual EFC (runtime only, not saved): on stops the loop and keeps the
+// PWM; off restarts the loop (or the calibration if none is stored)
+void app_set_manual(bool on);
+void app_set_manual_pwm(uint16_t pwm); // only in MODE_MANUAL
 
 #endif

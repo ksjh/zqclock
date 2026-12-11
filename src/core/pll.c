@@ -64,6 +64,9 @@ static int set_frequency(pll_t* p, int64_t freq_e6)
     // Carry the rounding error to the next second, but not a clipping error
     p->sd_err_e6 = clipped ? 0 : target_e6 - pwm * E6;
     p->pwm       = (uint16_t)pwm;
+    if (clipped) {
+        p->efc_limit = (int8_t)clipped; // cleared when the loop locks
+    }
     return clipped;
 }
 
@@ -167,11 +170,16 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
             set_tau(p, (uint16_t)(2u * p->tau > p->cfg.tau_max_s ? p->cfg.tau_max_s : 2u * p->tau));
         }
         p->state = (p->tau == p->cfg.tau_max_s) ? PLL_LOCKED : PLL_TRACK;
+        if (p->state == PLL_LOCKED) {
+            p->efc_limit = 0;
+        }
     }
     return output(p, 0);
 }
 
 pll_state_t pll_state(const pll_t* p) { return p->state; }
+
+int pll_efc_limit(const pll_t* p) { return p->efc_limit; }
 
 uint16_t pll_tau(const pll_t* p) { return p->tau; }
 

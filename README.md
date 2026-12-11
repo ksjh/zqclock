@@ -30,11 +30,18 @@ which the firmware uses for its own status sentences.
 - **Satellites** used/in view per constellation and per signal (NMEA 4.10+).
 - **Clock supervision:** a failing 10 MHz is detected, the outputs are shut
   off and the firmware restarts once the clock is back.
+- **Robust receiver link:** a receiver that lost its baud setting is found
+  at its actual rate and switched back; the passthrough drops whole
+  messages instead of corrupting them when the port is full, and counts it.
+- **EFC like the stock firmware** (open-drain, 0–5 V), with a warning when
+  the OCXO cannot be pulled far enough, and a **manual EFC mode** (loop
+  open) for checking the OCXO.
 - New UI on the 8×2 LCD with status screens, lock history and a two-level
   menu.
 
 The full description, the status protocol and the hardware assumptions are
-in [`doc/firmware.md`](doc/firmware.md).
+in [`doc/firmware.md`](doc/firmware.md); what the stock firmware configures
+(pin modes, timer, clock) is in [`doc/stock-firmware.md`](doc/stock-firmware.md).
 
 ## Hardware
 

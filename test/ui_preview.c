@@ -58,6 +58,10 @@ int gnss_signals(sats_signal_t* out, int max)
 }
 qerr_t*        gnss_qerr(void) { return &qe; }
 void           gnss_set_baud(uint32_t b) { (void)b; }
+static uint32_t baud_actual = 9600;
+uint32_t       gnss_baud_actual(void) { return baud_actual; }
+void           app_set_manual(bool on) { app.mode = on ? MODE_MANUAL : MODE_RUNNING; }
+void           app_set_manual_pwm(uint16_t pwm) { if (app.mode == MODE_MANUAL) app.pwm = pwm; }
 uint32_t       app_locked_s(void) { return app.locked ? app.uptime_s - app.locked_since_s : 0; }
 uint32_t       app_holdover_s(void) { return app.holdover ? app.uptime_s - app.holdover_since_s : 0; }
 void           app_settings_changed(void) {}
@@ -126,10 +130,32 @@ int main(void)
     app.locked = true; app.locked_since_s = 0; app.uptime_s = 7380;
     screens("locked, PPS only", 10);
 
-    puts("\n=== menu (Advanced)");
+    puts("\n=== EFC at the end of its range, manual EFC");
+    app.settings.ref_mode = REF_GNSS; fix = true;
+    app.pll.efc_limit = 1; app.pwm = 65535;
+    rot = 4; show("EFC limit hit (upper end)");
+    btn = INPUT_LONG; show("(long press: back to time)");
+    app.mode = MODE_MANUAL; app.locked = false; app.pwm = 50012; app.phase_ps = 123456789;
+    app.manual_freq_valid = false; show("manual, time screen");
+    rot = 3; show("manual, f not yet measured");
+    app.manual_freq_valid = true; app.manual_freq_ppt = -15234; show("manual, f measured");
+    rot = 1; show("manual, EFC screen");
+    btn = INPUT_LONG; show("(long press: back to time)");
+
+    puts("\n=== menu (Advanced), receiver at 38400 instead of 9600, manual EFC");
+    baud_actual = 38400;
     btn = INPUT_CLICK; show("click: main menu");
     rot = 3; show("turn to Advanced");
     btn = INPUT_CLICK; show("click: Advanced");
-    for (int i = 1; i < 9; i++) { rot = 1; show("turn"); }
+    for (int i = 1; i < 11; i++) { rot = 1; show("turn"); }
+    rot = -2; show("back to EFC");
+    btn = INPUT_CLICK; show("click: edit EFC");
+    rot = 1; show("turn slowly (+16)");
+    rot = 4; show("turn fast (+4096)");
+    btn = INPUT_CLICK; show("click: done");
+    rot = -1; show("turn to Loop");
+    btn = INPUT_CLICK; show("click: edit Loop");
+    rot = 1; show("turn: Auto");
+    btn = INPUT_CLICK; show("click: loop closed again");
     return 0;
 }

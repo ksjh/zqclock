@@ -41,6 +41,7 @@ add_executable(zqclock
     src/core/qerr.c
     src/core/quadrature.c
     src/core/sats_view.c
+    src/core/baud_search.c
     src/core/settings.c
     src/core/status_nmea.c
     src/core/timescale.c
