@@ -72,3 +72,7 @@ target_include_directories(ui_preview PRIVATE ${CORE_DIR}/..)
 add_core_test(sats_view ${CORE_DIR}/sats_view.c ${CORE_DIR}/nmea.c)
 
 add_core_test(baud_search ${CORE_DIR}/baud_search.c)
+
+# Facts from the code for tools/check_docs.py (not a test by itself)
+add_executable(doc_facts doc_facts.c ${CORE_DIR}/status_nmea.c ${CORE_DIR}/nmea.c ${CORE_DIR}/fmt.c)
+target_include_directories(doc_facts PRIVATE ${CORE_DIR}/..)

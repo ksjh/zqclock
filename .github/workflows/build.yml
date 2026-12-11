@@ -19,6 +19,9 @@ jobs:
         done
         python3 tools/zqclock_log.py --selftest
 
+    - name: Check that the documentation matches the firmware
+      run: python3 tools/check_docs.py build-test-70
+
   firmware:
     runs-on: ubuntu-latest
     steps:

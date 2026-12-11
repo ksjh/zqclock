@@ -110,6 +110,7 @@ cmake -S test -B build-test    # host tests (gcc, ASan/UBSan); -DZQ_SYSCLK_MHZ=1
 cmake --build build-test
 ctest --test-dir build-test
 build-test/ui_preview          # prints the LCD screens for typical states
+python3 tools/check_docs.py build-test   # documentation still matches the code
 ```
 
 ## Credits

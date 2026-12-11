@@ -85,8 +85,12 @@ static void screens(const char* prefix, int n)
     btn = INPUT_LONG; show("(long press: back to time)");
 }
 
-int main(void)
+int main(int argc, char** argv)
 {
+    if (argc > 1 && strcmp(argv[1], "--menu-items") == 0) { // for tools/check_docs.py
+        for (int i = 0; ui_menu_item_name(i); i++) puts(ui_menu_item_name(i));
+        return 0;
+    }
     lcd_clear();
     settings_defaults(&app.settings);
     app.uid = 0x3A7F21C4; app.uptime_s = 5;

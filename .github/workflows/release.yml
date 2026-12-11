@@ -13,6 +13,18 @@ jobs:
     steps:
     - uses: actions/checkout@v4
 
+    - name: Check that the documentation matches the firmware
+      run: |
+        cmake -S test -B build-test
+        cmake --build build-test --target doc_facts ui_preview
+        python3 tools/check_docs.py build-test
+        {
+          echo "### Documentation review"
+          echo "tools/check_docs.py passed. Prose statements (behaviour, defaults,"
+          echo "limits, figures) are not checked mechanically: read the documentation"
+          echo "against the code before publishing this draft release (see CLAUDE.md)."
+        } >> "$GITHUB_STEP_SUMMARY"
+
     - uses: carlosperate/arm-none-eabi-gcc-action@v1
       with:
         release: 'latest'
@@ -28,5 +40,6 @@ jobs:
       env:
         GH_TOKEN: ${{ github.token }}
       run: |
-        gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --generate-notes \
+        # Created as a draft: publish it after the documentation review
+        gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --generate-notes --draft \
           build/zqclock.elf build/zqclock.bin build-100/zqclock-100mhz.elf build-100/zqclock-100mhz.bin LICENSE.md

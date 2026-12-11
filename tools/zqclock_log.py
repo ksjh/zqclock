@@ -4,7 +4,7 @@
 The firmware sends standard NMEA 0183 TXT sentences with talker ZQ on its
 host port, between the passed-through receiver sentences:
 
-  90  ID=ksjh/zqclock;PROTO=1;FW=...;UID=...   (start-up, every 60 s, on query)
+  90  ID=ksjh/zqclock;PROTO=1;FW=...;UID=...;CK=system clock MHz (start-up, every 60 s, on query)
   91  S=state;X=time error ns;F=frequency ppb;P=pwm;T=tau s;C=second counter (every second)
   92  N=sats used;Q=fix quality;L=s locked;H=s holdover;RF=reference G/P;V=sats in view;
       EL=EFC limit since the last lock -1/0/1                     (every second)

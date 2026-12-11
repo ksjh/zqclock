@@ -62,6 +62,12 @@ static const char* const item_names[] = {
     [I_STATUS] = "Status", [I_QERR] = "qErr", [I_REF] = "Ref", [I_GTX] = "GPS TX", [I_LOOP] = "Loop", [I_EFC] = "EFC", [I_RECAL] = "Recal", [I_BACK] = "Back",
 };
 
+// Name of menu item i, NULL past the last one (for documentation checks)
+const char* ui_menu_item_name(int i)
+{
+    return (i >= 0 && i < (int)(sizeof(item_names) / sizeof(item_names[0]))) ? item_names[i] : NULL;
+}
+
 static const item_t level_main[]     = { I_UTC, I_DATE, I_CONTRAST, I_ADVANCED, I_EXIT };
 static const item_t level_advanced[] = { I_PPS_OFS, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_LOOP, I_EFC, I_RECAL, I_BACK };
 

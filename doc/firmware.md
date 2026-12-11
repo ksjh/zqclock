@@ -98,17 +98,30 @@ first, as in ISO 8601, and no national format uses it), `yyyymmdd` (ISO
 `dd.mm.yy`, `dd/mm/yy`, `mm/dd/yy`, `yy/mm/dd`. The full `yyyy-mm-dd`
 needs 10 characters and does not fit.
 
-Click opens the menu. Main level: UTC offset, date format, contrast,
-"Advanced", exit. Advanced: PPS output offset (ns, for cable and input
-delays), final loop time constant, GPS baud rate, status output on/off,
-qErr correction (Auto/Off), reference (GNSS/PPS), own commands to the
-receiver ("GPS TX": Auto/Listen), loop ("Loop": Auto/Manual), EFC PWM
-("EFC", editable with Loop = Manual), recalibration, back. Click
-edits/applies (and saves), a long press anywhere returns to the time
-screen and discards an edit in progress. "GPS bd" shows the rate in use
-with an asterisk (`9600*`) if the receiver talks at a rate other than the
-configured one (see "Receiver baud rate"). Loop and EFC are not saved: after
-a restart the loop is closed again.
+Click opens the menu; turn to select, click to edit, turn to change, click
+to apply (and save). A long press anywhere returns to the time screen and
+discards an edit in progress.
+
+| Level | Label | Setting |
+|---|---|---|
+| Main | `UTC ofs` | Offset of the displayed time from UTC, -14..+14 h |
+| Main | `Date` | Date format (see below) |
+| Main | `Contrst` | LCD contrast, % |
+| Main | `Advanced` | Opens the second level |
+| Main | `Exit` | Back to the status screens |
+| Advanced | `PPS ofs` | PPS output offset in ns, for cable and input delays (turned quickly: 10 ns per detent) |
+| Advanced | `Tau max` | Final loop time constant |
+| Advanced | `GPS bd` | Baud rate of the receiver and host ports; shows the rate in use with an asterisk (`9600*`) if the receiver talks at another rate (see "Receiver baud rate") |
+| Advanced | `Status` | ZQTXT status output on/off |
+| Advanced | `qErr` | u-blox qErr correction: Auto/Off |
+| Advanced | `Ref` | Reference: GNSS or PPS (pure PPSDO) |
+| Advanced | `GPS TX` | Own commands to the receiver: Auto, or Listen (none) |
+| Advanced | `Loop` | Auto, or Manual (loop open, see "Manual EFC"); not saved |
+| Advanced | `EFC` | EFC PWM, editable with Loop = Manual; not saved |
+| Advanced | `Recal` | Start a new calibration |
+| Advanced | `Back` | Back to the main level |
+
+After a restart the loop is closed again (Loop and EFC are not saved).
 
 ## Status output on the host port
 

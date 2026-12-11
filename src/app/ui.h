@@ -33,4 +33,6 @@
 void ui_init(void);
 void ui_update(void); // call from the main loop
 
+const char* ui_menu_item_name(int i); // NULL past the last item
+
 #endif
