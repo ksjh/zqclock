@@ -10,8 +10,6 @@ around an STM32F103 "Bluepill" board and sold under various names.
 The name comes from the NMEA 0183 talker ID `ZQ` ("timekeeper, quartz"),
 which the firmware uses for its own status sentences.
 
-![The BH3SAP GPSDO (photo: fredzo)](doc/gpsdo.jpg)
-
 ## Features
 
 - **PI phase-locked loop** (type 2, damping 0.707) with a time constant that
