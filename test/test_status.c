@@ -46,10 +46,10 @@ int main(void)
     size_t n;
 
     // Identification
-    n = status_build_id(s, sizeof(s), "2.0-dev", 0x3A7F21C4u);
+    n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u);
     printf("%s", s);
     check_sentence(s, n, 90);
-    CHECK(strstr(s, "ID=ksjh/gpsdo-fw;PROTO=1;FW=2.0-dev;UID=3A7F21C4") != NULL);
+    CHECK(strstr(s, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4") != NULL);
 
     // Typical status
     status_report_t r = { 'L', 12345, -1234, 50012, 300, 12, 23, 1, 3600, 0, 3, 0, 7, 42, 'P', 0, 0, 0, 0, { 0 }, { 0 } };

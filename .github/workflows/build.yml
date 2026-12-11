@@ -1,54 +1,40 @@
-name: CMake
+name: Build
 on:
   push:
-    branches: [ main ]
   pull_request:
-    branches: [ main ]
   workflow_dispatch:
 
 jobs:
   unit-tests:
     runs-on: ubuntu-latest
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+    - uses: actions/checkout@v4
 
     - name: Build and run host tests
       run: |
         cmake -S test -B build-test
         cmake --build build-test
         ctest --test-dir build-test --output-on-failure
-        python3 tools/gpsdo_log.py --selftest
+        python3 tools/zqclock_log.py --selftest
 
-  build:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-        type: [Debug, Release]
-
+  firmware:
+    runs-on: ubuntu-latest
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v2
-      with:
-        submodules: recursive
+    - uses: actions/checkout@v4
 
-    - name: arm-none-eabi-gcc
-      uses: carlosperate/arm-none-eabi-gcc-action@v1
+    - uses: carlosperate/arm-none-eabi-gcc-action@v1
       with:
         release: 'latest'
 
-    - name: Build binary
+    - name: Build firmware
       run: |
-        cmake -Bbuild -DCMAKE_BUILD_TYPE="${{ matrix.type }}"
+        cmake -B build -DCMAKE_BUILD_TYPE=Release
         cmake --build build
-        arm-none-eabi-objcopy -O binary build/gpsdo.elf build/gpsdo.bin
-        arm-none-eabi-objcopy -O binary build/gpsdo2.elf build/gpsdo2.bin
+        arm-none-eabi-size build/zqclock.elf
 
-    - name: Archive build artifacts
-      uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v4
       with:
-        name: ${{ matrix.type }}
+        name: zqclock
         path: |
-          build/gpsdo.bin
-          build/gpsdo2.bin
+          build/zqclock.elf
+          build/zqclock.bin

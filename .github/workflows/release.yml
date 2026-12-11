@@ -4,39 +4,27 @@ on:
     tags:
       - "v*"
 
+permissions:
+  contents: write
+
 jobs:
-  gh_tagged_release:
-    name: "Release"
-    runs-on: ${{ matrix.os }}
-    strategy:
-      matrix:
-        os: [ubuntu-latest]
-        type: [Release]
-
+  release:
+    runs-on: ubuntu-latest
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v2
-      with:
-        submodules: recursive
+    - uses: actions/checkout@v4
 
-    - name: arm-none-eabi-gcc
-      uses: carlosperate/arm-none-eabi-gcc-action@v1
+    - uses: carlosperate/arm-none-eabi-gcc-action@v1
       with:
         release: 'latest'
 
-    - name: Build binary
+    - name: Build firmware
       run: |
-        cmake -Bbuild -DCMAKE_BUILD_TYPE="${{ matrix.type }}"
+        cmake -B build -DCMAKE_BUILD_TYPE=Release
         cmake --build build
-        arm-none-eabi-objcopy -O binary build/gpsdo.elf build/gpsdo.bin
-    
+
     - name: Create release
-      uses: "marvinpinto/action-automatic-releases@latest"
-      with:
-        repo_token: "${{ secrets.GITHUB_TOKEN }}"
-        prerelease: false
-        files: |
-          build/gpsdo.elf
-          build/gpsdo.bin
-          LICENSE.md
-          README.md
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        gh release create "${GITHUB_REF_NAME}" --title "${GITHUB_REF_NAME}" --generate-notes \
+          build/zqclock.elf build/zqclock.bin LICENSE.md

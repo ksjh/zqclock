@@ -11,7 +11,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define FIRMWARE_VERSION "2.0-dev"
+#define FIRMWARE_VERSION "1.0-dev"
 
 typedef enum {
     MODE_NO_CLOCK,    // no 10 MHz from the OCXO: nothing works

@@ -35,7 +35,7 @@ size_t status_sentence(char* out, size_t size, unsigned text_id, const char* tex
 size_t status_build_id(char* out, size_t size, const char* firmware, uint32_t uid)
 {
     char text[STATUS_TEXT_MAX + 8];
-    snprintf(text, sizeof(text), "ID=ksjh/gpsdo-fw;PROTO=%d;FW=%s;UID=%08lX", STATUS_PROTO, firmware, (unsigned long)uid);
+    snprintf(text, sizeof(text), "ID=ksjh/zqclock;PROTO=%d;FW=%s;UID=%08lX", STATUS_PROTO, firmware, (unsigned long)uid);
     return status_sentence(out, size, STATUS_ID_TEXT_ID, text);
 }
 

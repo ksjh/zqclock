@@ -6,7 +6,7 @@
  *
  * Text identifiers:
  *   90  identification, at start-up, every 60 s and on query:
- *       ID=ksjh/gpsdo-fw;PROTO=1;FW=<version>;UID=<8 hex digits>
+ *       ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex digits>
  *   91  every second: S=<state>;X=<time error ns>;F=<frequency ppb>;P=<pwm>;T=<tau s>
  *   92  every second: N=<satellites>;Q=<fix quality>;L=<s locked>;H=<s holdover>;
  *       RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>
@@ -19,7 +19,7 @@
  *       "S" + RINEX letter: SG=<used>/<view>;SR=..;SE=..;SC=..;SJ=..;SI=..
  * States: W wait for GPS, C calibrating, A acquire, T tracking, L locked, H holdover.
  * Values are separated by ';' because ',' is the NMEA field delimiter.
- * A program should interpret 91..93 only after it has seen ID=ksjh/gpsdo-fw
+ * A program should interpret 91..93 only after it has seen ID=ksjh/zqclock
  * in a 90 sentence on the same port (91..94); PROTO changes only if keys change
  * meaning (new keys may be added within the same PROTO).
  *
