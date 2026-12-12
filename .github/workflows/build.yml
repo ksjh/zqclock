@@ -8,7 +8,7 @@ jobs:
   unit-tests:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - name: Build and run host tests (70 and 100 MHz system clock)
       run: |
@@ -25,7 +25,7 @@ jobs:
   firmware:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
 
     - uses: carlosperate/arm-none-eabi-gcc-action@v1
       with:
@@ -40,7 +40,7 @@ jobs:
         cmake --build build-100
         arm-none-eabi-size build-100/zqclock-100mhz.elf
 
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       with:
         name: zqclock
         path: |
