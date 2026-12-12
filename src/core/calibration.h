@@ -58,6 +58,8 @@ typedef struct {
     int32_t  drift_max_ppt;       // max frequency change between drift windows
     int32_t  fine_step_ppt;       // target frequency step D * K
     uint32_t warmup_timeout_s;
+    bool     coarse_only;         // experimental, not used by the firmware: done after the coarse
+                                  // stage (no warm-up gate, no fine stage), see doc/loop-comparison.md
 } calib_config_t;
 
 typedef enum {

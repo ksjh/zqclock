@@ -181,14 +181,17 @@ int main(void)
     CHECK_EQ_INT(r.steps, 1);
     CHECK(r.max_true_ns < 10);
 
-    // GPS PPS shifts permanently by 20 us: re-aligned after outlier_max samples
+    // GPS PPS shifts permanently by 20 us: re-aligned after outlier_max
+    // samples and one frequency measurement window (fll_window_s, the
+    // frequency was right, so no correction). The error is evaluated from
+    // 100 s after the shift, about 80 s after the step, still in tau_min.
     ocxo_sim_default_params(&sp);
     sp.gps_step_at_s = 10000;
     sp.gps_step_s    = 20e-6;
     r                = run_loop(&sp, &cfg, 1, 1.0, 20000, 10100);
     print_run("GPS step 20 us", &r);
     CHECK_EQ_INT(r.steps, 2);
-    CHECK(r.max_true_ns < 12);
+    CHECK(r.max_true_ns < 15);
 
     // 0.4 s receiver step 100 s after start-up, i.e. inside the alignment
     // hold-off: the loop must hold its frequency (no overflow, UBSan would abort)
@@ -246,6 +249,49 @@ int main(void)
     }
 
     free(phase_log);
+    // Frequency-assisted acquisition: cold start with a stored calibration,
+    // the OCXO still 300 ppb off from warm-up (decaying with 30 min). Without
+    // it the phase leaves the +-1 us window within seconds after every step
+    // and the PPS output jumps by up to 90 us every align_holdoff_s.
+    {
+        double worst[2] = { 0, 0 };
+        int    steps[2] = { 0, 0 };
+        for (int fll = 0; fll < 2; fll++) {
+            pll_config_t c = cfg;
+            if (!fll) c.fll_max_iter = 0; // steps without measuring the frequency first
+            ocxo_sim_params_t q;
+            ocxo_sim_default_params(&q);
+            q.warmup_amp   = 3e-7;
+            q.warmup_tau_s = 1800;
+            ocxo_sim_t sim;
+            ocxo_sim_init(&sim, &q, 4, 50000);
+            ocxo_sim_step_phase(&sim, 300000000000LL);
+            pll_t pll;
+            pll_start(&pll, &c, 10000, 50000); // stored calibration: K and PWM0 right for the warm OCXO
+            uint16_t pwm = 50000;
+            for (int t = 1; t <= 4 * 3600; t++) {
+                int64_t            ph;
+                const bool         v   = ocxo_sim_tick(&sim, pwm, &ph);
+                const pll_output_t out = pll_update(&pll, v, ph);
+                if (out.phase_step_ps) {
+                    ocxo_sim_step_phase(&sim, out.phase_step_ps);
+                    steps[fll]++;
+                }
+                pwm = out.pwm;
+                if (t > 600) { // from 10 min on
+                    const double e = fabs(ocxo_sim_true_phase(&sim)) * 1e9;
+                    if (e > worst[fll]) worst[fll] = e;
+                }
+            }
+        }
+        printf("cold start, stored calibration, 300 ppb warm-up: max time error from 10 min %.0f ns (%d steps) "
+               "without, %.0f ns (%d steps) with frequency-assisted acquisition\n",
+               worst[0], steps[0], worst[1], steps[1]);
+        CHECK(worst[0] > 10000);   // the problem is real in this scenario
+        CHECK(worst[1] < 1000);    // pulled in after one alignment
+        CHECK_EQ_INT(steps[1], 1);
+    }
+
     // Phase low-pass: with 30 ns PPS noise the 10 MHz must keep close to the
     // free-running OCXO's short-term stability (white FM 1e-11 per second).
     // Without the low-pass the P term passes the PPS noise to the EFC.

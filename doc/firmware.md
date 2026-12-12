@@ -47,8 +47,11 @@ test/       host tests and the OCXO/GPS simulation model
    H (holdover) plus its duration, since the last time error is stale. The frequency lock output (PA1) is active in L.
    The loop sees the time error through a low-pass with a tenth of its
    time constant (6 s at 60 s, 30 s at 300 s), so the noise of the GPS
-   PPS does not reach the EFC second by second (see `src/core/pll.h` and
-   `doc/loop-comparison.md`).
+   PPS does not reach the EFC second by second. Before it aligns the PPS
+   output (at start-up, after holdover or a receiver jump) it measures the
+   frequency over 16 s and corrects it first, so that an OCXO still warming
+   up is pulled in with one alignment instead of a series of them (see
+   `src/core/pll.h` and `doc/loop-comparison.md`).
 
 ### Display and controls
 

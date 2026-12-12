@@ -44,7 +44,7 @@ add_core_test(calibration ${CORE_DIR}/calibration.c ${CORE_DIR}/linfit.c)
 target_include_directories(test_calibration PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(test_calibration ocxo_sim)
 
-add_core_test(pll ${CORE_DIR}/pll.c)
+add_core_test(pll ${CORE_DIR}/pll.c ${CORE_DIR}/linfit.c)
 target_include_directories(test_pll PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(test_pll ocxo_sim)
 
@@ -59,12 +59,12 @@ add_core_test(status ${CORE_DIR}/status_nmea.c ${CORE_DIR}/host_filter.c ${CORE_
 
 add_core_test(ubx ${CORE_DIR}/ubx.c ${CORE_DIR}/gnss_demux.c)
 
-add_core_test(qerr ${CORE_DIR}/qerr.c ${CORE_DIR}/pll.c)
+add_core_test(qerr ${CORE_DIR}/qerr.c ${CORE_DIR}/pll.c ${CORE_DIR}/linfit.c)
 target_include_directories(test_qerr PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(test_qerr ocxo_sim)
 
 # UI preview (prints the LCD screens, not a test)
-add_executable(ui_preview ui_preview.c ${CORE_DIR}/../app/ui.c ${CORE_DIR}/fmt.c ${CORE_DIR}/pll.c
+add_executable(ui_preview ui_preview.c ${CORE_DIR}/../app/ui.c ${CORE_DIR}/fmt.c ${CORE_DIR}/pll.c ${CORE_DIR}/linfit.c
                ${CORE_DIR}/calibration.c ${CORE_DIR}/settings.c ${CORE_DIR}/qerr.c ${CORE_DIR}/linfit.c
                ${CORE_DIR}/sats_view.c ${CORE_DIR}/nmea.c)
 target_include_directories(ui_preview PRIVATE ${CORE_DIR}/..)

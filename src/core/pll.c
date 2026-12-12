@@ -20,6 +20,10 @@ void pll_default_config(pll_config_t* cfg)
     cfg->lock_ps       = 100000;    // 100 ns
     cfg->gear_down_ps  = 200000;    // 200 ns
     cfg->unlock_ps     = 500000;    // 500 ns
+    cfg->fll_window_s  = 16;        // slope sd ~1.6 ppb with 30 ns PPS noise
+    cfg->fll_settle_s  = 10;
+    cfg->fll_ok_ppt    = 5000;      // 5 ppb: 200 s for the phase to leave the window again
+    cfg->fll_max_iter  = 6;
 }
 
 static int64_t abs64(int64_t v) { return v < 0 ? -v : v; }
@@ -77,6 +81,61 @@ static void set_tau(pll_t* p, uint16_t tau)
     p->tau_age_s = 0;
 }
 
+static void fll_reset(pll_t* p)
+{
+    linfit_reset(&p->fll);
+    p->fll_t      = 0;
+    p->fll_settle = 0;
+    p->fll_iter   = 0;
+}
+
+// One sample outside the alignment window. Returns true when the frequency
+// is close enough (or no further correction is attempted) to step the phase.
+static bool fll_sample(pll_t* p, int64_t phase_ps)
+{
+    if (p->fll_iter >= p->cfg.fll_max_iter) {
+        return true; // gave up correcting (e.g. PWM at its limit)
+    }
+    if (p->fll_settle > 0) {
+        p->fll_settle--;
+        return false;
+    }
+    if (p->fll_t > 0 && abs64(phase_ps - p->fll_last) > 100000000000LL) {
+        linfit_reset(&p->fll); // more than 0.1 s in one second: wrap or receiver jump
+        p->fll_t = 0;
+    }
+    linfit_add(&p->fll, p->fll_t++, phase_ps);
+    p->fll_last = phase_ps;
+    if (p->fll_t < (int32_t)p->cfg.fll_window_s) {
+        return false;
+    }
+    int32_t    slope;
+    const bool ok = linfit_slope(&p->fll, &slope);
+    linfit_reset(&p->fll);
+    p->fll_t = 0;
+    if (!ok) {
+        return false;
+    }
+    if (slope <= p->cfg.fll_ok_ppt && slope >= -p->cfg.fll_ok_ppt) {
+        return true;
+    }
+    // The OCXO is off by slope (+ = fast): take it into the integrator
+    p->integ_e6 += (int64_t)slope * E6;
+    p->fll_iter++;
+    p->fll_settle = p->cfg.fll_settle_s;
+    // Beyond the PWM range: keep the integrator at the limit (no wind-up)
+    // and stop correcting, the frequency cannot be reached
+    const int64_t steps_e6 = (int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -p->integ_e6);
+    const int64_t lim      = steps_e6 < (int64_t)p->cfg.pwm_min * E6   ? p->cfg.pwm_min
+                             : steps_e6 > (int64_t)p->cfg.pwm_max * E6 ? p->cfg.pwm_max
+                                                                       : -1;
+    if (lim >= 0) {
+        p->integ_e6 = -(lim - p->pwm0) * (int64_t)p->k_e15 * 1000; // command exactly at the limit
+        p->fll_iter = p->cfg.fll_max_iter;
+    }
+    return false;
+}
+
 static pll_output_t output(const pll_t* p, int64_t step)
 {
     pll_output_t out = { p->pwm, step };
@@ -90,6 +149,8 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
     }
     if (!pps_valid) {
         // Hold the integrator frequency; the P term refers to an old phase
+        linfit_reset(&p->fll); // a frequency window needs consecutive samples
+        p->fll_t = 0;
         if (p->missing < UINT8_MAX) {
             p->missing++;
         }
@@ -112,18 +173,23 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
     }
     p->outliers = 0;
 
-    // Large phase error: step the timescale instead of slewing. Within the
-    // hold-off, hold the integrator frequency: the PI terms are only meant
-    // for errors up to align_ps (this also bounds the products below).
+    // Large phase error: step the timescale instead of slewing, once the
+    // frequency has been measured and corrected (fll_sample). Meanwhile, and
+    // within the hold-off, hold the integrator frequency: the PI terms are
+    // only meant for errors up to align_ps (this also bounds the products
+    // below).
     if (abs64(phase_ps) > p->cfg.align_ps) {
         p->has_last = false;
         p->state    = PLL_ACQUIRE;
         set_tau(p, p->cfg.tau_min_s);
-        p->x_lpf_valid = false; // restarts with the next sample in range
-        if (p->since_step_s >= p->cfg.align_holdoff_s) {
+        p->x_lpf_valid    = false; // restarts with the next sample in range
+        const bool freq_ok = fll_sample(p, phase_ps);
+        if (freq_ok && p->since_step_s >= p->cfg.align_holdoff_s) {
             p->since_step_s = 0;
             p->x            = 0;
             p->abs_x_filt   = 0;
+            fll_reset(p);
+            set_frequency(p, -p->integ_e6);
             return output(p, -phase_ps);
         }
         p->x          = phase_ps;
@@ -134,6 +200,9 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
     if (after_holdover) {
         p->state       = PLL_TRACK;
         p->x_lpf_valid = false; // the phase may have wandered
+    }
+    if (p->fll_t > 0 || p->fll_iter > 0 || p->fll_settle > 0) {
+        fll_reset(p); // back inside the window
     }
 
     p->x        = phase_ps;

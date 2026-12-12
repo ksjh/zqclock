@@ -40,10 +40,22 @@
 #define EVAL_S  (12 * 3600) // metrics from here to the end
 #define TICK_PS (1e12 / (double)TS_TICKS_PER_SECOND)
 
-typedef enum { CTRL_PI, CTRL_PI_QERR, CTRL_PI_NOLPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR } ctrl_t;
+typedef enum {
+    CTRL_PI,
+    CTRL_PI_QERR,
+    CTRL_PI_NOLPF,
+    CTRL_PI_T1000,
+    CTRL_PI_EARLY,
+    CTRL_ERIC_H,
+    CTRL_FREDZO,
+    CTRL_DANKAR
+} ctrl_t;
 static const char* const ctrl_name[] = { "zqclock PI", "zqclock PI+qErr", "PI without phase low-pass (before)",
-                                         "PI, tau max 1000 s", "fork Eric-H", "fork Fredzo", "fork Dankar" };
-#define IS_PI(c) ((c) <= CTRL_PI_T1000)
+                                         "PI, tau max 1000 s", "PI, loop after coarse search (exp.)",
+                                         "fork Eric-H", "fork Fredzo", "fork Dankar" };
+#define IS_PI(c) ((c) <= CTRL_PI_EARLY)
+
+static int lpf_div_override = -1; // for the low-pass sweep
 
 typedef struct {
     const char*       name;
@@ -170,6 +182,7 @@ static void pll_cfg(ctrl_t c, pll_config_t* pc)
     pll_default_config(pc);
     if (c == CTRL_PI_T1000) pc->tau_max_s = 1000;
     if (c == CTRL_PI_NOLPF) pc->phase_lpf_div = 0;
+    if (lpf_div_override >= 0) pc->phase_lpf_div = (uint8_t)lpf_div_override;
 }
 
 // ------------------------------------------------------------ run
@@ -183,6 +196,8 @@ typedef struct {
     bool   failed;
     int    cal_retries;  // calibrations that failed and were started again
     double loop_start_s; // control active from (end of calibration; fork: end of its 70 s warm-up)
+    double k_err;        // relative error of the calibrated K (zqclock, first start)
+    double early_tie_max_ns; // max |time error| from 10 min after the loop start to the evaluation window
 } result_t;
 
 static const int adev_tau[5] = { 1, 10, 100, 1000, 10000 };
@@ -212,6 +227,7 @@ static result_t run(const scenario_t* sc, ctrl_t ctrl, uint64_t seed)
         } else {
             calib_config_t cc;
             calib_default_config(&cc);
+            cc.coarse_only = ctrl == CTRL_PI_EARLY;
             calib_start(&z.cal, &cc, sc->start_pwm);
             z.calibrating = true;
             z.pwm         = sc->start_pwm;
@@ -238,6 +254,7 @@ static result_t run(const scenario_t* sc, ctrl_t ctrl, uint64_t seed)
                 z.pwm                   = calib_pwm(&z.cal);
                 if (st == CALIB_DONE) {
                     r.loop_start_s = t;
+                    r.k_err = calib_result(&z.cal)->k_e15 * 1e-15 / ocxo_sim_slope(&sc->p, calib_result(&z.cal)->pwm0) - 1;
                     pll_config_t pc;
                     pll_cfg(ctrl, &pc);
                     pll_start(&z.pll, &pc, calib_result(&z.cal)->k_e15, calib_result(&z.cal)->pwm0);
@@ -246,6 +263,7 @@ static result_t run(const scenario_t* sc, ctrl_t ctrl, uint64_t seed)
                     // As the firmware: start over (from the PWM it started with)
                     calib_config_t cc;
                     calib_default_config(&cc);
+                    cc.coarse_only = ctrl == CTRL_PI_EARLY;
                     calib_start(&z.cal, &cc, sc->start_pwm);
                     z.pwm = sc->start_pwm;
                     r.cal_retries++;
@@ -295,6 +313,9 @@ static result_t run(const scenario_t* sc, ctrl_t ctrl, uint64_t seed)
         }
         r.adev[i] = sqrt(sum / (2.0 * m * m * k));
     }
+    for (int t = (int)r.loop_start_s + 600; t < EVAL_S; t++) {
+        if (t > 0 && fabs(tie[t]) * 1e9 > r.early_tie_max_ns) r.early_tie_max_ns = fabs(tie[t]) * 1e9;
+    }
     double e2 = 0;
     n         = 0;
     for (int t = EVAL_S; t <= RUN_S; t++) {
@@ -342,7 +363,7 @@ static void print_scenario(const scenario_t* sc, const ctrl_t* ctrls, int nctrl,
         }
         snprintf(s1, sizeof(s1), worst_settle1 >= RUN_S - 100 ? "never" : "%.1f h", worst_settle1 / 3600);
         snprintf(s01, sizeof(s01), worst_settle01 >= RUN_S - 100 ? "never" : "%.1f h", worst_settle01 / 3600);
-        printf("| %s | %s | %s | %s | %.0f ppt | %.1e | %.1e | %.1e | %.1e | %.1e | %.0f ns | %.0f ns | %d |\n",
+        printf("| %s | %s | %s | %s | %.0f ppt | %.1e | %.1e | %.1e | %.1e | %.1e | %.2f ns | %.1f ns | %d |\n",
                ctrl_name[ctrls[c]], st, s1, s01, avg.y100_rms_ppt, avg.adev[0], avg.adev[1], avg.adev[2], avg.adev[3],
                avg.adev[4], avg.tie_rms_ns, worst_tie, avg.steps);
     }
@@ -389,6 +410,62 @@ int main(int argc, char** argv)
     sc[n].name        = "Steeper EFC: K = 4e-11/step (e.g. open-drain 0-5 V), warm";
     sc[n].p.k_per_lsb = 4e-11;
     n++;
+
+    if (argc > 2 && strcmp(argv[2], "lpf") == 0) {
+        // Phase low-pass sweep: zqclock PI with phase_lpf_div 0 (off), 20, 10, 5
+        const int divs[] = { 0, 20, 10, 5 };
+        printf("# Phase low-pass sweep (%d seeds; time constant = T / div)\n", seeds);
+        for (int i = 0; i < n; i++) {
+            printf("\n## %s\n\n| div | ADEV 1 s | 10 s | 100 s | 1000 s | TIE rms | TIE max |\n|---|---|---|---|---|---|---|\n",
+                   sc[i].name);
+            for (int d = 0; d < 4; d++) {
+                lpf_div_override = divs[d];
+                double a[4] = { 0 }, tr = 0, tm = 0;
+                for (int seed = 1; seed <= seeds; seed++) {
+                    const result_t r = run(&sc[i], sc[i].has_qerr ? CTRL_PI_QERR : CTRL_PI, (uint64_t)seed);
+                    for (int k = 0; k < 4; k++) a[k] += r.adev[k] / seeds;
+                    tr += r.tie_rms_ns / seeds;
+                    if (r.tie_max_ns > tm) tm = r.tie_max_ns;
+                }
+                char lab[16] = "off";
+                if (divs[d]) snprintf(lab, sizeof(lab), "T/%d", divs[d]);
+                printf("| %s | %.1e | %.1e | %.1e | %.1e | %.2f ns | %.1f ns |\n", lab, a[0], a[1], a[2], a[3], tr, tm);
+            }
+        }
+        return 0;
+    }
+    if (argc > 2 && strcmp(argv[2], "early") == 0) {
+        // Loop after the coarse search vs. full calibration
+        printf("# Loop after the coarse search (%d seeds)\n\n", seeds);
+        printf("| scenario | variant | loop from | settle 1 ppb | settle 0.1 ppb | K error (worst) | TIE max until 12 h | TIE rms / max from 12 h | ADEV 1000 s |\n");
+        printf("|---|---|---|---|---|---|---|---|---|\n");
+        scenario_t cold_warm = sc[3];
+        cold_warm.warm       = true;
+        sc[n]                = cold_warm; // not printed elsewhere
+        const int pick[] = { 0, 3, n };
+        for (int j = 0; j < 3; j++) {
+            for (int v = 0; v < (j == 2 ? 1 : 2); v++) {
+                const ctrl_t c  = v ? CTRL_PI_EARLY : CTRL_PI;
+                double       ls = 0, s1 = 0, s01 = 0, ke = 0, et = 0, tr = 0, tm = 0, a3 = 0;
+                for (int seed = 1; seed <= seeds; seed++) {
+                    const result_t r = run(&sc[pick[j]], c, (uint64_t)seed);
+                    if (r.loop_start_s > ls) ls = r.loop_start_s;
+                    if (r.settle_1ppb_s > s1) s1 = r.settle_1ppb_s;
+                    if (r.settle_01ppb_s > s01) s01 = r.settle_01ppb_s;
+                    if (fabs(r.k_err) > ke) ke = fabs(r.k_err);
+                    if (r.early_tie_max_ns > et) et = r.early_tie_max_ns;
+                    if (r.tie_max_ns > tm) tm = r.tie_max_ns;
+                    tr += r.tie_rms_ns / seeds;
+                    a3 += r.adev[3] / seeds;
+                }
+                printf("| %s | %s | %.0f min | %.1f h | %.1f h | %.0f %% | %.0f ns | %.1f / %.0f ns | %.1e |\n",
+                       j == 0 ? "first start" : j == 1 ? "cold start, warm-up drift" : "cold start, stored calibration",
+                       j == 2 ? "no calibration" : v ? "loop after coarse" : "full calibration",
+                       ls / 60, s1 / 3600, s01 / 3600, ke * 100, et, tr, tm, a3);
+            }
+        }
+        return 0;
+    }
 
     const ctrl_t all[]  = { CTRL_PI, CTRL_PI_NOLPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR };
     const ctrl_t qerr[] = { CTRL_PI, CTRL_PI_QERR, CTRL_PI_NOLPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR };

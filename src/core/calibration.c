@@ -33,6 +33,7 @@ void calib_default_config(calib_config_t* cfg)
     cfg->drift_max_ppt       = 1000;   // 1 ppb per drift window (60 s)
     cfg->fine_step_ppt       = 40000;  // 40 ppb
     cfg->warmup_timeout_s    = 3600;
+    cfg->coarse_only         = false;
 }
 
 static int64_t abs64(int64_t v) { return v < 0 ? -v : v; }
@@ -166,6 +167,15 @@ static calib_status_t coarse_point_b(calib_t* c, int32_t y)
     }
 
     if (abs64(c->yb) < c->cfg.coarse_ok_ppt) {
+        if (c->cfg.coarse_only) {
+            // Last secant step for PWM0, K from the coarse secant
+            c->result.k_e15 = (int32_t)c->k_coarse_e15;
+            c->result.pwm0  = clamp_pwm(&c->cfg, (int64_t)c->pb + pwm_correction(c->yb, c->k_coarse_e15));
+            c->result.tau_s    = c->cfg.coarse_tau_s;
+            c->result.settle_s = c->cfg.settle_s;
+            c->state        = ST_DONE;
+            return CALIB_DONE;
+        }
         c->pwm0           = c->pb;
         c->drift_has_prev = false;
         c->drift_ok       = 0;

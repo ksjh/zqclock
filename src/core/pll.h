@@ -31,11 +31,20 @@
  *
  * Phase errors above align_ps are not slewed out but removed by a phase step
  * of the local timescale, which the caller applies before the next sample
- * (see pll_output_t). This happens at start-up and after long holdover. At
- * most one step per align_holdoff_s: if the OCXO cannot reach the frequency
- * (PWM at a limit), the phase runs away again at once, and steps every few
- * seconds would only make the PPS output jump. Until the next step is
- * allowed, the loop holds the integrator frequency.
+ * (see pll_output_t). This happens at start-up and after long holdover.
+ *
+ * Frequency-assisted acquisition: before stepping, the loop measures the
+ * frequency from a straight line through fll_window_s phase samples and
+ * corrects the integrator by it, waits fll_settle_s for the EFC, and
+ * measures again, until the residual is below fll_ok_ppt. Only then does it
+ * step the phase. Without this, a large frequency offset (an OCXO still
+ * warming up after power-on, with a stored calibration) moves the phase out
+ * of the +-align_ps window within seconds after each step, too fast for the
+ * PI terms, and the loop cannot pull in until the offset has faded. After
+ * fll_max_iter corrections (e.g. the PWM range cannot reach the frequency)
+ * it steps anyway. At most one step per align_holdoff_s: if the OCXO cannot
+ * reach the frequency, the phase runs away again at once, and steps every
+ * few seconds would only make the PPS output jump.
  *
  * A sample whose phase differs from the previous one by more than outlier_ps
  * is ignored; after outlier_max such samples in a row the new phase is
@@ -44,6 +53,8 @@
  */
 #ifndef PLL_H
 #define PLL_H
+
+#include "linfit.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -62,6 +73,10 @@ typedef struct {
     int64_t  lock_ps;
     int64_t  gear_down_ps;
     int64_t  unlock_ps;
+    uint16_t fll_window_s;  // frequency measurement window in acquisition
+    uint16_t fll_settle_s;  // wait after a frequency correction (EFC filter)
+    int32_t  fll_ok_ppt;    // residual frequency below which the phase is stepped
+    uint8_t  fll_max_iter;  // corrections before stepping anyway
 } pll_config_t;
 
 typedef enum {
@@ -98,6 +113,12 @@ typedef struct {
     uint32_t    since_step_s; // seconds since the last requested phase step
     uint32_t    outliers_total; // rejected samples (diagnostics)
     int8_t      efc_limit;    // a command clipped since the last lock: +1 at pwm_max, -1 at pwm_min
+    // Frequency-assisted acquisition
+    linfit_t    fll;
+    int32_t     fll_t;        // seconds into the measurement window
+    int64_t     fll_last;
+    uint16_t    fll_settle;   // samples still to skip after a correction
+    uint8_t     fll_iter;     // corrections in this acquisition
 } pll_t;
 
 void pll_default_config(pll_config_t* cfg);

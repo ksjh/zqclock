@@ -186,5 +186,33 @@ int main(void)
     }
     printf("%-22s %d/20 refused\n", "PPS noise 2 us", failed);
 
+    // Experimental coarse_only: done after the coarse search, K from the
+    // secant (worse, but good enough for the loop), PWM0 one secant step on
+    {
+        calib_config_t cfg;
+        calib_default_config(&cfg);
+        cfg.coarse_only = true;
+        ocxo_sim_params_t p;
+        ocxo_sim_default_params(&p);
+        for (int seed = 1; seed <= 8; seed++) {
+            calib_t c;
+            calib_start(&c, &cfg, 32768);
+            ocxo_sim_t sim;
+            ocxo_sim_init(&sim, &p, (uint64_t)seed, 32768);
+            calib_status_t st = CALIB_RUNNING;
+            uint32_t       t  = 0;
+            for (; t < 1000 && st == CALIB_RUNNING; t++) {
+                int64_t    ph;
+                const bool v = ocxo_sim_tick(&sim, calib_pwm(&c), &ph);
+                st           = calib_update(&c, v, ph);
+            }
+            CHECK_EQ_INT(st, CALIB_DONE);
+            CHECK(t < 300);
+            const calib_result_t* r = calib_result(&c);
+            CHECK(fabs(r->k_e15 * 1e-15 / ocxo_sim_slope(&p, r->pwm0) - 1) < 0.2);
+            CHECK(fabs(ocxo_sim_offset(&sim, r->pwm0)) < 20e-9);
+        }
+    }
+
     return TEST_RESULT();
 }
