@@ -35,6 +35,8 @@ static run_t run(const ocxo_sim_params_t* p, uint64_t seed, uint16_t start_pwm)
     r.error  = calib_error(&c);
     r.result = *calib_result(&c);
     if (r.status == CALIB_DONE) {
+        // A stored result must be accepted again by CAL
+        CHECK(calib_plausible(&cfg, r.result.k_e15, r.result.pwm0, r.result.settle_s));
         const double k_true = ocxo_sim_slope(p, r.result.pwm0);
         r.k_err             = r.result.k_e15 * 1e-15 / k_true - 1;
         r.offset_ppb        = ocxo_sim_offset(&sim, r.result.pwm0) * 1e9;
@@ -211,7 +213,31 @@ int main(void)
             const calib_result_t* r = calib_result(&c);
             CHECK(fabs(r->k_e15 * 1e-15 / ocxo_sim_slope(&p, r->pwm0) - 1) < 0.2);
             CHECK(fabs(ocxo_sim_offset(&sim, r->pwm0)) < 20e-9);
+            CHECK(calib_plausible(&cfg, r->k_e15, r->pwm0, r->settle_s)); // also the coarse-only result
         }
+    }
+
+    // calib_plausible(): the settling times the fine stage can end with
+    {
+        calib_config_t cfg;
+        calib_default_config(&cfg); // 20 .. 160 s
+        CHECK(calib_plausible(&cfg, 12345, 32768, 20));
+        CHECK(calib_plausible(&cfg, -12345, 0, 40));
+        CHECK(calib_plausible(&cfg, CALIB_K_MAX_E15, 65535, 80));
+        CHECK(calib_plausible(&cfg, -CALIB_K_MAX_E15, 1, 160));
+        CHECK(!calib_plausible(&cfg, 0, 32768, 20));
+        CHECK(!calib_plausible(&cfg, CALIB_K_MAX_E15 + 1, 32768, 20));
+        CHECK(!calib_plausible(&cfg, -CALIB_K_MAX_E15 - 1, 32768, 20));
+        CHECK(!calib_plausible(&cfg, 12345, 32768, 30));
+        CHECK(!calib_plausible(&cfg, 12345, 32768, 10));
+        CHECK(!calib_plausible(&cfg, 12345, 32768, 320));
+        cfg.settle_max_s = 100; // the doubling stops at the maximum: 20, 40, 80, 100
+        CHECK(calib_plausible(&cfg, 12345, 32768, 100));
+        CHECK(!calib_plausible(&cfg, 12345, 32768, 160));
+        cfg.pwm_min = 1000;
+        cfg.pwm_max = 60000;
+        CHECK(!calib_plausible(&cfg, 12345, 999, 20));
+        CHECK(!calib_plausible(&cfg, 12345, 60001, 20));
     }
 
     return TEST_RESULT();

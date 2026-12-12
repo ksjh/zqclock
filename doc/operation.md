@@ -187,6 +187,30 @@ firmware update that keeps the settings, nor when switching between the
 70 MHz and 100 MHz builds. Over the host port: `$ZQCMD,RECAL`, see
 "Commands on the host port" in `doc/firmware.md`.
 
+## Changing the Bluepill
+
+Settings and calibration are stored in the Bluepill's flash, but the
+calibration describes the board: its OCXO and EFC circuit. Before taking
+a Bluepill out (to replace a defective one, or to try other firmware on a
+second Bluepill), save both from the host port:
+
+```sh
+python3 tools/zqclock_log.py /dev/ttyUSB0 --save-settings board-a.txt
+python3 tools/zqclock_log.py /dev/ttyUSB0 --save-calibration board-a.cal
+```
+
+Name the files after the board, not after the unit ID in the logs, which
+is the MCU's. On the new Bluepill (zqclock flashed), load both:
+`--load-settings board-a.txt`, `--load-calibration board-a.cal`. It then
+locks within minutes instead of calibrating first. Conversely, a Bluepill
+moved to another board brings the calibration of its old board along:
+load that board's file, or `Recal`.
+
+The files only work with zqclock, and the calibration only with a
+version that reports the same calibration format (`KF` in the file and
+in sentence 97); the logger refuses another one. Other firmware such as
+the stock firmware keeps its own data; it does not use these files.
+
 ## Factory reset
 
 Advanced > `Reset` (turn to `Yes?`, click, then click again at `Sure?`)
@@ -196,7 +220,8 @@ installation (see "First start"). If the display cannot be read, hold the
 encoder button while switching on and for 5 s more, until `Settings
 reset` appears (shown at the default contrast); releasing earlier cancels.
 Over the host port: `$ZQCMD,RESET`.
-Details in "Factory reset" in `doc/firmware.md`.
+Details in "Factory reset" in `doc/firmware.md`. To be able to go back,
+save settings and calibration first (see "Changing the Bluepill").
 
 ## If something does not work
 

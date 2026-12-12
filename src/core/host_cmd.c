@@ -19,6 +19,44 @@ static bool parse_int(const char* s, int32_t lo, int32_t hi, int32_t* v)
     return true;
 }
 
+// Decimal with optional sign and up to three decimals, in units of 0.001,
+// e.g. "-12.5" -> -12500; at most 6 digits before the point, so the
+// result stays below 1e9 (K is far smaller, see CALIB_K_MAX_E15)
+static bool parse_milli(const char* s, int32_t* v)
+{
+    const bool neg = *s == '-';
+    if (*s == '-' || *s == '+') s++;
+    int32_t x = 0, digits = 0, decimals = -1;
+    for (; *s; s++) {
+        if (*s == '.' && decimals < 0) {
+            decimals = 0;
+            continue;
+        }
+        if (*s < '0' || *s > '9') return false;
+        if (decimals >= 0) {
+            if (++decimals > 3) return false;
+        } else if (++digits > 6) {
+            return false;
+        }
+        x = x * 10 + (*s - '0'); // at most 9 digits in all
+    }
+    if (digits == 0 || decimals == 0) return false; // "", ".5" and "5." are not numbers here
+    for (int i = decimals < 0 ? 0 : decimals; i < 3; i++) x *= 10;
+    *v = neg ? -x : x;
+    return true;
+}
+
+// FNV-1a over the fields, to bind a confirmation token to the arguments
+static uint32_t hash_fields(const nmea_sentence_t* s, unsigned from, unsigned to)
+{
+    uint32_t h = 2166136261u;
+    for (unsigned i = from; i < to; i++) {
+        for (const char* p = s->field[i]; *p; p++) h = (h ^ (uint8_t)*p) * 16777619u;
+        h = (h ^ ',') * 16777619u;
+    }
+    return h;
+}
+
 // Exactly four hex digits
 static bool parse_token(const char* s, uint16_t* t)
 {
@@ -60,6 +98,24 @@ bool host_cmd_parse(const char* line, host_cmd_t* c)
     const char* arg   = s.count > 2 ? s.field[2] : NULL;
     const bool  extra = s.count > 3;
 
+    if (strcmp(w, "CAL") == 0) {
+        // CAL,<KF>,<K>,<Z>,<KT>[,<token>]: s.count 6 or 7
+        int32_t f = 0, k = 0, z = 0, t = 0;
+        if ((s.count == 6 || s.count == 7) && parse_int(s.field[2], 0, 65535, &f) && parse_milli(s.field[3], &k)
+            && parse_int(s.field[4], 0, 65535, &z) && parse_int(s.field[5], 0, 65535, &t)
+            && (s.count == 6 || parse_token(s.field[6], &c->token))) {
+            c->kind       = HOST_CMD_CAL;
+            c->cal_format = (uint16_t)f;
+            c->value      = k;
+            c->pwm0       = (uint16_t)z;
+            c->settle_s   = (uint16_t)t;
+            c->has_token  = s.count == 7;
+            c->args_hash  = hash_fields(&s, 2, 6);
+        } else {
+            c->err = "ARG";
+        }
+        return true;
+    }
     if (strcmp(w, "SET") == 0) {
         const char* value = s.count > 3 ? s.field[3] : "";
         if (s.count == 4 && strlen(arg) >= 1 && strlen(arg) <= HOST_CMD_KEY_MAX && strlen(value) >= 1
@@ -102,23 +158,25 @@ bool host_cmd_parse(const char* line, host_cmd_t* c)
     return true;
 }
 
-uint16_t host_confirm_issue(host_confirm_t* k, host_cmd_kind_t kind, uint32_t seed, uint32_t now_ms)
+uint16_t host_confirm_issue(host_confirm_t* k, const host_cmd_t* c, uint32_t seed, uint32_t now_ms)
 {
     // Not secret, only not repeatable by accident: mix seed and time
-    uint32_t x = seed ^ (now_ms * 2654435761u);
+    uint32_t x = seed ^ (now_ms * 2654435761u) ^ c->args_hash;
     x ^= x >> 16;
     uint16_t t = (uint16_t)(x * 40503u >> 8);
     if (k->pending && t == k->token) t ^= 0x5A5Au; // a new token differs from the previous one
-    k->kind      = kind;
+    k->kind      = c->kind;
+    k->args_hash = c->args_hash;
     k->token     = t;
     k->issued_ms = now_ms;
     k->pending   = true;
     return t;
 }
 
-bool host_confirm_check(host_confirm_t* k, host_cmd_kind_t kind, uint16_t token, uint32_t now_ms)
+bool host_confirm_check(host_confirm_t* k, const host_cmd_t* c, uint32_t now_ms)
 {
-    const bool ok = k->pending && k->kind == kind && k->token == token && now_ms - k->issued_ms <= HOST_CMD_CONFIRM_MS;
+    const bool ok = k->pending && k->kind == c->kind && k->args_hash == c->args_hash && k->token == c->token
+                    && now_ms - k->issued_ms <= HOST_CMD_CONFIRM_MS;
     k->pending    = false; // one attempt per token
     return ok;
 }

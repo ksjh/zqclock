@@ -360,3 +360,16 @@ calib_stage_t calib_stage(const calib_t* c)
             return CALIB_STAGE_FINE;
     }
 }
+
+bool calib_plausible(const calib_config_t* cfg, int32_t k_e15, uint16_t pwm0, uint16_t settle_s)
+{
+    if (k_e15 == 0 || k_e15 > CALIB_K_MAX_E15 || k_e15 < -CALIB_K_MAX_E15) return false;
+    if (pwm0 < cfg->pwm_min || pwm0 > cfg->pwm_max) return false;
+    // The values the fine stage passes through (see the doubling there)
+    uint32_t s = cfg->settle_s;
+    while (s != settle_s) {
+        if (s >= cfg->settle_max_s) return false;
+        s = 2u * s > cfg->settle_max_s ? cfg->settle_max_s : 2u * s;
+    }
+    return true;
+}

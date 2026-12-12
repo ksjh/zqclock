@@ -24,9 +24,10 @@
  *       1 searching, 2 receiver found at another rate and kept there>;
  *       HD=<receiver messages dropped or cut off towards the host>;
  *       GO=<GPS RX overflows>;HO=<host RX overflows>
- *   97  every 10 s: calibration: KS=<V valid, N none, while calibrating the stage: C coarse,
- *       W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed>;Z=<PWM for nominal
- *       frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none>;
+ *   97  every 10 s and on the query $ttZQQ,CAL: calibration: KS=<V valid, N none, while
+ *       calibrating the stage: C coarse, W warm-up gate, F fine>;K=<EFC slope, ppt per PWM
+ *       step, signed>;Z=<PWM for nominal frequency>;KT=<EFC settling time s>;KE=<error of
+ *       the last failed calibration, 0 none>;KF=<calibration format, CALIB_FORMAT>;
  *       K, Z and KT are empty unless KS is V
  *   98  reply to a command ($ZQCMD, see host_cmd.h): CMD=<command>;OK=1, or
  *       CMD=<command>;ERR=<reason>, or CMD=<command>;CONF=<token to confirm with>
@@ -40,12 +41,14 @@
  * States: W wait for GPS, C calibrating, A acquire, T tracking, L locked, H holdover,
  * M manual EFC (loop open).
  * Values are separated by ';' because ',' is the NMEA field delimiter.
- * A program should interpret 91..97 only after it has seen ID=ksjh/zqclock
+ * A program should interpret 91..99 only after it has seen ID=ksjh/zqclock
  * in a 90 sentence on the same port; PROTO changes only if keys change
  * meaning (new keys may be added within the same PROTO).
  *
- * Query: "$ttZQQ,TXT*hh" (NMEA query sentence: any talker tt asks listener
- * ZQ for TXT) is answered with the identification.
+ * Queries: "$ttZQQ,TXT*hh" (NMEA query sentence: any talker tt asks listener
+ * ZQ for TXT) is answered with the identification, "$ttZQQ,CFG*hh" with the
+ * settings (99), "$ttZQQ,CAL*hh" with the calibration (97), all at once and
+ * also with the status output off.
  */
 #ifndef STATUS_NMEA_H
 #define STATUS_NMEA_H
@@ -126,7 +129,8 @@ size_t status_build_reply(char* out, size_t size, const char* word, const char* 
 size_t status_build_settings(char* out, size_t size, unsigned part, const settings_t* s);
 
 // Query lines "$ttZQQ,<formatter>*hh" (without CR/LF or with): 'T' for
-// TXT (identification), 'C' for CFG (settings), 0 for anything else
+// TXT (identification), 'C' for CFG (settings), 'K' for CAL (calibration),
+// 0 for anything else
 char status_query(const char* line);
 // True for a valid "$ttZQQ,TXT*hh" line
 bool status_is_id_query(const char* line);

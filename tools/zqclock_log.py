@@ -18,7 +18,8 @@ host port, between the passed-through receiver sentences:
       HD=messages dropped towards the host;GO/HO=GPS/host RX overflows (every 10 s)
   97  KS=calibration V valid/N none/C,W,F stage while calibrating;K=EFC slope ppt per
       PWM step;Z=PWM for nominal frequency;KT=EFC settling time s;KE=last calibration
-      error (every 10 s; K, Z and KT empty unless KS=V)
+      error;KF=calibration format (every 10 s and on the query $CCZQQ,CAL; K, Z and KT
+      empty unless KS=V)
   98  CMD=command;OK=1 / ERR=reason / CONF=token: reply to a $ZQCMD command
   99  settings in two parts (02,01 and 02,02): UO=UTC offset h;DF=date format;
       CT=contrast %;PO=PPS offset ns;PF=PPS output 10/100/200/500 or IRIGH |
@@ -71,12 +72,21 @@ values that differ, GB last (the host port follows it, the script then
 uses the new rate), and checks the result; settings missing from the file
 stay as they are. Exit status 0 if the unit then matches the file.
 
+--save-calibration FILE writes the calibration (KF, K, Z, KT of sentence
+97) to a file of its own; the unit must have a valid one. It belongs to
+the board (OCXO and EFC circuit), not to the MCU. --load-calibration FILE
+stores it with the CAL command, confirms with the token by itself, and
+checks sentence 97 afterwards; a file of another calibration format (KF)
+is refused. The loop then starts over with the loaded calibration.
+
 Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600] [--query] [-o status.csv]
        zqclock_log.py /dev/ttyUSB0 --cmd LOOP,MANUAL
        zqclock_log.py /dev/ttyUSB0 --cmd RECAL --yes
        zqclock_log.py /dev/ttyUSB0 --cmd SET,PF,IRIGH
        zqclock_log.py /dev/ttyUSB0 --save-settings unit.txt
        zqclock_log.py /dev/ttyUSB0 --load-settings unit.txt
+       zqclock_log.py /dev/ttyUSB0 --save-calibration board-a.cal
+       zqclock_log.py /dev/ttyUSB0 --load-calibration board-a.cal
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep 2000:62000:10000
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep hold --dwell 86400
        zqclock_log.py --evaluate status.csv [more.csv ...]
@@ -93,7 +103,7 @@ from functools import reduce
 
 SIGNATURE = "ksjh/zqclock"
 SUPPORTED_PROTO = 1
-COLUMNS = ["host_time_utc", "uid", "FW", "CK", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
+COLUMNS = ["host_time_utc", "uid", "FW", "CK", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "KF", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
 
 
 def checksum(body: str) -> str:
@@ -219,7 +229,7 @@ def format_settings(ident, settings, saved_utc):
 
 
 def parse_settings(text):
-    """{key: value} from a settings file; raises ValueError on a malformed line."""
+    """{key: value} from a settings or calibration file; raises ValueError on a malformed line."""
     settings = {}
     for n, line in enumerate(text.splitlines(), 1):
         line = line.strip()
@@ -227,12 +237,96 @@ def parse_settings(text):
             continue
         key, sep, value = line.partition("=")
         key, value = key.strip(), value.strip()
-        if not sep or not re.fullmatch(r"[A-Z]{2}", key) or not re.fullmatch(r"[A-Za-z0-9/.+-]{1,12}", value):
+        if not sep or not re.fullmatch(r"[A-Z]{1,2}", key) or not re.fullmatch(r"[A-Za-z0-9/.+-]{1,12}", value):
             raise ValueError("line %d: %r is not KEY=VALUE" % (n, line))
         if key in settings:
             raise ValueError("line %d: %s given twice" % (n, key))
         settings[key] = value
     return settings
+
+
+def calibration_query() -> bytes:
+    body = "CCZQQ,CAL"
+    return ("$%s*%s\r\n" % (body, checksum(body))).encode("ascii")
+
+
+def read_calibration(port, timeout_s=5.0):
+    """Identification (90) and calibration (97) of the unit, by query."""
+    port.write(id_query())
+    port.write(calibration_query())
+    got = read_sentences(port, {90: 1, 97: 1}, timeout_s)
+    if got is None or got[90].get("ID") != SIGNATURE:
+        return None, None
+    return got[90], got[97]
+
+
+CAL_KEYS = ["KF", "K", "Z", "KT"]
+
+
+def save_calibration(port, path) -> int:
+    ident, cal = read_calibration(port)
+    if cal is None:
+        print("no answer from a zqclock unit", file=sys.stderr)
+        return 1
+    if cal.get("KS") != "V":
+        print("the unit has no valid calibration (KS=%s)" % cal.get("KS"), file=sys.stderr)
+        return 1
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    lines = ["# zqclock calibration (tools/zqclock_log.py --save-calibration)",
+             "# unit %s, firmware %s, %s MHz, saved %s" % (ident.get("UID", "?"), ident.get("FW", "?"),
+                                                          ident.get("CK", "?"), now),
+             "# The calibration belongs to the board (OCXO and EFC circuit), not to the",
+             "# MCU whose unit ID is given above: label the file with the board.",
+             "# restore with: tools/zqclock_log.py <port> --load-calibration <this file>",
+             "# KF=format, K=EFC slope ppt per PWM step, Z=PWM for nominal frequency,",
+             "# KT=EFC settling time s (as in status sentence 97, doc/firmware.md)"]
+    lines += ["%s=%s" % (k, cal.get(k, "")) for k in CAL_KEYS]
+    with open(path, "w") as f:
+        f.write("\n".join(lines) + "\n")
+    print("saved the calibration of unit %s to %s" % (ident.get("UID"), path))
+    return 0
+
+
+def load_calibration(port, path, log=print, timeout_s=5.0) -> int:
+    """Stores the calibration of the file in the unit (CAL, confirmed) and checks it."""
+    with open(path) as f:
+        text = f.read()
+    wanted = parse_settings(text)
+    missing = [k for k in CAL_KEYS if k not in wanted]
+    if missing or set(wanted) - set(CAL_KEYS):
+        log("not a calibration file: needs exactly %s" % ", ".join(CAL_KEYS))
+        return 1
+    ident, cal = read_calibration(port, timeout_s)
+    if cal is None:
+        log("no answer from a zqclock unit")
+        return 1
+    m = re.search(r"^# unit (\S+),", text, re.M)
+    if m and m.group(1) != ident.get("UID"):
+        log("note: the file was saved by MCU %s, this is MCU %s (as expected after changing it)"
+            % (m.group(1), ident.get("UID")))
+    if cal.get("KF") != wanted["KF"]:
+        log("the unit uses calibration format %s, the file has %s: not loaded" % (cal.get("KF"), wanted["KF"]))
+        return 1
+    if cal.get("KS") == "V" and all(cal.get(k) == wanted[k] for k in CAL_KEYS):
+        log("the unit already has this calibration")
+        return 0
+    args = ",".join(wanted[k] for k in CAL_KEYS)
+    reply = exchange(port, "CAL," + args)
+    if reply is None or "CONF" not in reply:
+        log("CAL refused: %s" % ("no reply" if reply is None else ";".join("%s=%s" % kv for kv in reply.items())))
+        return 1
+    reply = exchange(port, "CAL,%s,%s" % (args, reply["CONF"]))
+    if reply is None or reply.get("OK") != "1":
+        log("CAL failed: %s" % ("no reply" if reply is None else ";".join("%s=%s" % kv for kv in reply.items())))
+        return 1
+    _, now = read_calibration(port, timeout_s)
+    if now is None or now.get("KS") != "V" or any(now.get(k) != wanted[k] for k in CAL_KEYS):
+        log("the unit does not report the loaded calibration: %s" % now)
+        return 1
+    log("calibration loaded (K=%s, Z=%s, KT=%s, was %s); the loop starts over with it"
+        % (wanted["K"], wanted["Z"], wanted["KT"],
+           "K=%s, Z=%s" % (cal.get("K"), cal.get("Z")) if cal.get("KS") == "V" else "none"))
+    return 0
 
 
 def save_settings(port, path) -> int:
@@ -745,7 +839,8 @@ def selftest() -> int:
           and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode()
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
     print("selftest", "OK" if ok else "FAILED", records)
-    return (0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_sweep() | selftest_settings()
+    return ((0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_sweep() | selftest_settings()
+            | selftest_calibration())
 
 
 class FakePort:
@@ -818,6 +913,9 @@ class FakeUnit:
         self.baudrate = 9600  # the host side, set by load_settings
         self.out = []
         self.sets = []
+        self.cal = {"KS": "V", "K": "12.345", "Z": "32768", "KT": "40", "KE": "0", "KF": "1"}
+        self.pending = None  # (arguments, token) of an unconfirmed CAL
+        self.cal_writes = 0
 
     def _txt(self, total, part, tid, text):
         body = "ZQTXT,%02d,%02d,%02d,%s" % (total, part, tid, text)
@@ -838,6 +936,23 @@ class FakeUnit:
         elif body == "CCZQQ,CFG":
             for part, ks in ((1, keys[:5]), (2, keys[5:])):
                 self._emit(self._txt(2, part, 99, ";".join("%s=%s" % (k, self.settings[k]) for k in ks)))
+        elif body == "CCZQQ,CAL":
+            self._emit(self._txt(1, 1, 97, ";".join("%s=%s" % kv for kv in self.cal.items())))
+        elif f[:2] == ["ZQCMD", "CAL"] and len(f) in (6, 7):
+            args = f[2:6]
+            if args[0] != self.cal["KF"]:
+                self._emit(self._txt(1, 1, 98, "CMD=CAL;ERR=FORMAT"))
+            elif len(f) == 6:
+                self.pending = (args, "1A2B")
+                self._emit(self._txt(1, 1, 98, "CMD=CAL;CONF=1A2B"))
+            elif self.pending and self.pending == (args, f[6]):
+                self.pending = None
+                self.cal.update({"KS": "V", "K": args[1], "Z": args[2], "KT": args[3]})
+                self.cal_writes += 1
+                self._emit(self._txt(1, 1, 98, "CMD=CAL;OK=1"))
+            else:
+                self.pending = None
+                self._emit(self._txt(1, 1, 98, "CMD=CAL;ERR=TOKEN"))
         elif f[:2] == ["ZQCMD", "SET"] and len(f) == 4:
             key, value = f[2], f[3]
             self.sets.append((key, value))
@@ -914,6 +1029,48 @@ def selftest_settings() -> int:
 
     bad = [k for k, v in checks.items() if not v]
     print("selftest settings", "OK" if not bad else "FAILED: %s" % bad)
+    return 1 if bad else 0
+
+
+def selftest_calibration() -> int:
+    import contextlib
+    import io
+    import os
+    import tempfile
+    checks = {}
+    quiet = lambda s: None
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "board-a.cal")
+        old = FakeUnit(uid="11111111")
+        old.cal.update({"K": "-9.876", "Z": "41000", "KT": "80"})
+        with contextlib.redirect_stdout(io.StringIO()):
+            checks["save"] = save_calibration(old, path) == 0
+        text = open(path).read()
+        checks["file"] = (parse_settings(text) == {"KF": "1", "K": "-9.876", "Z": "41000", "KT": "80"}
+                          and "# unit 11111111," in text)
+
+        new = FakeUnit(uid="22222222")  # a new MCU on the same board
+        notes = []
+        checks["load"] = load_calibration(new, path, log=notes.append) == 0
+        checks["values"] = (new.cal["K"], new.cal["Z"], new.cal["KT"]) == ("-9.876", "41000", "80")
+        checks["new MCU noted"] = any("22222222" in n for n in notes)
+        checks["again: nothing written"] = load_calibration(new, path, log=quiet) == 0 and new.cal_writes == 1
+
+        other_format = FakeUnit()
+        other_format.cal["KF"] = "2"
+        checks["format refused"] = load_calibration(other_format, path, log=quiet) == 1 and other_format.cal_writes == 0
+
+        uncalibrated = FakeUnit()
+        uncalibrated.cal.update({"KS": "N", "K": "", "Z": "", "KT": ""})
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            checks["no calibration, no file"] = save_calibration(uncalibrated, os.path.join(d, "x")) == 1
+        checks["loads into an uncalibrated unit"] = load_calibration(uncalibrated, path, log=quiet) == 0
+
+        settings_file = os.path.join(d, "settings.txt")
+        open(settings_file, "w").write("TM=600\n")
+        checks["settings file refused"] = load_calibration(FakeUnit(), settings_file, log=quiet) == 1
+    bad = [k for k, v in checks.items() if not v]
+    print("selftest calibration", "OK" if not bad else "FAILED: %s" % bad)
     return 1 if bad else 0
 
 
@@ -1091,6 +1248,8 @@ def main() -> int:
     ap.add_argument("--yes", action="store_true", help="confirm RECAL/RESET at once")
     ap.add_argument("--save-settings", metavar="FILE", help="write the unit's settings to FILE")
     ap.add_argument("--load-settings", metavar="FILE", help="set the unit's settings from FILE")
+    ap.add_argument("--save-calibration", metavar="FILE", help="write the unit's calibration to FILE")
+    ap.add_argument("--load-calibration", metavar="FILE", help="store the calibration of FILE in the unit")
     ap.add_argument("--sweep", metavar="PWM", help='while logging: open the loop and set these PWM values, '
                     '"start:stop:step", "a,b,c" or "hold"; then close the loop and exit')
     ap.add_argument("--dwell", type=int, default=300, metavar="S", help="seconds per sweep value (default 300)")
@@ -1119,6 +1278,17 @@ def main() -> int:
     if args.cmd:
         with serial.Serial(args.port, args.baud, timeout=0.5) as port:
             return run_command(port, args.cmd, args.yes)
+    if args.save_calibration:
+        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+            return save_calibration(port, args.save_calibration)
+    if args.load_calibration:
+        try:
+            with open(args.load_calibration) as f:
+                parse_settings(f.read())
+        except (OSError, ValueError) as e:
+            ap.error("--load-calibration: %s" % e)
+        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+            return load_calibration(port, args.load_calibration, log=lambda s: print(s, file=sys.stderr))
     if args.save_settings:
         with serial.Serial(args.port, args.baud, timeout=0.5) as port:
             return save_settings(port, args.save_settings)

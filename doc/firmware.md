@@ -199,7 +199,7 @@ sentence is used instead:
 | 94 | every 10 s, with TIM-TP only | `QS=<sign 1/-1/0>;QE=<last qErr ps>;QC=<corrected samples>;QA=<pairing alarms>` |
 | 95 | every 10 s, while GSV/GSA are reported | `SG=<used>/<in view>;SR=..;SE=..;SC=..;SJ=..;SI=..` per constellation (RINEX letters, up to 99, only reported ones) |
 | 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |
-| 97 | every 10 s | `KS=<calibration: V valid, N none; while calibrating its stage: C coarse, W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed, 3 decimals>;Z=<PWM for nominal frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none, codes under Operation>`; K, Z and KT are empty unless `KS=V` |
+| 97 | every 10 s, on query | `KS=<calibration: V valid, N none; while calibrating its stage: C coarse, W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed, 3 decimals>;Z=<PWM for nominal frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none, codes under Operation>;KF=<calibration format, 1>`; K, Z and KT are empty unless `KS=V` |
 | 98 | reply to a command (see "Commands on the host port") | `CMD=<command>;OK=1`, or `CMD=<command>;ERR=<UNKNOWN, ARG, KEY, STATE, TOKEN or CHECKSUM>`, or `CMD=<command>;CONF=<token, 4 hex digits>` |
 | 99 | start-up, every 60 s (at second 30 of the minute), after a change, on query; two parts (`$ZQTXT,02,01,99,...`, `$ZQTXT,02,02,99,...`) | part 1: `UO=<UTC offset h>;DF=<date format as in the menu>;CT=<contrast %>;PO=<PPS offset ns>;PF=<PPS output: 10, 100, 200, 500 (ms) or IRIGH>`; part 2: `TM=<Tau max s>;GB=<GPS baud rate>;SO=<status output 1/0>;QM=<qErr AUTO or OFF>;RM=<reference GNSS or PPS>;GT=<GPS TX AUTO or LISTEN>` |
 
@@ -249,9 +249,9 @@ A program should interpret 91..99 only after it has seen
 `ID=ksjh/zqclock` on the same port. New keys may be added within the same
 `PROTO`; `PROTO` changes when existing keys change meaning. The NMEA query
 `$CCZQQ,TXT*2E` (any talker in place of `CC`) is answered with sentence 90
-at once, `$CCZQQ,CFG*34` with sentence 99 (both parts); neither is
-forwarded to the receiver, and both are answered even with the periodic
-status output switched off. Everything else from the host, including
+at once, `$CCZQQ,CFG*34` with sentence 99 (both parts), `$CCZQQ,CAL*38`
+with sentence 97; none of them is forwarded to the receiver, and all are
+answered even with the periodic status output switched off. Everything else from the host, including
 binary protocols such as UBX, still goes to the receiver, except the
 commands below.
 
@@ -269,14 +269,16 @@ the periodic output switched off. A line with a wrong checksum gets
 | `EFC,<0..65535>` | EFC PWM; only with the loop open (else `ERR=STATE`) | Advanced > `EFC` |
 | `RECAL` | new calibration, after confirmation | Advanced > `Recal` |
 | `RESET` | factory reset, after confirmation; the reply is sent before the restart | Advanced > `Reset` |
+| `CAL,<KF>,<K>,<Z>,<KT>` | store this calibration, after confirmation (see below) | none |
 | `SET,<key>,<value>` | one setting, saved | the item below |
 
-`RECAL` and `RESET` take two steps: without an argument the reply is
-`CONF=<token>` (4 hex digits); the same command with that token
-(`$ZQCMD,RECAL,1A2B*hh`) within 10 s carries it out. A token is valid
-once; a wrong or late one gives `ERR=TOKEN` and has to be requested
-again. Other errors: `UNKNOWN` (no such command), `ARG` (missing or
-invalid argument), `KEY` (no such setting), `STATE` (not possible now).
+`RECAL`, `RESET` and `CAL` take two steps: without a token the reply is
+`CONF=<token>` (4 hex digits); the same command with the same arguments
+and that token appended (`$ZQCMD,RECAL,1A2B*hh`) within 10 s carries it
+out. A token is valid once; a wrong or late one, or one given with other
+arguments, gives `ERR=TOKEN` and has to be requested again. Other errors: `UNKNOWN` (no such command), `ARG` (missing or
+invalid argument), `KEY` (no such setting), `FORMAT` (calibration of
+another format), `STATE` (not possible now).
 `LOOP` and `EFC` act at runtime and are not stored, like their menu
 items. A command closes an edit open in the menu without applying it.
 
@@ -307,6 +309,20 @@ settings pages take 10,000 erases each (data sheet minimum) at one erase
 per 21 writes, i.e. roughly 420,000 saved changes, so a script should not
 set values in a loop.
 
+`CAL` stores a calibration taken from sentence 97, with the values
+exactly as reported there, e.g. `$ZQCMD,CAL,1,-12.345,32768,40*hh`, to
+carry a calibration over to another Bluepill or to restore it after a
+factory reset. `KF` is the format of a calibration: it changes in a
+firmware version where stored values would mean something else (as the
+open-drain EFC drive once made all earlier calibrations useless), and a
+calibration of another format is refused (`ERR=FORMAT`). Values the
+calibration could not have produced are refused with `ERR=ARG`: `K` 0 or
+beyond 1 ppb per PWM step, `KT` other than 20, 40, 80 or 160 s. The
+calibration is saved at once; a running loop or calibration starts over
+with it as after a power-up (`W`, then acquisition: minutes instead of a
+new calibration), with the loop open it is used when the loop is closed.
+`KE` is cleared. Not possible without the 10 MHz (`ERR=STATE`).
+
 Two settings change the link itself: `SET,GB` also switches the host port,
 which runs at the receiver's rate; the reply still comes at the old rate,
 everything after it at the new one. With `GT=LISTEN` the receiver is not
@@ -325,6 +341,9 @@ settings to a text file (`KEY=VALUE` as in sentence 99, with unit,
 firmware and time as comments, without the calibration);
 `--load-settings unit.txt` sets the values that differ, `GB` last, and
 checks the result, so a documented configuration can be restored.
+`--save-calibration board-a.cal` and `--load-calibration board-a.cal` do
+the same for the calibration, in a file of its own (`KF`, `K`, `Z`, `KT`);
+loading confirms the `CAL` command by itself and checks the result.
 
 The sentences are inserted between receiver sentences, never inside one,
 and only as a whole. At 9600 baud the port carries the receiver's own output
@@ -374,8 +393,8 @@ reception continues.
 Host → receiver: byte-transparent, so binary data such as RTCM 3
 corrections (e.g. from an NTRIP client) or u-center commands pass
 unchanged. The only intervention: a `$` byte starts a short hold (at most
-a few bytes or 20 ms) to recognise the `$ttZQQ,TXT` and `$ttZQQ,CFG`
-queries and `$ZQCMD` commands; anything that does not match is passed on
+a few bytes or 20 ms) to recognise the `$ttZQQ` queries and `$ZQCMD`
+commands; anything that does not match is passed on
 in order.
 
 ## Receiver baud rate

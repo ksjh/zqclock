@@ -75,24 +75,79 @@ int main(void)
     CHECK_EQ_STR(c.err, "UNKNOWN");
     CHECK_EQ_STR(c.word, "");
 
-    // Confirmation tokens
+    // Confirmation tokens; a command as the parser returns it, with a token
     host_confirm_t k = { 0 };
-    uint16_t       t = host_confirm_issue(&k, HOST_CMD_RECAL, 0x12345678u, 1000);
-    CHECK(host_confirm_check(&k, HOST_CMD_RECAL, t, 5000));
-    CHECK(!host_confirm_check(&k, HOST_CMD_RECAL, t, 5001)); // used up
-    t = host_confirm_issue(&k, HOST_CMD_RECAL, 0x12345678u, 2000);
-    CHECK(!host_confirm_check(&k, HOST_CMD_RESET, t, 2100)); // for another command
-    CHECK(!host_confirm_check(&k, HOST_CMD_RECAL, t, 2200)); // and the failed attempt used it up
-    t = host_confirm_issue(&k, HOST_CMD_RESET, 0x12345678u, 3000);
-    CHECK(!host_confirm_check(&k, HOST_CMD_RESET, (uint16_t)(t ^ 1u), 3100)); // wrong token
-    t = host_confirm_issue(&k, HOST_CMD_RESET, 0x12345678u, 4000);
-    CHECK(!host_confirm_check(&k, HOST_CMD_RESET, t, 4000 + HOST_CMD_CONFIRM_MS + 1)); // too late
-    t = host_confirm_issue(&k, HOST_CMD_RESET, 0x12345678u, 0xFFFFF000u); // across the ms wrap
-    CHECK(host_confirm_check(&k, HOST_CMD_RESET, t, 0x00000100u));
+    host_cmd_t     recal = { .kind = HOST_CMD_RECAL }, reset = { .kind = HOST_CMD_RESET };
+    uint16_t       t = host_confirm_issue(&k, &recal, 0x12345678u, 1000);
+    recal.token      = t;
+    CHECK(host_confirm_check(&k, &recal, 5000));
+    CHECK(!host_confirm_check(&k, &recal, 5001)); // used up
+    recal.token = host_confirm_issue(&k, &recal, 0x12345678u, 2000);
+    reset.token = recal.token;
+    CHECK(!host_confirm_check(&k, &reset, 2100)); // for another command
+    CHECK(!host_confirm_check(&k, &recal, 2200)); // and the failed attempt used it up
+    reset.token = (uint16_t)(host_confirm_issue(&k, &reset, 0x12345678u, 3000) ^ 1u);
+    CHECK(!host_confirm_check(&k, &reset, 3100)); // wrong token
+    reset.token = host_confirm_issue(&k, &reset, 0x12345678u, 4000);
+    CHECK(!host_confirm_check(&k, &reset, 4000 + HOST_CMD_CONFIRM_MS + 1)); // too late
+    reset.token = host_confirm_issue(&k, &reset, 0x12345678u, 0xFFFFF000u); // across the ms wrap
+    CHECK(host_confirm_check(&k, &reset, 0x00000100u));
     // Consecutive tokens differ, also when issued at the same time
-    const uint16_t t1 = host_confirm_issue(&k, HOST_CMD_RECAL, 7u, 100);
-    const uint16_t t2 = host_confirm_issue(&k, HOST_CMD_RECAL, 7u, 100);
+    const uint16_t t1 = host_confirm_issue(&k, &recal, 7u, 100);
+    const uint16_t t2 = host_confirm_issue(&k, &recal, 7u, 100);
     CHECK(t1 != t2);
+
+    // CAL: values as sentence 97 reports them; the token is bound to them
+    CHECK(host_cmd_parse(sentence("ZQCMD,CAL,1,-12.345,32768,40"), &c));
+    CHECK_EQ_INT(c.kind, HOST_CMD_CAL);
+    CHECK_EQ_INT(c.cal_format, 1);
+    CHECK_EQ_INT(c.value, -12345);
+    CHECK_EQ_INT(c.pwm0, 32768);
+    CHECK_EQ_INT(c.settle_s, 40);
+    CHECK(!c.has_token);
+    {
+        host_cmd_t ask = c;
+        char       line[80];
+        const uint16_t tok = host_confirm_issue(&k, &ask, 99u, 500);
+        snprintf(line, sizeof(line), "ZQCMD,CAL,1,-12.345,32768,40,%04X", tok);
+        CHECK(host_cmd_parse(sentence(line), &c));
+        CHECK_EQ_INT(c.kind, HOST_CMD_CAL);
+        CHECK(c.has_token);
+        CHECK_EQ_INT(c.args_hash, ask.args_hash); // the token does not count
+        CHECK(host_confirm_check(&k, &c, 600));
+        // Same token, other values: refused
+        host_confirm_issue(&k, &ask, 99u, 700);
+        const uint16_t tok2 = host_confirm_issue(&k, &ask, 98u, 700);
+        snprintf(line, sizeof(line), "ZQCMD,CAL,1,-12.346,32768,40,%04X", tok2);
+        CHECK(host_cmd_parse(sentence(line), &c));
+        CHECK_EQ_INT(c.kind, HOST_CMD_CAL);
+        CHECK(!host_confirm_check(&k, &c, 800));
+    }
+    CHECK(host_cmd_parse(sentence("ZQCMD,CAL,1,10,0,20"), &c)); // fewer decimals
+    CHECK_EQ_INT(c.value, 10000);
+    CHECK(host_cmd_parse(sentence("ZQCMD,CAL,1,+0.5,0,20"), &c));
+    CHECK_EQ_INT(c.value, 500);
+    CHECK(host_cmd_parse(sentence("ZQCMD,CAL,1,999999.999,0,20"), &c)); // largest that parses
+    CHECK_EQ_INT(c.value, 999999999);
+    static const char* const bad_cal[] = {
+        "ZQCMD,CAL,1,12.345,32768",           // KT missing
+        "ZQCMD,CAL,1,12.3456,32768,20",       // 4 decimals
+        "ZQCMD,CAL,1,1000000,32768,20",       // 7 digits
+        "ZQCMD,CAL,1,.5,32768,20",            // no digit before the point
+        "ZQCMD,CAL,1,5.,32768,20",            // none after it
+        "ZQCMD,CAL,1,1.2.3,32768,20",
+        "ZQCMD,CAL,1,12.345,65536,20",        // PWM range
+        "ZQCMD,CAL,,12.345,32768,20",         // format missing
+        "ZQCMD,CAL,1,12.345,32768,20,12345",  // token of 5 digits
+        "ZQCMD,CAL,1,12.345,32768,20,1A2B,1", // extra field
+    };
+    for (size_t i = 0; i < sizeof(bad_cal) / sizeof(bad_cal[0]); i++) {
+        CHECK(host_cmd_parse(sentence(bad_cal[i]), &c));
+        if (c.kind != HOST_CMD_INVALID) {
+            fprintf(stderr, "accepted %s\n", bad_cal[i]);
+            test_failures++;
+        }
+    }
 
     // SET: key and value are only checked for their form here
     CHECK(host_cmd_parse(sentence("ZQCMD,SET,TM,600"), &c));

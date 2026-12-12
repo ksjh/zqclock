@@ -40,6 +40,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// Format of a calibration (K, Z, KT) as reported in status sentence 97
+// (KF) and accepted by the CAL command: changes whenever a stored
+// calibration would mean something else, e.g. when the EFC drive or the
+// unit of K changes (the open-drain 0..5 V drive of settings version 5
+// would have been such a change). Calibrations of another format are refused.
+#define CALIB_FORMAT 1
+
+// Largest |K| accepted from outside, 1e-15 per PWM step (1 ppb per step,
+// i.e. 65 ppm over the PWM range: far beyond any OCXO's EFC range)
+#define CALIB_K_MAX_E15 1000000
+
 typedef struct {
     uint16_t pwm_min, pwm_max;
     uint16_t settle_s;            // wait after a PWM change before measuring
@@ -141,5 +152,10 @@ uint16_t              calib_pwm(const calib_t* c);
 calib_stage_t         calib_stage(const calib_t* c);
 calib_error_t         calib_error(const calib_t* c);
 const calib_result_t* calib_result(const calib_t* c); // valid after CALIB_DONE
+
+// Could the calibration process have produced these values? (K not 0 and
+// within CALIB_K_MAX_E15, pwm0 within the PWM limits, the settling time
+// one the fine stage can end with: settle_s doubled up to settle_max_s)
+bool calib_plausible(const calib_config_t* cfg, int32_t k_e15, uint16_t pwm0, uint16_t settle_s);
 
 #endif

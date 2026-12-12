@@ -32,11 +32,12 @@ which the firmware uses for its own status sentences.
 - **Status output** on the host port as standard NMEA `$ZQTXT` sentences,
   with an identification sentence, the settings, and queries for both; a
   CSV logger with an evaluation of the logs, saving and restoring of the
-  settings in a text file, and an EFC sweep is included
+  settings and of the calibration in text files (e.g. when changing the
+  Bluepill), and an EFC sweep is included
   (`tools/zqclock_log.py`).
 - **Commands on the host port** (`$ZQCMD`): every setting, loop
-  open/closed, EFC value, recalibration and factory reset (the last two
-  with confirmation).
+  open/closed, EFC value, recalibration, storing a calibration and factory
+  reset (the last three with confirmation).
 - **Satellites** used/in view per constellation and per signal (NMEA 4.10+).
 - **Clock supervision:** a failing 10 MHz is detected, the outputs are shut
   off and the firmware restarts once the clock is back. A **watchdog**

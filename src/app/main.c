@@ -308,6 +308,27 @@ void app_recalibrate(void)
     gps_ok_s               = 0;
 }
 
+void app_set_calibration(int32_t k_e15, uint16_t pwm0, uint16_t settle_s)
+{
+    app.settings.k_e15        = k_e15;
+    app.settings.pwm0         = pwm0;
+    app.settings.cal_settle_s = settle_s;
+    app.settings.cal_valid    = 1;
+    request_save();
+    app.last_cal_error = CALIB_ERR_NONE;
+    if (app.mode == MODE_RUNNING || app.mode == MODE_CALIBRATING) {
+        // Start over with the new values, as after a power-up with a stored
+        // calibration; with the loop open they apply when it is closed
+        if (app.locked) {
+            app.lock_losses++;
+        }
+        app.locked   = false;
+        app.holdover = false;
+        app.mode     = MODE_WAIT_GPS;
+        gps_ok_s     = 0;
+    }
+}
+
 uint32_t app_locked_s(void) { return app.locked ? app.uptime_s - app.locked_since_s : 0; }
 
 uint32_t app_holdover_s(void) { return app.holdover ? app.uptime_s - app.holdover_since_s : 0; }
@@ -411,6 +432,31 @@ static char state_char(void)
     }
 }
 
+// The calibration fields of a report (sentence 97)
+static void fill_cal(status_report_t* r)
+{
+    if (app.mode == MODE_CALIBRATING) {
+        r->cal_state = "CWFDX"[calib_stage(&app.cal)]; // as on the display
+    } else {
+        r->cal_state = app.settings.cal_valid ? 'V' : 'N';
+    }
+    r->k_e15        = app.settings.k_e15;
+    r->pwm0         = app.settings.pwm0;
+    r->cal_settle_s = app.settings.cal_settle_s;
+    r->cal_error    = (uint8_t)app.last_cal_error;
+}
+
+static void send_cal(void)
+{
+    status_report_t r;
+    memset(&r, 0, sizeof(r));
+    fill_cal(&r);
+    char s[STATUS_SENTENCE_MAX];
+    if (status_build(s, sizeof(s), STATUS_CAL_TEXT_ID, &r)) {
+        gnss_host_send(s);
+    }
+}
+
 static void send_settings(void)
 {
     char s[STATUS_SENTENCE_MAX];
@@ -462,15 +508,7 @@ static void send_status(void)
     r.host_drops  = g->host_drops;
     r.gps_rx_overflows  = uart_rx_overflows(UART_GPS);
     r.host_rx_overflows = uart_rx_overflows(UART_HOST);
-    if (app.mode == MODE_CALIBRATING) {
-        r.cal_state = "CWFDX"[calib_stage(&app.cal)]; // as on the display
-    } else {
-        r.cal_state = app.settings.cal_valid ? 'V' : 'N';
-    }
-    r.k_e15        = app.settings.k_e15;
-    r.pwm0         = app.settings.pwm0;
-    r.cal_settle_s = app.settings.cal_settle_s;
-    r.cal_error    = (uint8_t)app.last_cal_error;
+    fill_cal(&r);
     const qerr_t* q  = gnss_qerr();
     r.qerr_sign      = q->sign;
     r.qerr_last_ps   = q->last_q_ps;
@@ -626,6 +664,10 @@ static void handle_host_line(const char* line)
         send_settings();
         return;
     }
+    if (query == 'K') {
+        send_cal();
+        return;
+    }
     host_cmd_t c;
     if (!host_cmd_parse(line, &c)) {
         return; // not a sentence: ignored
@@ -653,11 +695,11 @@ static void handle_host_line(const char* line)
         case HOST_CMD_RESET:
             if (!c.has_token) {
                 char hex[5];
-                hex16(hex, host_confirm_issue(&confirm, c.kind, app.uid, now));
+                hex16(hex, host_confirm_issue(&confirm, &c, app.uid, now));
                 reply(c.word, "CONF", hex);
                 return;
             }
-            if (!host_confirm_check(&confirm, c.kind, c.token, now)) {
+            if (!host_confirm_check(&confirm, &c, now)) {
                 reply(c.word, "ERR", "TOKEN");
                 return;
             }
@@ -668,6 +710,37 @@ static void handle_host_line(const char* line)
             }
             app_recalibrate();
             break;
+        case HOST_CMD_CAL: {
+            calib_config_t cfg;
+            calib_default_config(&cfg);
+            if (c.cal_format != CALIB_FORMAT) {
+                reply(c.word, "ERR", "FORMAT");
+                return;
+            }
+            if (!calib_plausible(&cfg, c.value, c.pwm0, c.settle_s)) {
+                reply(c.word, "ERR", "ARG");
+                return;
+            }
+            if (app.mode == MODE_NO_CLOCK) {
+                reply(c.word, "ERR", "STATE");
+                return;
+            }
+            if (!c.has_token) {
+                char hex[5];
+                hex16(hex, host_confirm_issue(&confirm, &c, app.uid, now));
+                reply(c.word, "CONF", hex);
+                return;
+            }
+            if (!host_confirm_check(&confirm, &c, now)) {
+                reply(c.word, "ERR", "TOKEN");
+                return;
+            }
+            app_set_calibration(c.value, c.pwm0, c.settle_s);
+            reply(c.word, "OK", "1");
+            send_cal(); // the new state at once
+            ui_external_change();
+            return;
+        }
         case HOST_CMD_SET: {
             settings_t           n = app.settings;
             const settings_set_t r = settings_set(&n, c.key, c.setting);

@@ -98,7 +98,7 @@ int main(void)
     n = status_build(s, sizeof(s), 97, &r);
     printf("%s", s);
     check_sentence(s, n, 97);
-    CHECK(strstr(s, ",97,KS=V;K=10.234;Z=50012;KT=20;KE=0*") != NULL);
+    CHECK(strstr(s, ",97,KS=V;K=10.234;Z=50012;KT=20;KE=0;KF=1*") != NULL);
     r.k_e15 = -1520;
     status_build(s, sizeof(s), 97, &r);
     CHECK(strstr(s, ",97,KS=V;K=-1.520;") != NULL);
@@ -106,10 +106,10 @@ int main(void)
     n = status_build(s, sizeof(s), 97, &r);
     printf("%s", s);
     check_sentence(s, n, 97);
-    CHECK(strstr(s, ",97,KS=W;K=;Z=;KT=;KE=5*") != NULL);
+    CHECK(strstr(s, ",97,KS=W;K=;Z=;KT=;KE=5;KF=1*") != NULL);
     r.cal_state = 0; // not set: no calibration
     status_build(s, sizeof(s), 97, &r);
-    CHECK(strstr(s, ",97,KS=N;K=;Z=;KT=;KE=5*") != NULL);
+    CHECK(strstr(s, ",97,KS=N;K=;Z=;KT=;KE=5;KF=1*") != NULL);
 
     // 95: only reported constellations; nothing at all -> no sentence
     for (int i = 0; i < 6; i++) r.sys_used[i] = r.sys_view[i] = -1;
@@ -268,6 +268,14 @@ int main(void)
     n = status_build_settings(s, sizeof(s), 1, &st);
     CHECK(strstr(s, "UO=-14;DF=dd/mm/yy;CT=100;PO=-999999;PF=IRIGH*") != NULL);
     CHECK_EQ_INT(status_sentence_part(s, sizeof(s), 2, 3, 99, "A"), 0); // part beyond total
+
+    // The calibration query
+    {
+        char q[32];
+        snprintf(q, sizeof(q), "$GPZQQ,CAL*%02X", 'G' ^ 'P' ^ 'Z' ^ 'Q' ^ 'Q' ^ ',' ^ 'C' ^ 'A' ^ 'L');
+        CHECK_EQ_INT(status_query(q), 'K');
+        CHECK_EQ_INT(status_query("$GPZQQ,CAL*00"), 0);
+    }
 
     // Round trip: what sentence 99 reports, settings_set() takes back,
     // for every value of every enumerated setting and the range limits

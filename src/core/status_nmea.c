@@ -1,5 +1,6 @@
 #include "status_nmea.h"
 
+#include "calibration.h"
 #include "clock.h"
 
 #include "fmt.h"
@@ -118,7 +119,8 @@ size_t status_build(char* out, size_t size, unsigned text_id, const status_repor
                 snprintf(z, sizeof(z), "%u", r->pwm0);
                 snprintf(kt, sizeof(kt), "%u", r->cal_settle_s);
             }
-            snprintf(text, sizeof(text), "KS=%c;K=%s;Z=%s;KT=%s;KE=%u", ks, k, z, kt, r->cal_error);
+            snprintf(text, sizeof(text), "KS=%c;K=%s;Z=%s;KT=%s;KE=%u;KF=%u", ks, k, z, kt, r->cal_error,
+                     (unsigned)CALIB_FORMAT);
             break;
         }
         case STATUS_QERR_TEXT_ID:
@@ -142,6 +144,7 @@ char status_query(const char* line)
     if (strlen(a) != 5 || memcmp(a + 2, "ZQQ", 3) != 0) return 0;
     if (strcmp(s.field[1], "TXT") == 0) return 'T';
     if (strcmp(s.field[1], "CFG") == 0) return 'C';
+    if (strcmp(s.field[1], "CAL") == 0) return 'K';
     return 0;
 }
 
