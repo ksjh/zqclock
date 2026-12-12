@@ -113,5 +113,66 @@ int main(void)
     CHECK_EQ_INT(s.gps_baud, 9600);
     CHECK(!settings_sanitize(&s));
 
+    // settings_set(): every key, menu values only, *s unchanged on errors
+    {
+        settings_t a, b;
+        settings_defaults(&a);
+        a.cal_valid = 1;
+        a.k_e15     = 12345;
+        a.pwm0      = 40000;
+        b           = a;
+        CHECK_EQ_INT(settings_set(&a, "XX", "1"), SETTINGS_SET_KEY);
+        CHECK_EQ_INT(settings_set(&a, "tm", "600"), SETTINGS_SET_KEY); // keys are upper case
+        static const char* const bad[][2] = {
+            { "UO", "15" },     { "UO", "-15" },      { "UO", "" },        { "UO", "+" },    { "UO", "1h" },
+            { "DF", "dd-mm-yy" }, { "DF", "YY-MM-DD" }, { "CT", "101" },    { "CT", "-1" },   { "PO", "1000000" },
+            { "PO", "-1000000" }, { "PO", "99999999" }, { "PF", "50" },     { "PF", "irigh" }, { "PF", "100ms" },
+            { "TM", "1000" },   { "TM", "59" },       { "TM", "600s" },    { "GB", "4800" }, { "GB", "115201" },
+            { "SO", "2" },      { "SO", "on" },       { "QM", "ON" },      { "RM", "GPS" },  { "GT", "OFF" },
+        };
+        for (size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); i++) {
+            if (settings_set(&a, bad[i][0], bad[i][1]) != SETTINGS_SET_VALUE) {
+                fprintf(stderr, "accepted %s=%s\n", bad[i][0], bad[i][1]);
+                test_failures++;
+            }
+        }
+        CHECK(settings_user_equal(&a, &b));
+        // Each key changes its own field and nothing else
+        static const char* const good[][2] = {
+            { "UO", "-14" }, { "DF", "dd.mm.yy" }, { "CT", "35" },    { "PO", "-999999" }, { "PF", "IRIGH" },
+            { "TM", "3600" }, { "GB", "115200" },  { "SO", "0" },     { "QM", "OFF" },     { "RM", "PPS" },
+            { "GT", "LISTEN" },
+        };
+        for (size_t i = 0; i < sizeof(good) / sizeof(good[0]); i++) {
+            settings_t c = b;
+            CHECK_EQ_INT(settings_set(&c, good[i][0], good[i][1]), SETTINGS_SET_OK);
+            CHECK(!settings_user_equal(&c, &b));
+            CHECK(!settings_sanitize(&c));
+            CHECK_EQ_INT(c.k_e15, b.k_e15);
+            CHECK_EQ_INT(c.pwm0, b.pwm0);
+            CHECK_EQ_INT(c.cal_valid, b.cal_valid);
+        }
+        settings_t c = b;
+        CHECK_EQ_INT(settings_set(&c, "UO", "+14"), SETTINGS_SET_OK);
+        CHECK_EQ_INT(c.utc_offset_h, 14);
+        CHECK_EQ_INT(settings_set(&c, "PO", "123456"), SETTINGS_SET_OK);
+        CHECK_EQ_INT(c.pps_offset_ns, 123456);
+        CHECK_EQ_INT(settings_set(&c, "PF", "10"), SETTINGS_SET_OK);
+        CHECK_EQ_INT(c.pps_format, PPS_FORMAT_10MS);
+        CHECK_EQ_INT(settings_set(&c, "GB", "38400"), SETTINGS_SET_OK);
+        CHECK_EQ_INT(c.gps_baud, 38400);
+        // Every menu value of Tau max and baud rate is accepted
+        for (size_t i = 0; i < sizeof(settings_tau_values) / sizeof(settings_tau_values[0]); i++) {
+            char t[8];
+            snprintf(t, sizeof(t), "%u", settings_tau_values[i]);
+            CHECK_EQ_INT(settings_set(&c, "TM", t), SETTINGS_SET_OK);
+            CHECK_EQ_INT(c.tau_max_s, settings_tau_values[i]);
+        }
+    }
+
+    // settings.h and doc/firmware.md give the writes per erase from this
+    CHECK_EQ_INT(SETTINGS_RECORD_SIZE, 48);
+    CHECK_EQ_INT(1024 / SETTINGS_RECORD_SIZE, 21);
+
     return TEST_RESULT();
 }

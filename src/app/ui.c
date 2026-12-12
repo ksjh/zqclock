@@ -73,8 +73,8 @@ const char* ui_menu_item_name(int i)
 static const item_t level_main[]     = { I_UTC, I_DATE, I_CONTRAST, I_ADVANCED, I_EXIT };
 static const item_t level_advanced[] = { I_PPS_OFS, I_PPS_FMT, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_LOOP, I_EFC, I_RECAL, I_RESET, I_BACK };
 
-static const uint16_t    tau_values[]  = { 60, 120, 300, 600, 1200, 2400, 3600 };
-static const uint32_t    baud_values[] = { 9600, 19200, 38400, 57600, 115200 };
+#define tau_values  settings_tau_values // shared with SET over the host port
+#define baud_values settings_baud_values
 // "PPS out" in menu order (the stored codes differ, see settings.h)
 static const uint8_t     pps_formats[] = { PPS_FORMAT_10MS, PPS_FORMAT_100MS, PPS_FORMAT_200MS, PPS_FORMAT_500MS,
                                            PPS_FORMAT_IRIG_H };
@@ -654,19 +654,7 @@ static void apply_edit(void)
     if (it == I_EFC) {
         return; // already applied while turning
     }
-    const uint32_t old_baud = app.settings.gps_baud;
-    const uint16_t old_tau  = app.settings.tau_max_s;
-    app.settings            = edit;
-    if (app.settings.gps_baud != old_baud) {
-        gnss_set_baud(app.settings.gps_baud);
-    }
-    if (app.settings.tau_max_s != old_tau && app.mode == MODE_RUNNING) {
-        app.pll.cfg.tau_max_s = app.settings.tau_max_s; // takes effect at the next gear change
-        if (app.pll.tau > app.settings.tau_max_s) {
-            app.pll.tau = app.settings.tau_max_s;
-        }
-    }
-    app_settings_changed();
+    app_apply_settings(&edit);
 }
 
 static void leave_to_main_screen(void)

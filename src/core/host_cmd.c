@@ -60,6 +60,19 @@ bool host_cmd_parse(const char* line, host_cmd_t* c)
     const char* arg   = s.count > 2 ? s.field[2] : NULL;
     const bool  extra = s.count > 3;
 
+    if (strcmp(w, "SET") == 0) {
+        const char* value = s.count > 3 ? s.field[3] : "";
+        if (s.count == 4 && strlen(arg) >= 1 && strlen(arg) <= HOST_CMD_KEY_MAX && strlen(value) >= 1
+            && strlen(value) <= HOST_CMD_VALUE_MAX) {
+            c->kind = HOST_CMD_SET;
+            strcpy(c->key, arg);
+            strcpy(c->setting, value);
+        } else {
+            c->err = "ARG";
+        }
+        return true;
+    }
+
     if (strcmp(w, "LOOP") == 0) {
         if (arg && !extra && (strcmp(arg, "MANUAL") == 0 || strcmp(arg, "AUTO") == 0)) {
             c->kind  = HOST_CMD_LOOP;

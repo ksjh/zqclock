@@ -38,6 +38,122 @@ uint16_t settings_pps_width_ms(uint8_t pps_format)
     }
 }
 
+const uint16_t settings_tau_values[7]  = { 60, 120, 300, 600, 1200, 2400, 3600 };
+const uint32_t settings_baud_values[5] = { 9600, 19200, 38400, 57600, 115200 };
+
+// Whole text as a decimal number with optional sign, in [lo, hi]
+static bool text_int(const char* t, int32_t lo, int32_t hi, int32_t* v)
+{
+    const bool neg = *t == '-';
+    if (*t == '-' || *t == '+') t++;
+    if (!*t || strlen(t) > 7) return false;
+    int32_t x = 0;
+    for (; *t; t++) {
+        if (*t < '0' || *t > '9') return false;
+        x = x * 10 + (*t - '0'); // at most 7 digits: no overflow
+    }
+    if (neg) x = -x;
+    if (x < lo || x > hi) return false;
+    *v = x;
+    return true;
+}
+
+// Index of `t` among `n` names, or -1
+static int text_index(const char* t, const char* const* names, int n)
+{
+    for (int i = 0; i < n; i++) {
+        if (strcmp(t, names[i]) == 0) return i;
+    }
+    return -1;
+}
+
+settings_set_t settings_set(settings_t* s, const char* key, const char* value)
+{
+    static const char* const keys[] = { "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT" };
+    const int                k      = text_index(key, keys, (int)(sizeof(keys) / sizeof(keys[0])));
+    if (k < 0) return SETTINGS_SET_KEY;
+    int32_t v = 0;
+    switch (k) {
+        case 0: // UO: UTC offset h
+            if (!text_int(value, -14, 14, &v)) return SETTINGS_SET_VALUE;
+            s->utc_offset_h = (int8_t)v;
+            break;
+        case 1: { // DF: date format by name
+            int i = 0;
+            while (i < 6 && strcmp(value, settings_date_name((uint8_t)i)) != 0) i++;
+            if (i == 6) return SETTINGS_SET_VALUE;
+            s->date_format = (uint8_t)i;
+            break;
+        }
+        case 2: // CT: contrast %
+            if (!text_int(value, 0, 100, &v)) return SETTINGS_SET_VALUE;
+            s->contrast = (uint8_t)v;
+            break;
+        case 3: // PO: PPS offset ns, as in the menu
+            if (!text_int(value, -999999, 999999, &v)) return SETTINGS_SET_VALUE;
+            s->pps_offset_ns = v;
+            break;
+        case 4: { // PF: pulse width in ms or IRIGH
+            static const char* const names[] = { "100", "IRIGH", "10", "200", "500" }; // by PPS_FORMAT_* code
+            const int                i       = text_index(value, names, 5);
+            if (i < 0) return SETTINGS_SET_VALUE;
+            s->pps_format = (uint8_t)i;
+            break;
+        }
+        case 5: { // TM: Tau max s, a menu value
+            int i = 0;
+            while (i < 7 && !(text_int(value, 0, 9999, &v) && v == settings_tau_values[i])) i++;
+            if (i == 7) return SETTINGS_SET_VALUE;
+            s->tau_max_s = settings_tau_values[i];
+            break;
+        }
+        case 6: { // GB: GPS baud, a menu value
+            int i = 0;
+            while (i < 5 && !(text_int(value, 0, 999999, &v) && (uint32_t)v == settings_baud_values[i])) i++;
+            if (i == 5) return SETTINGS_SET_VALUE;
+            s->gps_baud = settings_baud_values[i];
+            break;
+        }
+        case 7: { // SO: status output
+            static const char* const names[] = { "0", "1" };
+            const int                i       = text_index(value, names, 2);
+            if (i < 0) return SETTINGS_SET_VALUE;
+            s->status_output = (uint8_t)i;
+            break;
+        }
+        case 8: { // QM: qErr mode, by QERR_MODE_* code
+            static const char* const names[] = { "AUTO", "OFF" };
+            const int                i       = text_index(value, names, 2);
+            if (i < 0) return SETTINGS_SET_VALUE;
+            s->qerr_mode = (uint8_t)i;
+            break;
+        }
+        case 9: { // RM: reference, by REF_* code
+            static const char* const names[] = { "GNSS", "PPS" };
+            const int                i       = text_index(value, names, 2);
+            if (i < 0) return SETTINGS_SET_VALUE;
+            s->ref_mode = (uint8_t)i;
+            break;
+        }
+        default: { // GT: own commands to the receiver, by GNSS_TX_* code
+            static const char* const names[] = { "AUTO", "LISTEN" };
+            const int                i       = text_index(value, names, 2);
+            if (i < 0) return SETTINGS_SET_VALUE;
+            s->gnss_tx = (uint8_t)i;
+            break;
+        }
+    }
+    return SETTINGS_SET_OK;
+}
+
+bool settings_user_equal(const settings_t* a, const settings_t* b)
+{
+    return a->utc_offset_h == b->utc_offset_h && a->date_format == b->date_format && a->contrast == b->contrast
+           && a->pps_offset_ns == b->pps_offset_ns && a->gps_baud == b->gps_baud && a->tau_max_s == b->tau_max_s
+           && a->status_output == b->status_output && a->qerr_mode == b->qerr_mode && a->ref_mode == b->ref_mode
+           && a->gnss_tx == b->gnss_tx && a->pps_format == b->pps_format;
+}
+
 bool settings_sanitize(settings_t* s)
 {
     settings_t d;

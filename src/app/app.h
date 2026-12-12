@@ -55,7 +55,9 @@ uint32_t app_holdover_s(void);
 extern app_t app;
 
 // Requests from the UI
-void app_settings_changed(void); // apply and save
+// New user settings (from the menu or SET on the host port): applied and
+// saved; calibration fields are taken from app.settings, not from *s
+void app_apply_settings(const settings_t* s);
 void app_recalibrate(void);
 // All settings to defaults (calibration included), written at once, then a
 // restart: the unit starts like after a fresh installation

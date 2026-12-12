@@ -200,7 +200,7 @@ sentence is used instead:
 | 95 | every 10 s, while GSV/GSA are reported | `SG=<used>/<in view>;SR=..;SE=..;SC=..;SJ=..;SI=..` per constellation (RINEX letters, up to 99, only reported ones) |
 | 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |
 | 97 | every 10 s | `KS=<calibration: V valid, N none; while calibrating its stage: C coarse, W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed, 3 decimals>;Z=<PWM for nominal frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none, codes under Operation>`; K, Z and KT are empty unless `KS=V` |
-| 98 | reply to a command (see "Commands on the host port") | `CMD=<command>;OK=1`, or `CMD=<command>;ERR=<UNKNOWN, ARG, STATE, TOKEN or CHECKSUM>`, or `CMD=<command>;CONF=<token, 4 hex digits>` |
+| 98 | reply to a command (see "Commands on the host port") | `CMD=<command>;OK=1`, or `CMD=<command>;ERR=<UNKNOWN, ARG, KEY, STATE, TOKEN or CHECKSUM>`, or `CMD=<command>;CONF=<token, 4 hex digits>` |
 | 99 | start-up, every 60 s (at second 30 of the minute), after a change, on query; two parts (`$ZQTXT,02,01,99,...`, `$ZQTXT,02,02,99,...`) | part 1: `UO=<UTC offset h>;DF=<date format as in the menu>;CT=<contrast %>;PO=<PPS offset ns>;PF=<PPS output: 10, 100, 200, 500 (ms) or IRIGH>`; part 2: `TM=<Tau max s>;GB=<GPS baud rate>;SO=<status output 1/0>;QM=<qErr AUTO or OFF>;RM=<reference GNSS or PPS>;GT=<GPS TX AUTO or LISTEN>` |
 
 States: W wait for GPS, C calibrating, A acquire, T tracking, L locked,
@@ -269,15 +269,49 @@ the periodic output switched off. A line with a wrong checksum gets
 | `EFC,<0..65535>` | EFC PWM; only with the loop open (else `ERR=STATE`) | Advanced > `EFC` |
 | `RECAL` | new calibration, after confirmation | Advanced > `Recal` |
 | `RESET` | factory reset, after confirmation; the reply is sent before the restart | Advanced > `Reset` |
+| `SET,<key>,<value>` | one setting, saved | the item below |
 
 `RECAL` and `RESET` take two steps: without an argument the reply is
 `CONF=<token>` (4 hex digits); the same command with that token
 (`$ZQCMD,RECAL,1A2B*hh`) within 10 s carries it out. A token is valid
 once; a wrong or late one gives `ERR=TOKEN` and has to be requested
 again. Other errors: `UNKNOWN` (no such command), `ARG` (missing or
-invalid argument), `STATE` (not possible now). `LOOP` and `EFC` act at
-runtime and are not stored, like their menu items. A command closes an
-edit open in the menu without applying it.
+invalid argument), `KEY` (no such setting), `STATE` (not possible now).
+`LOOP` and `EFC` act at runtime and are not stored, like their menu
+items. A command closes an edit open in the menu without applying it.
+
+`SET` takes the keys of sentence 99, each value written exactly as
+sentence 99 reports it:
+
+| Key | Menu item | Values |
+|---|---|---|
+| `UO` | `UTC ofs` | -14 to 14 |
+| `DF` | `Date` | `dd/mm/yy`, `mm/dd/yy`, `yy/mm/dd`, `dd.mm.yy`, `yy-mm-dd`, `yyyymmdd` |
+| `CT` | `Contrst` | 0 to 100 |
+| `PO` | Advanced > `PPS ofs` | -999999 to 999999 (ns) |
+| `PF` | Advanced > `PPS out` | 10, 100, 200, 500 (ms) or `IRIGH` |
+| `TM` | Advanced > `Tau max` | 60, 120, 300, 600, 1200, 2400, 3600 (s) |
+| `GB` | Advanced > `GPS bd` | 9600, 19200, 38400, 57600, 115200 |
+| `SO` | Advanced > `Status` | 1 or 0 |
+| `QM` | Advanced > `qErr` | `AUTO` or `OFF` |
+| `RM` | Advanced > `Ref` | `GNSS` or `PPS` |
+| `GT` | Advanced > `GPS TX` | `AUTO` or `LISTEN` |
+
+For example `$ZQCMD,SET,PF,IRIGH*64` or `$ZQCMD,SET,DF,dd.mm.yy*2D`.
+Only these values are accepted, the ones the menu offers (`CT` also
+between its steps of 5). The change takes effect as from the menu, the settings are saved
+after the next edge of the PPS output (several changes within a second in
+one write), and sentence 99 follows. A value equal to the current one is
+answered `OK=1` without a write. Each write uses flash endurance: the two
+settings pages take 10,000 erases each (data sheet minimum) at one erase
+per 21 writes, i.e. roughly 420,000 saved changes, so a script should not
+set values in a loop.
+
+Two settings change the link itself: `SET,GB` also switches the host port,
+which runs at the receiver's rate; the reply still comes at the old rate,
+everything after it at the new one. With `GT=LISTEN` the receiver is not
+told about a new rate and must already use it. `SET,SO,0` stops the
+periodic sentences; replies and queries still work.
 
 Queries and commands are handled in the main loop, within milliseconds;
 two lines can wait, a third arriving before then is dropped (no reply),
@@ -286,8 +320,7 @@ so a script waits for each reply before sending the next line.
 `tools/zqclock_log.py <port> --cmd LOOP,MANUAL` sends a command with the
 checksum and prints the reply; `--cmd RECAL --yes` confirms with the
 token at once. `--sweep` runs an EFC sweep while logging (see
-`doc/characterisation.md`). Settings other than these are not yet settable over the
-port; sentence 99 reports all of them.
+`doc/characterisation.md`).
 
 The sentences are inserted between receiver sentences, never inside one,
 and only as a whole. At 9600 baud the port carries the receiver's own output

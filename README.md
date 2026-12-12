@@ -33,8 +33,9 @@ which the firmware uses for its own status sentences.
   with an identification sentence, the settings, and queries for both; a
   CSV logger with an evaluation of the logs is included
   (`tools/zqclock_log.py`).
-- **Commands on the host port** (`$ZQCMD`): loop open/closed, EFC value,
-  recalibration and factory reset (the last two with confirmation).
+- **Commands on the host port** (`$ZQCMD`): every setting, loop
+  open/closed, EFC value, recalibration and factory reset (the last two
+  with confirmation).
 - **Satellites** used/in view per constellation and per signal (NMEA 4.10+).
 - **Clock supervision:** a failing 10 MHz is detected, the outputs are shut
   off and the firmware restarts once the clock is back. A **watchdog**

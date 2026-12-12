@@ -5,8 +5,8 @@
  * highest sequence number wins. When the current page is full, the other
  * page is erased and written. A power failure during a write therefore
  * loses at most that write: the half-written record fails its CRC and the
- * previous one is used. With 1 KB pages and 44-byte records one erase
- * happens every 23 writes.
+ * previous one is used. With 1 KB pages and 48-byte records one erase
+ * happens every 21 writes (the record size is checked in test_settings).
  *
  * This module only decides what to write where; the flash driver does the
  * erasing and programming (STM32F1: half-words, 0xFFFF when erased).
@@ -64,6 +64,19 @@ uint16_t settings_pps_width_ms(uint8_t pps_format);
 
 // Date format as shown in the menu ("dd/mm/yy", ..., "yyyymmdd")
 const char* settings_date_name(uint8_t date_format);
+
+// The values the menu offers for Tau max and the GPS baud rate
+extern const uint16_t settings_tau_values[7];
+extern const uint32_t settings_baud_values[5];
+
+// Sets one user setting from its text as status sentence 99 reports it
+// (key and value, e.g. "TM", "600" or "PF", "IRIGH"; see status_nmea.h).
+// Only values the menu offers are accepted. On an error *s is unchanged.
+typedef enum { SETTINGS_SET_OK, SETTINGS_SET_KEY, SETTINGS_SET_VALUE } settings_set_t;
+settings_set_t settings_set(settings_t* s, const char* key, const char* value);
+
+// Same user settings (calibration fields not compared)
+bool settings_user_equal(const settings_t* a, const settings_t* b);
 
 // Clamps out-of-range values to defaults; returns true if anything changed
 bool settings_sanitize(settings_t* s);

@@ -65,7 +65,7 @@ void           app_set_manual(bool on) { app.mode = on ? MODE_MANUAL : MODE_RUNN
 void           app_set_manual_pwm(uint16_t pwm) { if (app.mode == MODE_MANUAL) app.pwm = pwm; }
 uint32_t       app_locked_s(void) { return app.locked ? app.uptime_s - app.locked_since_s : 0; }
 uint32_t       app_holdover_s(void) { return app.holdover ? app.uptime_s - app.holdover_since_s : 0; }
-void           app_settings_changed(void) {}
+void           app_apply_settings(const settings_t* s) { app.settings = *s; }
 void           app_recalibrate(void) {}
 void           app_factory_reset(void) { exit(0); }
 

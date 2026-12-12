@@ -94,5 +94,33 @@ int main(void)
     const uint16_t t2 = host_confirm_issue(&k, HOST_CMD_RECAL, 7u, 100);
     CHECK(t1 != t2);
 
+    // SET: key and value are only checked for their form here
+    CHECK(host_cmd_parse(sentence("ZQCMD,SET,TM,600"), &c));
+    CHECK_EQ_INT(c.kind, HOST_CMD_SET);
+    CHECK_EQ_STR(c.key, "TM");
+    CHECK_EQ_STR(c.setting, "600");
+    CHECK(host_cmd_parse(sentence("ZQCMD,SET,DF,dd/mm/yy"), &c)); // value as 99 reports it
+    CHECK_EQ_INT(c.kind, HOST_CMD_SET);
+    CHECK_EQ_STR(c.setting, "dd/mm/yy");
+    CHECK(host_cmd_parse(sentence("ZQCMD,SET,XY,1"), &c)); // unknown keys are settings_set()'s business
+    CHECK_EQ_INT(c.kind, HOST_CMD_SET);
+    static const char* const bad_set[] = {
+        "ZQCMD,SET",                  // nothing
+        "ZQCMD,SET,TM",               // no value
+        "ZQCMD,SET,TM,",              // empty value
+        "ZQCMD,SET,,600",             // empty key
+        "ZQCMD,SET,TMX,600",          // key too long
+        "ZQCMD,SET,DF,1234567890123", // value too long (13)
+        "ZQCMD,SET,TM,600,1",         // extra field
+    };
+    for (size_t i = 0; i < sizeof(bad_set) / sizeof(bad_set[0]); i++) {
+        CHECK(host_cmd_parse(sentence(bad_set[i]), &c));
+        CHECK_EQ_INT(c.kind, HOST_CMD_INVALID);
+        CHECK_EQ_STR(c.err, "ARG");
+        CHECK_EQ_STR(c.word, "SET");
+    }
+    CHECK(host_cmd_parse(sentence("ZQCMD,SET,DF,123456789012"), &c)); // 12: the limit
+    CHECK_EQ_INT(c.kind, HOST_CMD_SET);
+
     return TEST_RESULT();
 }

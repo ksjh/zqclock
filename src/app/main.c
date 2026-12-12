@@ -100,9 +100,26 @@ static int32_t pps_offset_ticks(void)
     return (ns >= 0) ? (ns * ZQ_SYSCLK_MHZ + 500) / 1000 : -((-ns * ZQ_SYSCLK_MHZ + 500) / 1000);
 }
 
-void app_settings_changed(void)
+void app_apply_settings(const settings_t* s)
 {
-    settings_sanitize(&app.settings);
+    settings_t n = *s;
+    // The calibration may have changed since the caller took its copy
+    // (a menu edit can stay open for minutes)
+    n.k_e15        = app.settings.k_e15;
+    n.pwm0         = app.settings.pwm0;
+    n.cal_settle_s = app.settings.cal_settle_s;
+    n.cal_valid    = app.settings.cal_valid;
+    settings_sanitize(&n);
+    if (n.gps_baud != app.settings.gps_baud) {
+        gnss_set_baud(n.gps_baud);
+    }
+    if (n.tau_max_s != app.settings.tau_max_s && app.mode == MODE_RUNNING) {
+        app.pll.cfg.tau_max_s = n.tau_max_s; // takes effect at the next gear change
+        if (app.pll.tau > n.tau_max_s) {
+            app.pll.tau = n.tau_max_s;
+        }
+    }
+    app.settings = n;
     timebase_set_contrast(app.settings.contrast);
     timebase_set_output_offset(pps_offset_ticks());
     timebase_set_pulse_default_ms(settings_pps_width_ms(app.settings.pps_format));
@@ -651,6 +668,28 @@ static void handle_host_line(const char* line)
             }
             app_recalibrate();
             break;
+        case HOST_CMD_SET: {
+            settings_t           n = app.settings;
+            const settings_set_t r = settings_set(&n, c.key, c.setting);
+            if (r != SETTINGS_SET_OK) {
+                reply(c.word, "ERR", r == SETTINGS_SET_KEY ? "KEY" : "ARG");
+                return;
+            }
+            if (settings_user_equal(&n, &app.settings)) {
+                break; // nothing to change: no flash write
+            }
+            if (n.gps_baud != app.settings.gps_baud) {
+                // The host port follows the receiver's rate: the reply has
+                // to leave at the old one
+                reply(c.word, "OK", "1");
+                flush_host();
+                app_apply_settings(&n);
+                ui_external_change();
+                return;
+            }
+            app_apply_settings(&n);
+            break;
+        }
     }
     reply(c.word, "OK", "1");
     ui_external_change();

@@ -5,7 +5,7 @@
  * filter (host_filter.h) takes these lines out of the stream to the
  * receiver. Each one is answered with status sentence 98:
  *   CMD=<command>;OK=1             done
- *   CMD=<command>;ERR=<reason>     not done: UNKNOWN, ARG, STATE, TOKEN
+ *   CMD=<command>;ERR=<reason>     not done: UNKNOWN, ARG, KEY, STATE, TOKEN
  *   CMD=<command>;CONF=<token>     confirm by repeating it with the token
  * A line with a wrong checksum is answered with CMD=;ERR=CHECKSUM; a line
  * without the $...*hh framing is ignored.
@@ -14,6 +14,9 @@
  *   EFC,<0..65535>            EFC PWM, only with the loop open (as > EFC)
  *   RECAL[,<token>]           new calibration (as > Recal)
  *   RESET[,<token>]           factory reset (as > Reset)
+ *   SET,<key>,<value>         one setting, key and value as sentence 99
+ *                             reports them (settings_set() decides; an
+ *                             unknown key is ERR=KEY, a bad value ERR=ARG)
  *
  * RECAL and RESET take two steps, like the menu's confirmation: without a
  * token the reply carries one (4 hex digits); the same command with that
@@ -33,7 +36,11 @@ typedef enum {
     HOST_CMD_EFC,     // value: PWM
     HOST_CMD_RECAL,   // has_token, token
     HOST_CMD_RESET,
+    HOST_CMD_SET,     // key, setting
 } host_cmd_kind_t;
+
+#define HOST_CMD_KEY_MAX   2  // characters of a settings key
+#define HOST_CMD_VALUE_MAX 12 // characters of a settings value
 
 typedef struct {
     host_cmd_kind_t kind;
@@ -42,6 +49,8 @@ typedef struct {
     int32_t         value;
     bool            has_token;
     uint16_t        token;
+    char            key[HOST_CMD_KEY_MAX + 1];     // SET
+    char            setting[HOST_CMD_VALUE_MAX + 1]; // SET: the value as text
 } host_cmd_t;
 
 // Is the line a $ZQCMD sentence at all (framing)? Then parses it into *c

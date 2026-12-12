@@ -49,7 +49,8 @@ the free-running OCXO from X over long stretches at one PWM value. See
 doc/characterisation.md for the procedure.
 
 --cmd sends one command ($ZQCMD, see doc/firmware.md) and prints the reply:
-LOOP,MANUAL / LOOP,AUTO / EFC,<0..65535> / RECAL / RESET. RECAL and RESET
+LOOP,MANUAL / LOOP,AUTO / EFC,<0..65535> / RECAL / RESET / SET,<key>,<value>
+(keys and values as in sentence 99, e.g. SET,TM,600). RECAL and RESET
 are answered with a token; with --yes the script confirms with it at once.
 The exit status is 0 if the command was carried out.
 
@@ -65,6 +66,7 @@ loop left. Interrupting the script during the sweep closes the loop.
 Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600] [--query] [-o status.csv]
        zqclock_log.py /dev/ttyUSB0 --cmd LOOP,MANUAL
        zqclock_log.py /dev/ttyUSB0 --cmd RECAL --yes
+       zqclock_log.py /dev/ttyUSB0 --cmd SET,PF,IRIGH
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep 2000:62000:10000
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep hold --dwell 86400
        zqclock_log.py --evaluate status.csv [more.csv ...]

@@ -269,5 +269,48 @@ int main(void)
     CHECK(strstr(s, "UO=-14;DF=dd/mm/yy;CT=100;PO=-999999;PF=IRIGH*") != NULL);
     CHECK_EQ_INT(status_sentence_part(s, sizeof(s), 2, 3, 99, "A"), 0); // part beyond total
 
+    // Round trip: what sentence 99 reports, settings_set() takes back,
+    // for every value of every enumerated setting and the range limits
+    {
+        settings_t base;
+        settings_defaults(&base);
+        settings_t variants[40];
+        size_t     nv = 0;
+        for (int i = 0; i < 6; i++) { variants[nv] = base; variants[nv++].date_format = (uint8_t)i; }
+        for (int i = 0; i <= PPS_FORMAT_500MS; i++) { variants[nv] = base; variants[nv++].pps_format = (uint8_t)i; }
+        for (int i = 0; i < 7; i++) { variants[nv] = base; variants[nv++].tau_max_s = settings_tau_values[i]; }
+        for (int i = 0; i < 5; i++) { variants[nv] = base; variants[nv++].gps_baud = settings_baud_values[i]; }
+        variants[nv] = base; variants[nv].utc_offset_h = -14; variants[nv].pps_offset_ns = -999999; variants[nv++].contrast = 0;
+        variants[nv] = base; variants[nv].utc_offset_h = 14; variants[nv].pps_offset_ns = 999999; variants[nv++].contrast = 100;
+        variants[nv] = base; variants[nv].status_output = 0; variants[nv].qerr_mode = QERR_MODE_OFF;
+        variants[nv].ref_mode = REF_PPS; variants[nv++].gnss_tx = GNSS_TX_OFF;
+        for (size_t v = 0; v < nv; v++) {
+            settings_t back;
+            settings_defaults(&back);
+            back.utc_offset_h = 5; // differs from every variant's value
+            for (unsigned part = 1; part <= 2; part++) {
+                char line[STATUS_SENTENCE_MAX];
+                CHECK(status_build_settings(line, sizeof(line), part, &variants[v]) > 0);
+                // text between the 4th comma and '*', as key=value;...
+                const char* p = line;
+                for (int k = 0; k < 4; k++) p = strchr(p, ',') + 1;
+                char text[80];
+                const size_t len = (size_t)(strchr(p, '*') - p);
+                memcpy(text, p, len);
+                text[len] = '\0';
+                for (char* item = strtok(text, ";"); item; item = strtok(NULL, ";")) {
+                    char* eq = strchr(item, '=');
+                    CHECK(eq != NULL);
+                    *eq = '\0';
+                    CHECK_EQ_INT(settings_set(&back, item, eq + 1), SETTINGS_SET_OK);
+                }
+            }
+            if (!settings_user_equal(&back, &variants[v])) {
+                fprintf(stderr, "settings variant %zu does not survive sentence 99\n", v);
+                test_failures++;
+            }
+        }
+    }
+
     return TEST_RESULT();
 }
