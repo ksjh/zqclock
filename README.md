@@ -26,8 +26,8 @@ which the firmware uses for its own status sentences.
   as a pure PPSDO with an external PPS.
 - **Listen-only receiver connection**, e.g. behind a serial splitter.
 - **Status output** on the host port as standard NMEA `$ZQTXT` sentences,
-  with an identification sentence and a query; a CSV logger is included
-  (`tools/zqclock_log.py`).
+  with an identification sentence and a query; a CSV logger with an
+  evaluation of the logs is included (`tools/zqclock_log.py`).
 - **Satellites** used/in view per constellation and per signal (NMEA 4.10+).
 - **Clock supervision:** a failing 10 MHz is detected, the outputs are shut
   off and the firmware restarts once the clock is back.
@@ -40,6 +40,9 @@ which the firmware uses for its own status sentences.
 - New UI on the 8×2 LCD with status screens, lock history and a two-level
   menu.
 
+How to operate the unit is described in [`doc/operation.md`](doc/operation.md);
+how to measure a unit's OCXO and send the logs, so that the firmware can be
+checked against more OCXO types, in [`doc/characterisation.md`](doc/characterisation.md).
 The full description, the status protocol and the hardware assumptions are
 in [`doc/firmware.md`](doc/firmware.md); what the stock firmware configures
 (pin modes, timer, clock) is in [`doc/stock-firmware.md`](doc/stock-firmware.md).
@@ -92,7 +95,11 @@ OpenOCD or `st-flash`.
    0x08000000, e.g. `st-flash write zqclock.bin 0x8000000`.
 
 On first start the firmware waits for a GPS fix and then calibrates the
-OCXO (about half an hour); see "First test" in `doc/firmware.md`.
+OCXO (about 7 min with a warm OCXO; with a cold one about an hour in the
+simulation, real OCXOs may differ); afterwards it starts the loop directly. What happens at each
+start, what the GPS has to deliver, how long to wait and when the outputs
+can be used: [`doc/operation.md`](doc/operation.md). Hardware bring-up
+checks: "First test" in `doc/firmware.md`.
 
 ## Building
 

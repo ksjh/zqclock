@@ -23,11 +23,15 @@
  *       1 searching, 2 receiver found at another rate and kept there>;
  *       HD=<receiver messages dropped or cut off towards the host>;
  *       GO=<GPS RX overflows>;HO=<host RX overflows>
+ *   97  every 10 s: calibration: KS=<V valid, N none, while calibrating the stage: C coarse,
+ *       W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed>;Z=<PWM for nominal
+ *       frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none>;
+ *       K, Z and KT are empty unless KS is V
  * States: W wait for GPS, C calibrating, A acquire, T tracking, L locked, H holdover,
  * M manual EFC (loop open).
  * Values are separated by ';' because ',' is the NMEA field delimiter.
- * A program should interpret 91..93 only after it has seen ID=ksjh/zqclock
- * in a 90 sentence on the same port (91..94); PROTO changes only if keys change
+ * A program should interpret 91..97 only after it has seen ID=ksjh/zqclock
+ * in a 90 sentence on the same port; PROTO changes only if keys change
  * meaning (new keys may be added within the same PROTO).
  *
  * Query: "$ttZQQ,TXT*hh" (NMEA query sentence: any talker tt asks listener
@@ -51,6 +55,7 @@
 #define STATUS_QERR_TEXT_ID 94
 #define STATUS_SATS_TEXT_ID 95
 #define STATUS_LINK_TEXT_ID 96
+#define STATUS_CAL_TEXT_ID  97
 
 typedef struct {
     char     state;      // W C A T L H
@@ -83,6 +88,12 @@ typedef struct {
     uint32_t host_drops;
     uint32_t gps_rx_overflows;
     uint32_t host_rx_overflows;
+    // Calibration (sentence 97)
+    char     cal_state;    // 'V' valid, 'N' none, or the stage while calibrating: 'C', 'W', 'F'
+    int32_t  k_e15;        // EFC slope, 1e-15 per PWM step (only with 'V')
+    uint16_t pwm0;         // PWM for nominal frequency (only with 'V')
+    uint16_t cal_settle_s; // EFC settling time (only with 'V')
+    uint8_t  cal_error;    // calib_error_t of the last failed calibration
 } status_report_t;
 
 // Wraps text into a TXT sentence; returns its length, or 0 if the text is

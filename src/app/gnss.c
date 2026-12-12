@@ -51,7 +51,7 @@ static uint32_t last_enable_ms;
 static uint32_t last_host_rx_ms;
 
 // Sentences of our own for the host, inserted between receiver sentences
-#define HOST_QUEUE 8 // up to 7 own sentences in one second (90..96)
+#define HOST_QUEUE 9 // up to 8 own sentences in one second (90..97) plus the answer to a query
 static char          host_queue[HOST_QUEUE][STATUS_SENTENCE_MAX];
 static uint8_t       host_queue_head, host_queue_count;
 static bool          host_at_line_start = true; // last byte forwarded to the host was '\n'

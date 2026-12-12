@@ -103,6 +103,17 @@ size_t status_build(char* out, size_t size, unsigned text_id, const status_repor
                      r->baud_state > 2 ? 2u : r->baud_state, (unsigned long)r->host_drops,
                      (unsigned long)r->gps_rx_overflows, (unsigned long)r->host_rx_overflows);
             break;
+        case STATUS_CAL_TEXT_ID: {
+            const char ks = (r->cal_state && strchr("VNCWF", r->cal_state)) ? r->cal_state : 'N';
+            char       k[16] = "", z[8] = "", kt[8] = "";
+            if (ks == 'V') {
+                fmt_fixed(k, sizeof(k), r->k_e15, 3); // 1e-15 per step = 0.001 ppt per step
+                snprintf(z, sizeof(z), "%u", r->pwm0);
+                snprintf(kt, sizeof(kt), "%u", r->cal_settle_s);
+            }
+            snprintf(text, sizeof(text), "KS=%c;K=%s;Z=%s;KT=%s;KE=%u", ks, k, z, kt, r->cal_error);
+            break;
+        }
         case STATUS_QERR_TEXT_ID:
             snprintf(text, sizeof(text), "QS=%d;QE=%ld;QC=%lu;QA=%lu", r->qerr_sign, (long)r->qerr_last_ps,
                      (unsigned long)r->qerr_corrected, (unsigned long)r->qerr_alarms);

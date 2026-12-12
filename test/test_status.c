@@ -54,7 +54,7 @@ int main(void)
     CHECK(strstr(s, ZQ_SYSCLK_MHZ == 70 ? ";CK=70*" : ";CK=100*") != NULL);
 
     // Typical status
-    status_report_t r = { 'L', 12345, -1234, 50012, 300, 12, 23, 1, 3600, 0, 3, 0, 7, 42, 'P', 0, 0, 0, 0, { 0 }, { 0 }, 86400, -1, 38400, 0, 5, 0, 1 };
+    status_report_t r = { 'L', 12345, -1234, 50012, 300, 12, 23, 1, 3600, 0, 3, 0, 7, 42, 'P', 0, 0, 0, 0, { 0 }, { 0 }, 86400, -1, 38400, 0, 5, 0, 1, 'N', 0, 0, 0, 0 };
     n = status_build(s, sizeof(s), 91, &r);
     printf("%s", s);
     check_sentence(s, n, 91);
@@ -88,6 +88,24 @@ int main(void)
     check_sentence(s, n, 94);
     CHECK(strstr(s, ",94,QS=-1;QE=-10521;QC=3600;QA=0*") != NULL);
 
+    // 97: calibration; K, Z and KT only with a valid calibration
+    r.cal_state = 'V'; r.k_e15 = 10234; r.pwm0 = 50012; r.cal_settle_s = 20; r.cal_error = 0;
+    n = status_build(s, sizeof(s), 97, &r);
+    printf("%s", s);
+    check_sentence(s, n, 97);
+    CHECK(strstr(s, ",97,KS=V;K=10.234;Z=50012;KT=20;KE=0*") != NULL);
+    r.k_e15 = -1520;
+    status_build(s, sizeof(s), 97, &r);
+    CHECK(strstr(s, ",97,KS=V;K=-1.520;") != NULL);
+    r.cal_state = 'W'; r.cal_error = 5;
+    n = status_build(s, sizeof(s), 97, &r);
+    printf("%s", s);
+    check_sentence(s, n, 97);
+    CHECK(strstr(s, ",97,KS=W;K=;Z=;KT=;KE=5*") != NULL);
+    r.cal_state = 0; // not set: no calibration
+    status_build(s, sizeof(s), 97, &r);
+    CHECK(strstr(s, ",97,KS=N;K=;Z=;KT=;KE=5*") != NULL);
+
     // 95: only reported constellations; nothing at all -> no sentence
     for (int i = 0; i < 6; i++) r.sys_used[i] = r.sys_view[i] = -1;
     CHECK_EQ_INT(status_build(s, sizeof(s), 95, &r), 0);
@@ -104,8 +122,9 @@ int main(void)
                           UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX, UINT32_MAX,
                           'G', -1, INT32_MIN, UINT32_MAX, UINT32_MAX,
                           { 9999, 9999, 9999, 9999, 9999, 9999 }, { 9999, 9999, 9999, 9999, 9999, 9999 }, UINT32_MAX,
-                          -1, 115200, 2, UINT32_MAX, UINT32_MAX, UINT32_MAX };
-    for (unsigned id = 91; id <= 96; id++) {
+                          -1, 115200, 2, UINT32_MAX, UINT32_MAX, UINT32_MAX,
+                          'V', INT32_MIN, 65535, 65535, 255 };
+    for (unsigned id = 91; id <= 97; id++) {
         n = status_build(s, sizeof(s), id, &w);
         check_sentence(s, n, id);
     }

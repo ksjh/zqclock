@@ -29,6 +29,9 @@ test/       host tests and the OCXO/GPS simulation model
 
 ## Operation
 
+Step by step for users, with waiting times and when the outputs can be
+used: `doc/operation.md`. In short:
+
 1. Boot: 10 MHz present? Otherwise "NO 10MHz / OCXO?" (the MCU then stays
    on its internal RC oscillator, which is enough for this message).
    If the 10 MHz fails later, the clock security system switches the MCU to
@@ -39,7 +42,8 @@ test/       host tests and the OCXO/GPS simulation model
    restarts by itself; settings and calibration are kept.
 2. Wait for GPS fix and PPS for 10 s ("NoFix", "No PPS", "GPS ok").
 3. Without a stored calibration: calibration (state "Cal" + stage C/W/F +
-   minutes; typically 7–15 min, longer while the OCXO warms up).
+   minutes; typically 7–15 min with a warm OCXO; the warm-up gate waits
+   for a drift below 1 ppb/min, up to 60 min, so a cold OCXO takes longer).
    Errors are shown on the calibration screen as `E<n>`
    (1 no PPS, 2 no response, 3 out of range, 4 no convergence,
    5 warm-up timeout, 6 noisy, 7 EFC not settling); it then retries.
@@ -74,7 +78,7 @@ with one-letter keys; the table explains every field (examples in the
 | Latitude, longitude | `Lat` / `49.5973` | Degrees, 4 decimals (about 10 m; 3 west of -100 deg to fit 8 characters), negative south/west, `-` without fix |
 | Locator | `Locator` / `JN59NO` | Maidenhead locator |
 | Altitude | `Alt m` / `312.1` | Altitude above mean sea level (GGA) |
-| Calibration | `K1.52p` / `S20s E0` | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` last calibration error (0 none, codes under Operation); `No cal` without a calibration |
+| Calibration | `K1.52p` / `S20s E0` | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` last calibration error (0 none, codes under Operation); `No cal` without a calibration; the same values are in sentence 97 |
 | Version | `v1.0-dev` / `Up 2h03m` | Firmware version; uptime |
 | Unit ID | `Unit ID` / `3A7F21C4` | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
 
@@ -147,6 +151,7 @@ sentence is used instead:
 | 94 | every 10 s, with TIM-TP only | `QS=<sign 1/-1/0>;QE=<last qErr ps>;QC=<corrected samples>;QA=<pairing alarms>` |
 | 95 | every 10 s, while GSV/GSA are reported | `SG=<used>/<in view>;SR=..;SE=..;SC=..;SJ=..;SI=..` per constellation (RINEX letters, up to 99, only reported ones) |
 | 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |
+| 97 | every 10 s | `KS=<calibration: V valid, N none; while calibrating its stage: C coarse, W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed, 3 decimals>;Z=<PWM for nominal frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none, codes under Operation>`; K, Z and KT are empty unless `KS=V` |
 
 States: W wait for GPS, C calibrating, A acquire, T tracking, L locked,
 H holdover, M manual EFC (loop open; F is then the measured offset at
@@ -180,7 +185,7 @@ $ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0*7F
 $ZQTXT,01,01,93,O=3;R=0;E=7;M=42*45
 ```
 
-A program should interpret 91..95 only after it has seen
+A program should interpret 91..97 only after it has seen
 `ID=ksjh/zqclock` on the same port. New keys may be added within the same
 `PROTO`; `PROTO` changes when existing keys change meaning. The NMEA query
 `$CCZQQ,TXT*2E` (any talker in place of `CC`) is answered with sentence 90
@@ -189,14 +194,17 @@ including binary protocols such as UBX, still goes to the receiver.
 
 The sentences are inserted between receiver sentences, never inside one,
 and only as a whole. At 9600 baud the port carries the receiver's own output
-plus about 100 bytes/s of status; with a talkative receiver configuration a
+plus about 140 bytes/s of status; with a talkative receiver configuration a
 higher baud rate is advisable.
 
 `UID` is a CRC-32 of the MCU's 96-bit unique ID, to tell units apart.
 
 `tools/zqclock_log.py` identifies the firmware and writes one CSV row per
 second (`--query` asks for the identification instead of waiting up to 60 s;
-`--selftest` checks the parser without hardware).
+`--selftest` checks the parser and the evaluation without hardware).
+`--evaluate` turns logged CSV files into a report: state sequence,
+calibration, OCXO warm-up, time error while locked, and from manual EFC
+the EFC curve and the free-running OCXO (see `doc/characterisation.md`).
 
 ### Host port and passthrough
 

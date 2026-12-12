@@ -15,7 +15,7 @@ Checks:
      keys: Markdown table rows "| 9x | ... |" and comment/docstring blocks
      that start with the text id ("91  S=...", " *   92  every second: ...").
   3. Every Python list named COLUMNS that holds status keys holds all keys
-     of sentences 91..96.
+     of the sentences other than 90.
   4. Every repository path mentioned in a text file exists: Markdown links,
      backticked paths in Markdown, and paths starting with src/, doc/,
      tools/, test/, lib/, cmake/ (or core/, hw/, app/ below src/) anywhere.

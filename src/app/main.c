@@ -378,6 +378,15 @@ static void send_status(void)
     r.host_drops  = g->host_drops;
     r.gps_rx_overflows  = uart_rx_overflows(UART_GPS);
     r.host_rx_overflows = uart_rx_overflows(UART_HOST);
+    if (app.mode == MODE_CALIBRATING) {
+        r.cal_state = "CWFDX"[calib_stage(&app.cal)]; // as on the display
+    } else {
+        r.cal_state = app.settings.cal_valid ? 'V' : 'N';
+    }
+    r.k_e15        = app.settings.k_e15;
+    r.pwm0         = app.settings.pwm0;
+    r.cal_settle_s = app.settings.cal_settle_s;
+    r.cal_error    = (uint8_t)app.last_cal_error;
     const qerr_t* q  = gnss_qerr();
     r.qerr_sign      = q->sign;
     r.qerr_last_ps   = q->last_q_ps;
@@ -401,6 +410,7 @@ static void send_status(void)
         gnss_host_send(s);
     }
     if (status_count % DIAG_PERIOD_S == 0 && status_build(s, sizeof(s), STATUS_LINK_TEXT_ID, &r)) gnss_host_send(s);
+    if (status_count % DIAG_PERIOD_S == 0 && status_build(s, sizeof(s), STATUS_CAL_TEXT_ID, &r)) gnss_host_send(s);
     if (status_count % DIAG_PERIOD_S == 0 && status_build(s, sizeof(s), STATUS_SATS_TEXT_ID, &r)) {
         gnss_host_send(s); // only built while constellations are reported
     }

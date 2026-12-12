@@ -53,7 +53,8 @@ int main(void)
         r.sys_used[i] = 1;
         r.sys_view[i] = 2;
     }
-    for (unsigned id = STATUS_MAIN_TEXT_ID; id <= STATUS_LINK_TEXT_ID; id++) {
+    r.cal_state = 'V';
+    for (unsigned id = STATUS_MAIN_TEXT_ID; id <= STATUS_CAL_TEXT_ID; id++) {
         n = status_build(s, sizeof(s), id, &r);
         if (n) print_keys(id, s);
     }

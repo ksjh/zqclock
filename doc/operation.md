@@ -1,0 +1,170 @@
+# Operating zqclock
+
+What happens after the firmware is flashed and each time the unit is
+switched on, what the GPS and PPS have to deliver, how long to wait, and
+when the outputs can be used. The reference for the screens, menu and
+status sentences is `doc/firmware.md`; measuring a unit's OCXO for the
+project is described in `doc/characterisation.md`.
+
+> The firmware has not yet been verified on real hardware. The waiting
+> times below come from the simulation (`test/`) with a model OCXO; real
+> OCXOs, in particular their warm-up, may differ considerably.
+
+## Before the first start
+
+- **Hardware:** the 10 MHz must reach OSC_IN (on later units with the
+  Bowei OCXO see "OCXO wiring" in the README), and the disciplined PPS
+  output PB1 has to be brought out to be of any use (README, "Required
+  modification"). For logging, the host UART (PA2/PA3, 3.3 V) is needed
+  as well.
+- **GPS:** the internal receiver (ATGM336H or NEO-6M) with its antenna, or
+  an external receiver whose PPS arrives at PA8 as 3.3 V logic and whose
+  NMEA output (TTL) reaches USART3. The antenna needs a view of the sky; a
+  window often works but gives fewer satellites and more PPS noise. The
+  position does not have to be known or surveyed, and the receiver needs
+  no configuration (a u-blox timing receiver is set up for qErr by the
+  firmware, see `doc/firmware.md`).
+- **Flashing:** see the README. The settings live in the last two flash
+  pages, which writing `zqclock.bin` does not touch (a full chip erase
+  does, and then a new calibration follows). Settings from the
+  stock firmware or from an older zqclock with a different settings
+  version are not taken over: the firmware then starts with defaults and
+  without a calibration.
+
+## What the firmware needs from the GPS
+
+A PPS sample counts as **valid** while the receiver reports a fix (NMEA
+GGA fix quality above 0) not older than 5 s and a PPS edge was captured
+in that second. With the reference set to PPS only (Advanced > `Ref`) any
+captured PPS is valid; see "Pure PPSDO operation" in `doc/firmware.md`.
+
+| Situation | Effect |
+|---|---|
+| Waiting for GPS | 10 consecutive valid seconds are needed to go on; any invalid second restarts the count |
+| During calibration | Up to 10 s without a valid PPS are bridged; more ends the calibration with `E1`, and it starts again from waiting for GPS |
+| Loop running | After 5 s without a valid PPS: holdover (`H`), the frequency is held. When the PPS returns, the loop continues if the time error is below 1 µs, otherwise it re-aligns (see below) |
+
+The PPS must mark the top of the UTC second (the default of every
+receiver). A receiver that keeps pulsing without a fix is only followed in
+the PPS-only mode; there, checking the PPS source is up to the user.
+
+## First start (no calibration stored)
+
+1. **Power-up:** the time screen appears; `NO 10MHz / OCXO?` means the
+   OCXO's 10 MHz does not reach the MCU. The LED toggles with every PPS
+   output edge (0.5 Hz) from the start, but that PPS is free-running and
+   not yet aligned to anything.
+2. **Waiting for GPS:** `NoFix`, then `No PPS` or `GPS ok`. How long the
+   receiver needs for its first fix depends on the receiver and on how
+   long it was off (from under a minute to several minutes).
+3. **Calibration** (`Cal` + stage + minutes: `C` coarse, `W` warm-up gate,
+   `F` fine): the firmware measures how the OCXO responds to the EFC and
+   which PWM value gives exactly 10 MHz. Meanwhile it moves the EFC on
+   purpose: **the 10 MHz is off by up to some hundred ppb, and the PPS
+   output is not aligned.** The warm-up gate waits until the frequency
+   changes by less than 1 ppb per minute, so with a cold OCXO this stage
+   takes most of the time:
+   - warm OCXO: about 7 min (up to about 15 min if the measurements are
+     noisy and the windows have to be lengthened);
+   - cold OCXO: in the simulation 30 min to 75 min, depending on its
+     warm-up. After 60 min in the gate the attempt ends with `E5` and the
+     calibration starts again.
+
+   The result is stored; errors are shown as `E<n>` on the calibration
+   screen (codes under "Operation" in `doc/firmware.md`), after which the
+   firmware retries by itself.
+4. **Loop** (see "Every start" below, from step 3).
+
+Letting the unit warm up for an hour before the first start (for
+instance with the receiver disconnected, so that it stays in "waiting for
+GPS") shortens the calibration to the warm case; it is not required.
+
+## Every start (calibration stored)
+
+1. Power-up and waiting for GPS as above. The EFC starts at the PWM value
+   saved last, so the 10 MHz is as close to nominal as the warm-up allows.
+2. After 10 valid seconds the loop starts at once, without a calibration.
+3. **Acquire** (`A`): the loop measures the frequency over 16 s, corrects
+   it, and repeats until it is within 5 ppb (or gives up after six
+   corrections), then **steps the PPS output once** to align it with the
+   GPS PPS. Before this step the PPS output can be anywhere within the
+   second.
+4. **Tracking** (`T`): the loop pulls the remaining time error in with a
+   time constant of 60 s and doubles it after 3 time constants with a
+   time error below 100 ns: 60 → 120 → 240 → 300 s (the `Tau max`
+   default).
+5. **Locked** (`L`): the time constant has reached `Tau max` and the time
+   error is below 100 ns (averaged over about 16 s); above 200 ns the loop
+   falls back to `T` with a shorter time constant. The frequency lock
+   output (PA1) is active in `L`.
+
+Simulated time from "GPS ok" to the first `L` (mean of eight runs):
+
+| Start | Loop from | First `L` |
+|---|---|---|
+| Restart, OCXO warm | 0 min | 21 min |
+| Restart, OCXO warm, `Tau max` 1000 s | 0 min | 93 min |
+| First start, OCXO warm | 7 min | 28 min |
+| Cold start, OCXO warm-up 100 ppb decaying over 10 min | 0 min (first start: 29 min) | 55 min |
+| Cold start, OCXO warm-up 300 ppb decaying over 30 min | 0 min (first start: 73 min) | 2 h 20 min |
+
+While the OCXO still drifts, the loop cannot reach the long time
+constant with a small time error (the phase lags by drift × T²), so the
+first `L` waits for the warm-up to fade; the PPS output is disciplined
+from step 3 on, with errors of some 100 ns at first. How fast real OCXOs
+warm up is one of the things the characterisation is meant to find out.
+
+## When the outputs can be used
+
+| State | 10 MHz | PPS output (PB1) |
+|---|---|---|
+| `W`, `C` | free-running; during calibration deliberately detuned | not aligned |
+| `A` | being corrected | not aligned until the step |
+| `T` | disciplined, time constant still short | aligned, error up to about 1 µs, usually far less |
+| `L` | disciplined | aligned, time error below 100 ns (a few ns RMS in the simulation) |
+| `H` | holds the last frequency, drifts with the OCXO | keeps running from the OCXO, error grows |
+| `M` | set by hand | free-running |
+
+A user of the PPS (a PTP grandmaster, a counter) should check for `L`,
+via PA1 or `S=L` in the status output, and decide for itself whether `H`
+is still good enough. The constant delay of the PPS output path is
+compensated with Advanced > `PPS ofs` (measure against the receiver's PPS
+or a reference once the unit is locked).
+
+## In operation
+
+- **Phase steps** of the PPS output happen only when the time error
+  exceeds 1 µs: at start-up, after a long holdover, or when the receiver's
+  PPS jumps. At most one step per 300 s.
+- **Holdover:** the display shows `H` with its duration. The OCXO keeps
+  the last frequency; the time error then grows with its drift and aging.
+- **Saved state:** while locked, the PWM value for nominal frequency is
+  saved every 6 h, so the next start begins close to it. Settings are
+  saved when changed in the menu. Nothing needs to be saved by hand
+  before switching off.
+- **Settings worth knowing:** `Tau max` (300 s by default; longer is
+  better for the 10 MHz between 10 and 10000 s but lets the PPS wander
+  more, see `doc/loop-comparison.md`), `PPS ofs`, `GPS bd`, `Ref`.
+
+## When to recalibrate
+
+Advanced > `Recal` (turn to `Yes?`, click) discards the calibration and
+runs the first-start sequence again, with the outputs unusable for its
+duration. It is needed after the OCXO or the EFC circuit was changed, and
+worth trying when the unit never locks although the GPS is fine. It does
+not help with `HI`/`LO` on the EFC screen: the PWM range is exhausted,
+which a new calibration only confirms (`E3`). It is not needed after a
+firmware update that keeps the settings, nor when switching between the
+70 MHz and 100 MHz builds.
+
+## If something does not work
+
+| Symptom | Likely cause |
+|---|---|
+| `NO 10MHz / OCXO?` | no 10 MHz at OSC_IN: OCXO supply, wiring (README, "OCXO wiring") |
+| Stays at `NoFix` | antenna, receiver, or a baud rate mismatch (the firmware searches by itself; see "Receiver baud rate" in `doc/firmware.md`) |
+| `No PPS` with a fix | PPS not reaching PA8 (receiver without PPS output, wrong level) |
+| Calibration error `E2` | the EFC has no effect: PA9 pull-up missing (see "Hardware assumptions to check") |
+| Calibration error `E3` | the OCXO cannot reach 10 MHz within the EFC range |
+| `E5` repeatedly | the OCXO keeps drifting for more than an hour (faulty OCXO or supply, strong temperature changes) |
+| Loop keeps re-aligning, `HI`/`LO` | EFC range exhausted; see "EFC range" in `doc/firmware.md` |
