@@ -790,9 +790,37 @@ settings, so a recalibration is not needed.
   output board, clocked by the OCXO's 10 MHz, puts the output edge exactly
   on a 10 MHz edge and removes the MCU's output jitter and delay drift.
   The first output board only gets the footprint with a bypass jumper.
-  Firmware side: place the PB1 edge with enough setup margin before a
-  10 MHz edge (7 TIM3 positions per 100 ns period), calibrated once on the
-  hardware.
+  The output edge is then the 10 MHz rising edge after the PB1 edge, so
+  a 10 MHz edge has to be at the reference PPS plus `PPS ofs` (minus the
+  flip-flop's clock-to-output delay). Firmware side, with retiming
+  switched on:
+  - `PPS ofs` is split modulo one 10 MHz period instead of one tick: the
+    remainder (within ±50 ns) is the loop's phase target, so the loop
+    puts a 10 MHz edge on the target; the whole periods choose the
+    100 ns window in which PB1 is armed. PB1 goes high about half a
+    period before the 10 MHz edge (setup and hold margins of roughly
+    40–50 ns). The remainder stays below the 100 ns lock threshold.
+  - Phase steps of the timescale (acquisition) in whole 10 MHz periods:
+    7 ticks at 70 MHz, 10 at 100 MHz. Any other step moves the 10 MHz
+    edges within the tick grid.
+  - Where the 10 MHz edges lie in the tick grid is unknown after every
+    power-up: the system clock is the PLL's multiple of the 10 MHz, so
+    every 7th (10th) tick has a fixed relation to a 10 MHz edge, but
+    which counter value modulo 7 (10) depends on when the timers were
+    started. The firmware measures it after start-up with a capture on
+    the tick grid of the PPS capture: TIM1 CH4 on PA11 (free; USB D- on
+    the Bluepill, unused), capturing either the retimed PPS fed back
+    (once per second, includes the flip-flop) or the 10 MHz itself
+    through a 3.3 V buffer (continuous captures, the latest is read).
+    The capture repeats the same tick, so it resolves one tick; the part
+    below a tick (PLL phase, flip-flop delay) is a constant of the
+    hardware, calibrated once with `PPS ofs`. Whether it stays the same
+    across power-ups and temperature has to be measured.
+  - The meaning of `PPS ofs`, the settings and the saved files stay the
+    same; without the flip-flop the split by ticks remains (whole ticks
+    act at once). Without retiming the relation between PPS output and
+    10 MHz is not constant across power-ups and acquisition steps, which
+    matters when comparing both outputs with a time interval counter.
 - **IRIG-B** (DC level shift; IRIG-H is implemented, see "IRIG-H on the
   PPS output"). Both edges of every output pulse are already placed by
   output compare to the system clock tick (`ts_schedule_next` in
