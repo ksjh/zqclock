@@ -73,7 +73,6 @@ const char* ui_menu_item_name(int i)
 static const item_t level_main[]     = { I_UTC, I_DATE, I_CONTRAST, I_ADVANCED, I_EXIT };
 static const item_t level_advanced[] = { I_PPS_OFS, I_PPS_FMT, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_LOOP, I_EFC, I_RECAL, I_RESET, I_BACK };
 
-static const char* const date_names[6] = { "dd/mm/yy", "mm/dd/yy", "yy/mm/dd", "dd.mm.yy", "yy-mm-dd", "yyyymmdd" };
 static const uint16_t    tau_values[]  = { 60, 120, 300, 600, 1200, 2400, 3600 };
 static const uint32_t    baud_values[] = { 9600, 19200, 38400, 57600, 115200 };
 // "PPS out" in menu order (the stored codes differ, see settings.h)
@@ -598,7 +597,7 @@ static void draw_menu(void)
     char              r0[16], r1[24] = "";
     switch (it) {
         case I_UTC:      snprintf(r1, sizeof(r1), "%+dh", s->utc_offset_h); break;
-        case I_DATE:     snprintf(r1, sizeof(r1), "%s", date_names[s->date_format % 6]); break;
+        case I_DATE:     snprintf(r1, sizeof(r1), "%s", settings_date_name(s->date_format)); break;
         case I_CONTRAST: snprintf(r1, sizeof(r1), "%u%%", s->contrast); break;
         case I_PPS_OFS:  snprintf(r1, sizeof(r1), "%ldns", (long)s->pps_offset_ns); break;
         case I_PPS_FMT:
@@ -682,6 +681,16 @@ static void leave_to_main_screen(void)
     level   = -1;
     screen  = SCR_TIME;
     page    = 0;
+}
+
+void ui_external_change(void)
+{
+    if (editing) {
+        timebase_set_contrast(app.settings.contrast); // discard a contrast preview
+        // A manual EFC value stays: the command may just have set it
+    }
+    editing      = false;
+    last_draw_ms = 0; // redraw now
 }
 
 static void handle_input(void)

@@ -10,12 +10,14 @@ of the host test build:
 
 Checks:
   1. Every $ZQTXT example sentence in a Markdown file has a valid checksum,
-     a known text id and only keys the firmware writes for that id.
+     a known text id and only keys the firmware writes for that id;
+     $ZQCMD commands and $ttZQQ queries have a valid checksum.
   2. Every description of a status sentence names exactly the firmware's
      keys: Markdown table rows "| 9x | ... |" and comment/docstring blocks
      that start with the text id ("91  S=...", " *   92  every second: ...").
   3. Every Python list named COLUMNS that holds status keys holds all keys
-     of the sentences other than 90.
+     of the sentences other than 90 (identification) and 98 (command
+     replies).
   4. Every repository path mentioned in a text file exists: Markdown links,
      backticked paths in Markdown, and paths starting with src/, doc/,
      tools/, test/, lib/, cmake/ (or core/, hw/, app/ below src/) anywhere.
@@ -82,6 +84,11 @@ def checksum(body):
 
 
 def check_sentences(path, text, keys):
+    for m in re.finditer(r"\$((?:ZQCMD|[A-Z]{2}ZQQ),[^\s`*]*)\*([0-9A-Fa-f]{2})", text):
+        body, given = m.group(1), m.group(2).upper()
+        if checksum(body) != given:
+            line = text.count("\n", 0, m.start()) + 1
+            problem(f"{path}:{line}", f"checksum of ${body} is {checksum(body)}, not {given}")
     for m in re.finditer(r"\$(ZQTXT,[^\s`*]*)\*([0-9A-Fa-f]{2})", text):
         body, given = m.group(1), m.group(2).upper()
         line = text.count("\n", 0, m.start()) + 1
@@ -135,7 +142,7 @@ def check_descriptions(path, text, keys):
 def check_columns(path, text, keys):
     for m in re.finditer(r"COLUMNS\s*=\s*\[([^\]]*)\]", text):
         cols = set(re.findall(r"\"([^\"]+)\"", m.group(1)))
-        status = set().union(*(keys[i] for i in keys if i != 90))
+        status = set().union(*(keys[i] for i in keys if i not in (90, 98)))
         if not cols & status:
             continue  # some other COLUMNS list
         missing = status - cols

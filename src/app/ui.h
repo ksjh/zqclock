@@ -32,6 +32,9 @@
 
 void ui_init(void);
 void ui_update(void); // call from the main loop
+// A command from the host changed the state or settings: an open edit is
+// closed without applying it, and the display is redrawn
+void ui_external_change(void);
 
 const char* ui_menu_item_name(int i); // NULL past the last item
 

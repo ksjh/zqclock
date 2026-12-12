@@ -19,14 +19,20 @@ host port, between the passed-through receiver sentences:
   97  KS=calibration V valid/N none/C,W,F stage while calibrating;K=EFC slope ppt per
       PWM step;Z=PWM for nominal frequency;KT=EFC settling time s;KE=last calibration
       error (every 10 s; K, Z and KT empty unless KS=V)
+  98  CMD=command;OK=1 / ERR=reason / CONF=token: reply to a $ZQCMD command
+  99  settings in two parts (02,01 and 02,02): UO=UTC offset h;DF=date format;
+      CT=contrast %;PO=PPS offset ns;PF=PPS output 10/100/200/500 or IRIGH |
+      TM=Tau max s;GB=GPS baud;SO=status output 1/0;QM=qErr AUTO/OFF;
+      RM=reference GNSS/PPS;GT=GPS TX AUTO/LISTEN (start-up, every 60 s,
+      after a change, on the query $CCZQQ,CFG)
 
 With a u-blox receiver the passthrough also carries binary UBX frames; a
 status sentence directly behind one is found within the "line".
 
 Status sentences are only used after the identification has been seen on the
 port, so other devices using ZQ TXT sentences are not misinterpreted. With
---query the script asks for the identification ($CCZQQ,TXT) instead of
-waiting for the periodic one.
+--query the script asks for the identification ($CCZQQ,TXT) and the settings
+($CCZQQ,CFG) instead of waiting for the periodic ones.
 
 One CSV row per second; the values of the 10 s sentences are repeated until
 they change, FW and CK come from sentence 90.
@@ -42,7 +48,14 @@ from the settled F at each PWM value, and the drift and Allan deviation of
 the free-running OCXO from X over long stretches at one PWM value. See
 doc/characterisation.md for the procedure.
 
+--cmd sends one command ($ZQCMD, see doc/firmware.md) and prints the reply:
+LOOP,MANUAL / LOOP,AUTO / EFC,<0..65535> / RECAL / RESET. RECAL and RESET
+are answered with a token; with --yes the script confirms with it at once.
+The exit status is 0 if the command was carried out.
+
 Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600] [--query] [-o status.csv]
+       zqclock_log.py /dev/ttyUSB0 --cmd LOOP,MANUAL
+       zqclock_log.py /dev/ttyUSB0 --cmd RECAL --yes
        zqclock_log.py --evaluate status.csv [more.csv ...]
        zqclock_log.py --selftest
 Requires pyserial for logging (not for --selftest).
@@ -56,7 +69,7 @@ from functools import reduce
 
 SIGNATURE = "ksjh/zqclock"
 SUPPORTED_PROTO = 1
-COLUMNS = ["host_time_utc", "uid", "FW", "CK", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE"]
+COLUMNS = ["host_time_utc", "uid", "FW", "CK", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
 
 
 def checksum(body: str) -> str:
@@ -90,6 +103,41 @@ def parse_zqtxt(line: str):
 def id_query() -> bytes:
     body = "CCZQQ,TXT"
     return ("$%s*%s\r\n" % (body, checksum(body))).encode("ascii")
+
+
+def settings_query() -> bytes:
+    body = "CCZQQ,CFG"
+    return ("$%s*%s\r\n" % (body, checksum(body))).encode("ascii")
+
+
+def command(text: str) -> bytes:
+    """$ZQCMD sentence for e.g. "LOOP,MANUAL", with checksum and CR LF."""
+    body = "ZQCMD," + text
+    return ("$%s*%s\r\n" % (body, checksum(body))).encode("ascii")
+
+
+def run_command(port, text: str, yes: bool, timeout_s: float = 3.0) -> int:
+    """Sends a command, waits for its reply (98); confirms RECAL/RESET if asked."""
+    import time
+    word = text.split(",")[0].upper()
+    port.write(command(text))
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        raw = port.readline()
+        start = raw.find(b"$ZQTXT,")
+        parsed = parse_zqtxt(raw[start:].decode("ascii", errors="replace")) if start >= 0 else None
+        if not parsed or parsed[0] != 98 or parsed[1].get("CMD") != word[:8]:
+            continue
+        reply = parsed[1]
+        print("reply: " + ";".join("%s=%s" % kv for kv in reply.items()))
+        if "CONF" in reply:
+            if not yes:
+                print("confirm within 10 s with --cmd %s,%s (or use --yes)" % (word, reply["CONF"]))
+                return 1
+            return run_command(port, "%s,%s" % (word, reply["CONF"]), False, timeout_s)
+        return 0 if reply.get("OK") == "1" else 1
+    print("no reply", file=sys.stderr)
+    return 1
 
 
 class Monitor:
@@ -136,8 +184,8 @@ class Monitor:
             record.update(self.diag)
             self.current = None
             return record
-        elif text_id in (93, 94, 95, 96, 97):
-            self.diag.update(values)
+        elif text_id in (93, 94, 95, 96, 97, 99):
+            self.diag.update(values)  # repeated in every row until they change
         return None
 
 
@@ -406,6 +454,8 @@ def selftest() -> int:
         "$ZQTXT,01,01,96,B=9600;BS=2;HD=5;GO=0;HO=1*38",
         "\ufffdb\r\x01\x10\x00$ZQTXT,01,01,94,QS=-1;QE=-10521;QC=3600;QA=0*42",  # behind a UBX frame
         "$ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00",
+        "$ZQTXT,02,01,99,UO=0;DF=yy-mm-dd;CT=80;PO=0;PF=100*52",  # settings, two parts
+        "$ZQTXT,02,02,99,TM=300;GB=9600;SO=1;QM=AUTO;RM=GNSS;GT=AUTO*7C",
         "$ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0;RF=P;V=23;EL=-1*7F",
     ]
     m = Monitor()
@@ -413,9 +463,64 @@ def selftest() -> int:
     ok = (len(records) == 1 and records[0]["S"] == "L" and records[0]["X"] == "12.3" and records[0]["C"] == "86400" and records[0]["F"] == "-1.234"
           and records[0]["N"] == "12" and records[0]["M"] == "42" and records[0]["QS"] == "-1" and records[0]["uid"] == "3A7F21C4"
           and records[0]["RC"] == "P" and records[0]["EL"] == "-1" and records[0]["B"] == "9600" and records[0]["HD"] == "5"
-          and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode())
+          and records[0]["PF"] == "100" and records[0]["GT"] == "AUTO" and records[0]["TM"] == "300"
+          and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode()
+          and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
     print("selftest", "OK" if ok else "FAILED", records)
-    return (0 if ok else 1) | selftest_evaluate()
+    return (0 if ok else 1) | selftest_evaluate() | selftest_command()
+
+
+class FakePort:
+    """Answers commands like the firmware: RECAL/RESET first with a token."""
+
+    def __init__(self):
+        self.out = []
+        self.sent = []
+
+    def _txt(self, text):
+        body = "ZQTXT,01,01,98," + text
+        return ("$%s*%s\r\n" % (body, checksum(body))).encode("ascii")
+
+    def write(self, data):
+        self.sent.append(data)
+        line = data.decode("ascii").strip()
+        fields = line[1:line.index("*")].split(",")
+        word = fields[1]
+        self.out.append(b"$GPGGA,unrelated*00\r\n")  # receiver traffic in between
+        if word in ("RECAL", "RESET") and len(fields) == 2:
+            self.out.append(self._txt("CMD=%s;CONF=1A2B" % word))
+        elif word in ("RECAL", "RESET"):
+            self.out.append(self._txt("CMD=%s;%s" % (word, "OK=1" if fields[2] == "1A2B" else "ERR=TOKEN")))
+        elif word == "EFC":
+            self.out.append(self._txt("CMD=EFC;ERR=STATE"))
+        else:
+            self.out.append(self._txt("CMD=%s;OK=1" % word))
+
+    def readline(self):
+        return self.out.pop(0) if self.out else b""
+
+
+def selftest_command() -> int:
+    import contextlib
+    import io
+    checks = {}
+    with contextlib.redirect_stdout(io.StringIO()):
+        p = FakePort()
+        checks["ok"] = run_command(p, "LOOP,MANUAL", False, 0.2) == 0
+        p = FakePort()
+        checks["error"] = run_command(p, "EFC,100", False, 0.2) == 1
+        p = FakePort()
+        checks["token only"] = run_command(p, "RECAL", False, 0.2) == 1 and len(p.sent) == 1
+        p = FakePort()
+        checks["confirmed"] = (run_command(p, "RESET", True, 0.2) == 0 and len(p.sent) == 2
+                               and p.sent[1] == command("RESET,1A2B"))
+        p = FakePort()
+        p.write = lambda data: None  # no reply at all
+        with contextlib.redirect_stderr(io.StringIO()):
+            checks["timeout"] = run_command(p, "LOOP,AUTO", False, 0.2) == 1
+    bad = [k for k, v in checks.items() if not v]
+    print("selftest command", "OK" if not bad else "FAILED: %s" % bad)
+    return 1 if bad else 0
 
 
 def synthetic_logs(path):
@@ -514,9 +619,11 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port", nargs="?")
     ap.add_argument("--baud", type=int, default=9600)
-    ap.add_argument("--query", action="store_true", help="ask for the identification at start")
+    ap.add_argument("--query", action="store_true", help="ask for the identification and settings at start")
     ap.add_argument("-o", "--output", default="-", help="CSV file (default: stdout)")
     ap.add_argument("--evaluate", nargs="+", metavar="CSV", help="evaluate logged CSV files")
+    ap.add_argument("--cmd", metavar="COMMAND", help='send a command, e.g. "LOOP,MANUAL", and print the reply')
+    ap.add_argument("--yes", action="store_true", help="confirm RECAL/RESET at once")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
@@ -528,6 +635,10 @@ def main() -> int:
 
     import serial  # pyserial
 
+    if args.cmd:
+        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+            return run_command(port, args.cmd, args.yes)
+
     out = sys.stdout if args.output == "-" else open(args.output, "a", newline="")
     writer = csv.DictWriter(out, fieldnames=COLUMNS, extrasaction="ignore")
     if args.output == "-" or out.tell() == 0:
@@ -536,6 +647,7 @@ def main() -> int:
     with serial.Serial(args.port, args.baud, timeout=2) as port:
         if args.query:
             port.write(id_query())
+            port.write(settings_query())
         while True:
             raw = port.readline()
             if not raw:

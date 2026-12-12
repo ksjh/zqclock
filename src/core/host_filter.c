@@ -18,15 +18,16 @@ static size_t release(host_filter_t* f, char* out)
     return n;
 }
 
-// Does the held prefix still match "$??ZQQ"?
-static bool prefix_ok(const host_filter_t* f)
+// Does the held prefix still match "$??ZQQ" (queries) or "$ZQCMD" (commands)?
+static bool matches(const host_filter_t* f, const char* pattern)
 {
-    static const char pattern[] = "$??ZQQ";
     for (uint8_t i = 0; i < f->len && i < 6; i++) {
         if (pattern[i] != '?' && f->buf[i] != pattern[i]) return false;
     }
     return true;
 }
+
+static bool prefix_ok(const host_filter_t* f) { return matches(f, "$??ZQQ") || matches(f, "$ZQCMD"); }
 
 size_t host_filter_byte(host_filter_t* f, char c, uint32_t now_ms, char* out, const char** query)
 {

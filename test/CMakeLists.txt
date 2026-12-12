@@ -56,7 +56,8 @@ add_core_test(quadrature ${CORE_DIR}/quadrature.c)
 
 add_core_test(settings ${CORE_DIR}/settings.c)
 
-add_core_test(status ${CORE_DIR}/status_nmea.c ${CORE_DIR}/host_filter.c ${CORE_DIR}/nmea.c ${CORE_DIR}/fmt.c)
+add_core_test(status ${CORE_DIR}/status_nmea.c ${CORE_DIR}/host_filter.c ${CORE_DIR}/nmea.c ${CORE_DIR}/fmt.c ${CORE_DIR}/settings.c)
+add_core_test(host_cmd ${CORE_DIR}/host_cmd.c ${CORE_DIR}/nmea.c)
 
 add_core_test(ubx ${CORE_DIR}/ubx.c ${CORE_DIR}/gnss_demux.c)
 
@@ -75,7 +76,7 @@ add_core_test(sats_view ${CORE_DIR}/sats_view.c ${CORE_DIR}/nmea.c)
 add_core_test(baud_search ${CORE_DIR}/baud_search.c)
 
 # Facts from the code for tools/check_docs.py (not a test by itself)
-add_executable(doc_facts doc_facts.c ${CORE_DIR}/status_nmea.c ${CORE_DIR}/nmea.c ${CORE_DIR}/fmt.c)
+add_executable(doc_facts doc_facts.c ${CORE_DIR}/status_nmea.c ${CORE_DIR}/nmea.c ${CORE_DIR}/fmt.c ${CORE_DIR}/settings.c)
 target_include_directories(doc_facts PRIVATE ${CORE_DIR}/..)
 
 # PI loop vs. heuristics of the earlier firmware (report, not a test; 70 MHz)

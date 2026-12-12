@@ -199,5 +199,75 @@ int main(void)
     CHECK_EQ_STR(query, q);
     CHECK(status_is_id_query(query));
 
+    // Settings query $CCZQQ,CFG and a command line are captured as well
+    sum = 0;
+    for (const char* p = "CCZQQ,CFG"; *p; p++) sum ^= (uint8_t)*p;
+    snprintf(q, sizeof(q), "$CCZQQ,CFG*%02X", sum);
+    CHECK_EQ_INT(status_query(q), 'C');
+    CHECK(!status_is_id_query(q));
+    CHECK_EQ_INT(status_query("$CCZQQ,XYZ*00"), 0);
+    const char cmd[] = "$ZQCMD,LOOP,MANUAL*00\r\n"; // checksum is checked later, not by the filter
+    n                = filter_feed(&f, cmd, sizeof(cmd) - 1, 300, fwd, query);
+    CHECK_EQ_INT(n, 0);
+    CHECK_EQ_STR(query, "$ZQCMD,LOOP,MANUAL*00");
+    // A receiver command sharing only "$ZQ" is not ours: "$ZQCMX" passes
+    const char other[] = "$ZQCMX,1*00\r\n";
+    n                  = filter_feed(&f, other, sizeof(other) - 1, 400, fwd, query);
+    CHECK_EQ_INT(n, sizeof(other) - 1);
+    CHECK_EQ_STR(query, "");
+
+    // 98: command replies
+    n = status_build_reply(s, sizeof(s), "EFC", "OK", "1");
+    check_sentence(s, n, 98);
+    CHECK(strstr(s, "$ZQTXT,01,01,98,CMD=EFC;OK=1*") == s);
+    n = status_build_reply(s, sizeof(s), "WWWWWWWW", "ERR", "CHECKSUM"); // longest
+    check_sentence(s, n, 98);
+    n = status_build_reply(s, sizeof(s), "RECAL", "CONF", "0A1F");
+    CHECK(strstr(s, ",98,CMD=RECAL;CONF=0A1F*") != NULL);
+
+    // 99: settings in two parts
+    settings_t st;
+    settings_defaults(&st);
+    n = status_build_settings(s, sizeof(s), 1, &st);
+    printf("%s", s);
+    CHECK(strstr(s, "$ZQTXT,02,01,99,UO=0;DF=") == s);
+    CHECK(strstr(s, ";CT=80;PO=0;PF=100*") != NULL);
+    n = status_build_settings(s, sizeof(s), 2, &st);
+    printf("%s", s);
+    CHECK(strstr(s, "$ZQTXT,02,02,99,TM=300;GB=9600;SO=1;QM=AUTO;RM=GNSS;GT=AUTO*") == s);
+    // Our own NMEA validation accepts the multi-part framing
+    {
+        char buf2[STATUS_SENTENCE_MAX];
+        strcpy(buf2, s);
+        nmea_sentence_t t;
+        CHECK_EQ_INT(nmea_split(buf2, &t), NMEA_OK);
+        CHECK_EQ_STR(t.field[1], "02");
+        CHECK_EQ_STR(t.field[2], "02");
+        CHECK_EQ_STR(t.field[3], "99");
+    }
+    // Worst case of both parts within the text limit
+    st.utc_offset_h  = -14;
+    st.date_format   = 0;
+    st.contrast      = 100;
+    st.pps_offset_ns = -999999;
+    st.pps_format    = PPS_FORMAT_IRIG_H;
+    st.tau_max_s     = 65535;
+    st.gps_baud      = 4294967295u;
+    st.qerr_mode     = QERR_MODE_AUTO;
+    st.ref_mode      = REF_GNSS;
+    st.gnss_tx       = GNSS_TX_OFF;
+    for (unsigned part = 1; part <= 2; part++) {
+        n = status_build_settings(s, sizeof(s), part, &st);
+        CHECK(n > 0);
+        char buf2[STATUS_SENTENCE_MAX];
+        strcpy(buf2, s);
+        nmea_sentence_t t;
+        CHECK_EQ_INT(nmea_split(buf2, &t), NMEA_OK);
+        CHECK(strlen(t.field[4]) <= STATUS_TEXT_MAX);
+    }
+    n = status_build_settings(s, sizeof(s), 1, &st);
+    CHECK(strstr(s, "UO=-14;DF=dd/mm/yy;CT=100;PO=-999999;PF=IRIGH*") != NULL);
+    CHECK_EQ_INT(status_sentence_part(s, sizeof(s), 2, 3, 99, "A"), 0); // part beyond total
+
     return TEST_RESULT();
 }

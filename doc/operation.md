@@ -183,7 +183,8 @@ worth trying when the unit never locks although the GPS is fine. It does
 not help with `HI`/`LO` on the EFC screen: the PWM range is exhausted,
 which a new calibration only confirms (`E3`). It is not needed after a
 firmware update that keeps the settings, nor when switching between the
-70 MHz and 100 MHz builds.
+70 MHz and 100 MHz builds. Over the host port: `$ZQCMD,RECAL`, see
+"Commands on the host port" in `doc/firmware.md`.
 
 ## Factory reset
 
@@ -193,6 +194,7 @@ included, and restarts: the unit then behaves as after a fresh
 installation (see "First start"). If the display cannot be read, hold the
 encoder button while switching on and for 5 s more, until `Settings
 reset` appears (shown at the default contrast); releasing earlier cancels.
+Over the host port: `$ZQCMD,RESET`.
 Details in "Factory reset" in `doc/firmware.md`.
 
 ## If something does not work

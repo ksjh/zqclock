@@ -28,6 +28,15 @@
  *       W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed>;Z=<PWM for nominal
  *       frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none>;
  *       K, Z and KT are empty unless KS is V
+ *   98  reply to a command ($ZQCMD, see host_cmd.h): CMD=<command>;OK=1, or
+ *       CMD=<command>;ERR=<reason>, or CMD=<command>;CONF=<token to confirm with>
+ *   99  settings, in two parts ($ZQTXT,02,01,99,... and $ZQTXT,02,02,99,...), at
+ *       start-up, every 60 s and after a change (with the status output on), and
+ *       on the query $ttZQQ,CFG:
+ *       part 1: UO=<UTC offset h>;DF=<date format as in the menu>;CT=<contrast %>;
+ *               PO=<PPS offset ns>;PF=<PPS output: 10, 100, 200, 500 (ms) or IRIGH>
+ *       part 2: TM=<Tau max s>;GB=<GPS baud rate>;SO=<status output 1/0>;
+ *               QM=<qErr AUTO or OFF>;RM=<reference GNSS or PPS>;GT=<GPS TX AUTO or LISTEN>
  * States: W wait for GPS, C calibrating, A acquire, T tracking, L locked, H holdover,
  * M manual EFC (loop open).
  * Values are separated by ';' because ',' is the NMEA field delimiter.
@@ -40,6 +49,8 @@
  */
 #ifndef STATUS_NMEA_H
 #define STATUS_NMEA_H
+
+#include "settings.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -57,6 +68,8 @@
 #define STATUS_SATS_TEXT_ID 95
 #define STATUS_LINK_TEXT_ID 96
 #define STATUS_CAL_TEXT_ID  97
+#define STATUS_REPLY_TEXT_ID 98
+#define STATUS_SETTINGS_TEXT_ID 99
 
 typedef struct {
     char     state;      // W C A T L H
@@ -101,11 +114,21 @@ typedef struct {
 // Wraps text into a TXT sentence; returns its length, or 0 if the text is
 // too long or contains characters NMEA does not allow in a field.
 size_t status_sentence(char* out, size_t size, unsigned text_id, const char* text);
+// The same as part `part` of `total` (TXT multi-sentence message)
+size_t status_sentence_part(char* out, size_t size, unsigned total, unsigned part, unsigned text_id, const char* text);
 
 size_t status_build_id(char* out, size_t size, const char* firmware, uint32_t uid);
 size_t status_build(char* out, size_t size, unsigned text_id, const status_report_t* r);
 
-// True for a valid "$ttZQQ,TXT*hh" line (without CR/LF or with)
+// Reply to a command: CMD=<word>;<key>=<value>, key OK, ERR or CONF
+size_t status_build_reply(char* out, size_t size, const char* word, const char* key, const char* value);
+// Settings sentence 99, part 1 or 2 (of 2)
+size_t status_build_settings(char* out, size_t size, unsigned part, const settings_t* s);
+
+// Query lines "$ttZQQ,<formatter>*hh" (without CR/LF or with): 'T' for
+// TXT (identification), 'C' for CFG (settings), 0 for anything else
+char status_query(const char* line);
+// True for a valid "$ttZQQ,TXT*hh" line
 bool status_is_id_query(const char* line);
 
 #endif

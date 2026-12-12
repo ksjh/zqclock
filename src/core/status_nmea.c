@@ -17,15 +17,21 @@ static bool valid_text_char(char c)
 
 size_t status_sentence(char* out, size_t size, unsigned text_id, const char* text)
 {
+    return status_sentence_part(out, size, 1, 1, text_id, text);
+}
+
+size_t status_sentence_part(char* out, size_t size, unsigned total, unsigned part, unsigned text_id, const char* text)
+{
     const size_t len = strlen(text);
-    if (len > STATUS_TEXT_MAX || text_id < 1 || text_id > 99) {
+    if (len > STATUS_TEXT_MAX || text_id < 1 || text_id > 99 || total < 1 || total > 99 || part < 1 ||
+        part > total) {
         return 0;
     }
     for (size_t i = 0; i < len; i++) {
         if (!valid_text_char(text[i])) return 0;
     }
-    char body[80];
-    snprintf(body, sizeof(body), "ZQTXT,01,01,%02u,%s", text_id, text);
+    char body[112]; // the numbers are two digits (checked above); the compiler assumes up to ten
+    snprintf(body, sizeof(body), "ZQTXT,%02u,%02u,%02u,%s", total, part, text_id, text);
     uint8_t sum = 0;
     for (const char* p = body; *p; p++) {
         sum ^= (uint8_t)*p;
@@ -125,13 +131,46 @@ size_t status_build(char* out, size_t size, unsigned text_id, const status_repor
     return status_sentence(out, size, text_id, text);
 }
 
-bool status_is_id_query(const char* line)
+char status_query(const char* line)
 {
     char buf[STATUS_SENTENCE_MAX];
-    if (strlen(line) >= sizeof(buf)) return false;
+    if (strlen(line) >= sizeof(buf)) return 0;
     strcpy(buf, line);
     nmea_sentence_t s;
-    if (nmea_split(buf, &s) != NMEA_OK || s.count != 2) return false;
+    if (nmea_split(buf, &s) != NMEA_OK || s.count != 2) return 0;
     const char* a = s.field[0]; // ttZQQ
-    return strlen(a) == 5 && memcmp(a + 2, "ZQQ", 3) == 0 && strcmp(s.field[1], "TXT") == 0;
+    if (strlen(a) != 5 || memcmp(a + 2, "ZQQ", 3) != 0) return 0;
+    if (strcmp(s.field[1], "TXT") == 0) return 'T';
+    if (strcmp(s.field[1], "CFG") == 0) return 'C';
+    return 0;
+}
+
+bool status_is_id_query(const char* line) { return status_query(line) == 'T'; }
+
+size_t status_build_reply(char* out, size_t size, const char* word, const char* key, const char* value)
+{
+    char text[STATUS_TEXT_MAX + 1];
+    snprintf(text, sizeof(text), "CMD=%s;%s=%s", word, key, value);
+    return status_sentence(out, size, STATUS_REPLY_TEXT_ID, text);
+}
+
+size_t status_build_settings(char* out, size_t size, unsigned part, const settings_t* s)
+{
+    char text[STATUS_TEXT_MAX + 1];
+    if (part == 1) {
+        char pf[8];
+        if (s->pps_format == PPS_FORMAT_IRIG_H) {
+            snprintf(pf, sizeof(pf), "IRIGH");
+        } else {
+            snprintf(pf, sizeof(pf), "%u", settings_pps_width_ms(s->pps_format));
+        }
+        snprintf(text, sizeof(text), "UO=%d;DF=%s;CT=%u;PO=%ld;PF=%s", s->utc_offset_h,
+                 settings_date_name(s->date_format), s->contrast, (long)s->pps_offset_ns, pf);
+    } else {
+        snprintf(text, sizeof(text), "TM=%u;GB=%lu;SO=%u;QM=%s;RM=%s;GT=%s", s->tau_max_s,
+                 (unsigned long)s->gps_baud, s->status_output ? 1u : 0u,
+                 s->qerr_mode == QERR_MODE_OFF ? "OFF" : "AUTO", s->ref_mode == REF_PPS ? "PPS" : "GNSS",
+                 s->gnss_tx == GNSS_TX_OFF ? "LISTEN" : "AUTO");
+    }
+    return status_sentence_part(out, size, 2, part, STATUS_SETTINGS_TEXT_ID, text);
 }

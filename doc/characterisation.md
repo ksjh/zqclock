@@ -72,6 +72,13 @@ curvature, polarity, where 10 MHz is). Takes about 40 minutes.
 
 The 10 MHz and the PPS output are of course not usable meanwhile.
 
+Steps 2 to 4 can also be sent over the host port, e.g. from a script:
+`zqclock_log.py <port> --cmd LOOP,MANUAL`, `--cmd EFC,2000`, ...,
+`--cmd LOOP,AUTO` (see "Commands on the host port" in `doc/firmware.md`).
+Only one program should read the port at a time: stop the logger for the
+command and start it again with the same `-o` file, which it appends to;
+the few seconds missing do not matter for the evaluation.
+
 ## 3. Free-running OCXO
 
 Drift and stability of the OCXO alone, compared with the GPS. Needs at

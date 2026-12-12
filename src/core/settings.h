@@ -62,6 +62,9 @@ void settings_defaults(settings_t* s);
 // 100, its width outside the time code)
 uint16_t settings_pps_width_ms(uint8_t pps_format);
 
+// Date format as shown in the menu ("dd/mm/yy", ..., "yyyymmdd")
+const char* settings_date_name(uint8_t date_format);
+
 // Clamps out-of-range values to defaults; returns true if anything changed
 bool settings_sanitize(settings_t* s);
 

@@ -53,12 +53,18 @@ static uint32_t last_enable_ms;
 static uint32_t last_host_rx_ms;
 
 // Sentences of our own for the host, inserted between receiver sentences
-#define HOST_QUEUE 9 // up to 8 own sentences in one second (90..97) plus the answer to a query
+// Up to 10 own sentences in one second (90..97, or 91..97 with the two
+// parts of 99, sent at :30), plus a reply (98) or the answer to a query
+// (90, or 99 in two parts)
+#define HOST_QUEUE 12
 static char          host_queue[HOST_QUEUE][STATUS_SENTENCE_MAX];
 static uint8_t       host_queue_head, host_queue_count;
 static bool          host_at_line_start = true; // last byte forwarded to the host was '\n'
 static host_filter_t host_filter;
-static bool          id_query;
+// Lines from the host for the application (queries, commands)
+#define HOST_LINES 2
+static char    host_lines[HOST_LINES][HOST_FILTER_LINE_MAX + 1];
+static uint8_t host_lines_head, host_lines_count;
 
 void gnss_init(uint32_t baud)
 {
@@ -91,12 +97,27 @@ bool gnss_host_send(const char* sentence)
     return true;
 }
 
-bool gnss_take_id_query(void)
+// Bounded string copy (size > 0)
+static void copy_line(char* out, size_t size, const char* src)
 {
-    const bool q = id_query;
-    id_query     = false;
-    return q;
+    size_t n = strlen(src);
+    if (n >= size) n = size - 1u;
+    memcpy(out, src, n);
+    out[n] = '\0';
 }
+
+bool gnss_take_host_line(char* out, size_t size)
+{
+    if (host_lines_count == 0) {
+        return false;
+    }
+    copy_line(out, size, host_lines[host_lines_head]);
+    host_lines_head = (uint8_t)((host_lines_head + 1u) % HOST_LINES);
+    host_lines_count--;
+    return true;
+}
+
+bool gnss_host_idle(void) { return host_queue_count == 0 && uart_tx_idle(UART_HOST); }
 
 static void flush_host_queue(void)
 {
@@ -457,8 +478,9 @@ void gnss_poll(void)
             const char*  query;
             const size_t k = host_filter_byte(&host_filter, (char)buf[i], now_ms, fwd, &query);
             uart_write(UART_GPS, (const uint8_t*)fwd, k);
-            if (query && status_is_id_query(query)) {
-                id_query = true;
+            if (query && host_lines_count < HOST_LINES) { // more in one go: dropped
+                copy_line(host_lines[(host_lines_head + host_lines_count) % HOST_LINES], HOST_FILTER_LINE_MAX + 1, query);
+                host_lines_count++;
             }
         }
     }

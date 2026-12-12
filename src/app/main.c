@@ -13,6 +13,8 @@
  */
 #include "app.h"
 
+#include "core/host_cmd.h"
+#include "core/host_filter.h"
 #include "core/irig.h"
 #include "core/linfit.h"
 #include "core/status_nmea.h"
@@ -45,6 +47,7 @@ static uint32_t     invalid_fed;     // invalid samples fed since the last captu
 static uint32_t     last_capture_ms;
 static uint32_t     gps_ok_s;        // consecutive valid seconds in WAIT_GPS
 static bool         save_requested;
+static bool         settings_report_due; // send sentence 99 with the next status
 static uint32_t     save_after_edge;
 static uint32_t     last_pwm0_save_s;
 static uint32_t     last_uptime_ms;
@@ -108,6 +111,7 @@ void app_settings_changed(void)
     gnss_set_pps_only(app.settings.ref_mode == REF_PPS);
     gnss_set_listen_only(app.settings.gnss_tx == GNSS_TX_OFF);
     request_save();
+    settings_report_due = true;
 }
 
 // ---------------------------------------------------------------- disciplining
@@ -390,6 +394,16 @@ static char state_char(void)
     }
 }
 
+static void send_settings(void)
+{
+    char s[STATUS_SENTENCE_MAX];
+    for (unsigned part = 1; part <= 2; part++) {
+        if (status_build_settings(s, sizeof(s), part, &app.settings)) {
+            gnss_host_send(s);
+        }
+    }
+}
+
 static void send_id(void)
 {
     char s[STATUS_SENTENCE_MAX];
@@ -454,6 +468,11 @@ static void send_status(void)
 
     if (status_count % ID_PERIOD_S == 0) {
         send_id();
+    }
+    // Settings: offset from the identification, so both do not crowd one second
+    if (status_count % ID_PERIOD_S == ID_PERIOD_S / 2u || settings_report_due) {
+        settings_report_due = false;
+        send_settings();
     }
     char s[STATUS_SENTENCE_MAX];
     if (status_build(s, sizeof(s), STATUS_MAIN_TEXT_ID, &r)) gnss_host_send(s);
@@ -544,6 +563,99 @@ static void on_output_edge(uint32_t e, uint32_t now_ms)
     // Otherwise edge e+1 gets the plain PPS pulse
 }
 
+// ---------------------------------------------------------------- host commands
+
+static host_confirm_t confirm; // pending RECAL/RESET token (core/host_cmd.h)
+
+// Four upper-case hex digits
+static void hex16(char out[5], uint16_t v)
+{
+    static const char digits[] = "0123456789ABCDEF";
+    for (int i = 3; i >= 0; i--) {
+        out[i] = digits[v & 0xFu];
+        v      = (uint16_t)(v >> 4);
+    }
+    out[4] = '\0';
+}
+
+static void reply(const char* word, const char* key, const char* value)
+{
+    char s[STATUS_SENTENCE_MAX];
+    if (status_build_reply(s, sizeof(s), word, key, value)) {
+        gnss_host_send(s);
+    }
+}
+
+// Waits (at most 1 s) until the queued sentences have left the host port
+static void flush_host(void)
+{
+    const uint32_t t0 = system_ms();
+    while (!gnss_host_idle() && system_ms() - t0 < 1000u) {
+        system_watchdog_kick();
+        gnss_poll();
+    }
+}
+
+// A line from the host addressed to us: queries and commands (see
+// core/status_nmea.h, core/host_cmd.h)
+static void handle_host_line(const char* line)
+{
+    const char query = status_query(line);
+    if (query == 'T') {
+        send_id();
+        return;
+    }
+    if (query == 'C') {
+        send_settings();
+        return;
+    }
+    host_cmd_t c;
+    if (!host_cmd_parse(line, &c)) {
+        return; // not a sentence: ignored
+    }
+    const uint32_t now = system_ms();
+    switch (c.kind) {
+        case HOST_CMD_INVALID:
+            reply(c.word, "ERR", c.err);
+            return;
+        case HOST_CMD_LOOP:
+            if (app.mode == MODE_NO_CLOCK) {
+                reply(c.word, "ERR", "STATE");
+                return;
+            }
+            app_set_manual(c.value != 0);
+            break;
+        case HOST_CMD_EFC:
+            if (app.mode != MODE_MANUAL) {
+                reply(c.word, "ERR", "STATE"); // only with the loop open
+                return;
+            }
+            app_set_manual_pwm((uint16_t)c.value);
+            break;
+        case HOST_CMD_RECAL:
+        case HOST_CMD_RESET:
+            if (!c.has_token) {
+                char hex[5];
+                hex16(hex, host_confirm_issue(&confirm, c.kind, app.uid, now));
+                reply(c.word, "CONF", hex);
+                return;
+            }
+            if (!host_confirm_check(&confirm, c.kind, c.token, now)) {
+                reply(c.word, "ERR", "TOKEN");
+                return;
+            }
+            if (c.kind == HOST_CMD_RESET) {
+                reply(c.word, "OK", "1");
+                flush_host(); // the reply goes out before the restart
+                app_factory_reset();
+            }
+            app_recalibrate();
+            break;
+    }
+    reply(c.word, "OK", "1");
+    ui_external_change();
+}
+
 // ---------------------------------------------------------------- main
 
 #define HSE_STABLE_MS 1000u // 10 MHz back for this long: restart cleanly
@@ -631,8 +743,9 @@ int main(void)
             on_output_edge(edges, now);
         }
 
-        if (gnss_take_id_query()) {
-            send_id(); // answered even with the periodic output switched off
+        char line[HOST_FILTER_LINE_MAX + 1];
+        while (gnss_take_host_line(line, sizeof(line))) {
+            handle_host_line(line); // answered even with the periodic output switched off
         }
         ui_update();
         save_if_due();

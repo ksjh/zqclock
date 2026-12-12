@@ -1,12 +1,13 @@
 /*
  * Filter for the host -> receiver passthrough: lets every byte through,
  * except lines starting with "$??ZQQ" (NMEA queries to talker ZQ, i.e. to
- * this firmware), which are captured and handed to the application.
+ * this firmware) or "$ZQCMD" (commands, see host_cmd.h), which are
+ * captured and handed to the application.
  *
  * The host may also send binary receiver protocols (u-blox UBX from
  * u-center), so the filter cannot work on whole lines. It only holds back
- * bytes after a '$' until the first six characters decide: if they are not
- * "$??ZQQ", the held bytes are released in order. If no further byte comes
+ * bytes after a '$' until the first six characters decide: if they match
+ * neither prefix, the held bytes are released in order. If no further byte comes
  * within HOST_FILTER_TIMEOUT_MS, held bytes are released too, so a '$'
  * inside a binary frame never gets stuck.
  */

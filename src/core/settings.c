@@ -22,6 +22,12 @@ void settings_defaults(settings_t* s)
     s->pps_format    = PPS_FORMAT_100MS;
 }
 
+const char* settings_date_name(uint8_t date_format)
+{
+    static const char* const names[6] = { "dd/mm/yy", "mm/dd/yy", "yy/mm/dd", "dd.mm.yy", "yy-mm-dd", "yyyymmdd" };
+    return names[date_format % 6u];
+}
+
 uint16_t settings_pps_width_ms(uint8_t pps_format)
 {
     switch (pps_format) {

@@ -7,6 +7,7 @@
 #define GNSS_H
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 #include "core/civil_time.h"
@@ -73,8 +74,11 @@ const char*          gnss_model_name(gnss_model_t m);
 // line boundary of the passthrough, never inside a receiver sentence.
 // Returns false if the queue is full.
 bool gnss_host_send(const char* sentence);
-// True once per received "$ttZQQ,TXT" query from the host
-bool gnss_take_id_query(void);
+// A line from the host addressed to this firmware ($ttZQQ query or $ZQCMD
+// command, see core/host_filter.h); false if none is pending
+bool gnss_take_host_line(char* out, size_t size);
+// All own sentences sent and the host UART idle
+bool gnss_host_idle(void);
 
 // u-blox TIM-TP handling. With auto the receiver is probed (MON-VER) and
 // TIM-TP output is enabled on u-blox receivers; TIM-TP data always go to

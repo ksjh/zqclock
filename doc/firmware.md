@@ -200,6 +200,8 @@ sentence is used instead:
 | 95 | every 10 s, while GSV/GSA are reported | `SG=<used>/<in view>;SR=..;SE=..;SC=..;SJ=..;SI=..` per constellation (RINEX letters, up to 99, only reported ones) |
 | 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |
 | 97 | every 10 s | `KS=<calibration: V valid, N none; while calibrating its stage: C coarse, W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed, 3 decimals>;Z=<PWM for nominal frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none, codes under Operation>`; K, Z and KT are empty unless `KS=V` |
+| 98 | reply to a command (see "Commands on the host port") | `CMD=<command>;OK=1`, or `CMD=<command>;ERR=<UNKNOWN, ARG, STATE, TOKEN or CHECKSUM>`, or `CMD=<command>;CONF=<token, 4 hex digits>` |
+| 99 | start-up, every 60 s (at second 30 of the minute), after a change, on query; two parts (`$ZQTXT,02,01,99,...`, `$ZQTXT,02,02,99,...`) | part 1: `UO=<UTC offset h>;DF=<date format as in the menu>;CT=<contrast %>;PO=<PPS offset ns>;PF=<PPS output: 10, 100, 200, 500 (ms) or IRIGH>`; part 2: `TM=<Tau max s>;GB=<GPS baud rate>;SO=<status output 1/0>;QM=<qErr AUTO or OFF>;RM=<reference GNSS or PPS>;GT=<GPS TX AUTO or LISTEN>` |
 
 States: W wait for GPS, C calibrating, A acquire, T tracking, L locked,
 H holdover, M manual EFC (loop open; F is then the measured offset at
@@ -231,24 +233,72 @@ $ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70*1F
 $ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00
 $ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0*7F
 $ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P*02
+$ZQTXT,02,01,99,UO=0;DF=yy-mm-dd;CT=80;PO=0;PF=100*52
+$ZQTXT,02,02,99,TM=300;GB=9600;SO=1;QM=AUTO;RM=GNSS;GT=AUTO*7C
 ```
 
-A program should interpret 91..97 only after it has seen
+(Sentence 99 with the default settings.) A command and its replies:
+```
+$ZQCMD,LOOP,MANUAL*47
+$ZQTXT,01,01,98,CMD=LOOP;OK=1*0A
+$ZQCMD,RECAL*34
+$ZQTXT,01,01,98,CMD=RECAL;CONF=1A2B*7E
+```
+
+A program should interpret 91..99 only after it has seen
 `ID=ksjh/zqclock` on the same port. New keys may be added within the same
 `PROTO`; `PROTO` changes when existing keys change meaning. The NMEA query
 `$CCZQQ,TXT*2E` (any talker in place of `CC`) is answered with sentence 90
-at once; it is not forwarded to the receiver. Everything else from the host,
-including binary protocols such as UBX, still goes to the receiver.
+at once, `$CCZQQ,CFG*34` with sentence 99 (both parts); neither is
+forwarded to the receiver, and both are answered even with the periodic
+status output switched off. Everything else from the host, including
+binary protocols such as UBX, still goes to the receiver, except the
+commands below.
+
+### Commands on the host port
+
+`$ZQCMD,<command>[,<argument>]*hh`, with checksum (XOR of the characters
+between `$` and `*`, as for NMEA). The firmware takes these lines out of
+the stream to the receiver and answers each with sentence 98, also with
+the periodic output switched off. A line with a wrong checksum gets
+`ERR=CHECKSUM`; one without `$...*hh` framing is ignored.
+
+| Command | Effect | As in the menu |
+|---|---|---|
+| `LOOP,MANUAL` / `LOOP,AUTO` | open or close the loop | Advanced > `Loop` |
+| `EFC,<0..65535>` | EFC PWM; only with the loop open (else `ERR=STATE`) | Advanced > `EFC` |
+| `RECAL` | new calibration, after confirmation | Advanced > `Recal` |
+| `RESET` | factory reset, after confirmation; the reply is sent before the restart | Advanced > `Reset` |
+
+`RECAL` and `RESET` take two steps: without an argument the reply is
+`CONF=<token>` (4 hex digits); the same command with that token
+(`$ZQCMD,RECAL,1A2B*hh`) within 10 s carries it out. A token is valid
+once; a wrong or late one gives `ERR=TOKEN` and has to be requested
+again. Other errors: `UNKNOWN` (no such command), `ARG` (missing or
+invalid argument), `STATE` (not possible now). `LOOP` and `EFC` act at
+runtime and are not stored, like their menu items. A command closes an
+edit open in the menu without applying it.
+
+Queries and commands are handled in the main loop, within milliseconds;
+two lines can wait, a third arriving before then is dropped (no reply),
+so a script waits for each reply before sending the next line.
+
+`tools/zqclock_log.py <port> --cmd LOOP,MANUAL` sends a command with the
+checksum and prints the reply; `--cmd RECAL --yes` confirms with the
+token at once. Settings other than these are not yet settable over the
+port; sentence 99 reports all of them.
 
 The sentences are inserted between receiver sentences, never inside one,
 and only as a whole. At 9600 baud the port carries the receiver's own output
-plus about 140 bytes/s of status; with a talkative receiver configuration a
-higher baud rate is advisable.
+plus about 140 bytes/s of status (sentence 99 adds about 120 bytes once a
+minute); with a talkative receiver configuration a higher baud rate is
+advisable.
 
 `UID` is a CRC-32 of the MCU's 96-bit unique ID, to tell units apart.
 
 `tools/zqclock_log.py` identifies the firmware and writes one CSV row per
-second (`--query` asks for the identification instead of waiting up to 60 s;
+second, with the settings of sentence 99 as columns (`--query` asks for the
+identification and the settings instead of waiting up to 60 s;
 `--selftest` checks the parser and the evaluation without hardware).
 `--evaluate` turns logged CSV files into a report: state sequence,
 calibration, OCXO warm-up, time error while locked, and from manual EFC
@@ -286,8 +336,9 @@ reception continues.
 Host → receiver: byte-transparent, so binary data such as RTCM 3
 corrections (e.g. from an NTRIP client) or u-center commands pass
 unchanged. The only intervention: a `$` byte starts a short hold (at most
-a few bytes or 20 ms) to recognise the `$ttZQQ,TXT` query; anything that
-does not match is passed on in order.
+a few bytes or 20 ms) to recognise the `$ttZQQ,TXT` and `$ttZQQ,CFG`
+queries and `$ZQCMD` commands; anything that does not match is passed on
+in order.
 
 ## Receiver baud rate
 
