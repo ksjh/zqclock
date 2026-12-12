@@ -285,7 +285,8 @@ so a script waits for each reply before sending the next line.
 
 `tools/zqclock_log.py <port> --cmd LOOP,MANUAL` sends a command with the
 checksum and prints the reply; `--cmd RECAL --yes` confirms with the
-token at once. Settings other than these are not yet settable over the
+token at once. `--sweep` runs an EFC sweep while logging (see
+`doc/characterisation.md`). Settings other than these are not yet settable over the
 port; sentence 99 reports all of them.
 
 The sentences are inserted between receiver sentences, never inside one,

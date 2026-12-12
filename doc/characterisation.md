@@ -72,12 +72,17 @@ curvature, polarity, where 10 MHz is). Takes about 40 minutes.
 
 The 10 MHz and the PPS output are of course not usable meanwhile.
 
-Steps 2 to 4 can also be sent over the host port, e.g. from a script:
-`zqclock_log.py <port> --cmd LOOP,MANUAL`, `--cmd EFC,2000`, ...,
-`--cmd LOOP,AUTO` (see "Commands on the host port" in `doc/firmware.md`).
-Only one program should read the port at a time: stop the logger for the
-command and start it again with the same `-o` file, which it appends to;
-the few seconds missing do not matter for the evaluation.
+The logger can do steps 1 to 4 by itself, over the host port:
+
+```sh
+tools/zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep 2000:62000:10000
+```
+
+It logs, waits until the unit has been locked for 2 hours
+(`--wait-locked`, in seconds), opens the loop, sets each value for 5
+minutes (`--dwell`), closes the loop and exits. Stopping it with Ctrl-C
+during the sweep also closes the loop. Run the logger again with the same
+`-o` file afterwards if logging should go on; it appends.
 
 ## 3. Free-running OCXO
 
@@ -89,6 +94,9 @@ least 6 hours, better 24.
 2. Log for 6 to 24 hours without touching the unit, ideally at a steady
    room temperature.
 3. `Loop` = Auto.
+
+Or by the logger: `--sweep hold --dwell 86400` (24 hours at the PWM the
+loop left, after 2 hours locked).
 
 The Allan deviation in the evaluation includes the noise of the GPS PPS
 (tens of ns for the stock receivers), so it shows the OCXO

@@ -53,9 +53,20 @@ LOOP,MANUAL / LOOP,AUTO / EFC,<0..65535> / RECAL / RESET. RECAL and RESET
 are answered with a token; with --yes the script confirms with it at once.
 The exit status is 0 if the command was carried out.
 
+--sweep logs as usual and meanwhile runs an EFC sweep: once the unit has
+been locked for --wait-locked seconds (default 7200, 0: at once) it opens
+the loop (LOOP,MANUAL), sets each PWM value for --dwell seconds (default
+300, counted with the unit's second counter C), closes the loop again
+(LOOP,AUTO) and exits (status 0, or 1 if a command failed; the loop is
+then closed as well). Values: "2000:62000:10000" (start:stop:step),
+"2000,12000,22000", or "hold" for a free-running stretch at the PWM the
+loop left. Interrupting the script during the sweep closes the loop.
+
 Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600] [--query] [-o status.csv]
        zqclock_log.py /dev/ttyUSB0 --cmd LOOP,MANUAL
        zqclock_log.py /dev/ttyUSB0 --cmd RECAL --yes
+       zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep 2000:62000:10000
+       zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep hold --dwell 86400
        zqclock_log.py --evaluate status.csv [more.csv ...]
        zqclock_log.py --selftest
 Requires pyserial for logging (not for --selftest).
@@ -149,6 +160,7 @@ class Monitor:
         self.ident = {}  # FW and CK from 90
         self.current = None  # record being assembled from 91 and 92
         self.diag = {}  # latest 93 and 94 values
+        self.replies = []  # command replies (98) not yet taken
 
     def feed(self, line: str):
         """Returns a finished record (dict) or None."""
@@ -184,9 +196,137 @@ class Monitor:
             record.update(self.diag)
             self.current = None
             return record
+        elif text_id == 98:
+            self.replies.append(values)
         elif text_id in (93, 94, 95, 96, 97, 99):
             self.diag.update(values)  # repeated in every row until they change
         return None
+
+
+# ---------------------------------------------------------------- sweep
+
+def parse_sweep(spec: str):
+    """PWM values from "2000:62000:10000" (start:stop:step, stop included if
+    hit) or "2000,12000,..."; "hold" keeps the PWM where the loop left it."""
+    if spec == "hold":
+        return [None]
+    if ":" in spec:
+        start, stop, step = (int(v) for v in spec.split(":"))
+        if step == 0:
+            raise ValueError("step 0")
+        values = list(range(start, stop + (1 if step > 0 else -1), step))
+    else:
+        values = [int(v) for v in spec.split(",")]
+    if not values or any(v < 0 or v > 65535 for v in values):
+        raise ValueError("PWM values must be 0..65535")
+    return values
+
+
+class Sweep:
+    """Opens the loop, sets each PWM value for `dwell` seconds, closes the loop.
+
+    Driven by the logger: step() with each finished record (one per second)
+    and the command replies (98) seen since; it returns the commands to send.
+    Times are counted with C, the unit's second counter, so a slow or busy
+    host does not shorten a step. Waits first until the unit has been locked
+    for `wait_locked` seconds (S=L, L >= wait_locked; 0: start at once).
+    """
+
+    REPLY_TIMEOUT = 5  # s without the reply: send again
+    RETRIES = 3
+
+    def __init__(self, values, dwell, wait_locked, log=print):
+        self.values = list(values)
+        self.dwell = dwell
+        self.wait_locked = wait_locked
+        self.log = log
+        self.state = "wait"  # wait, cmd (reply pending), dwell, done, failed
+        self.pending = None  # (command text, C when sent, tries)
+        self.index = -1  # current position in values
+        self.until = None  # C at which the current value ends
+        self.last_c = None
+
+    def _send(self, text, c, tries=1):
+        self.pending = (text, c, tries)
+        self.state = "cmd"
+        return [text]
+
+    def _next(self, c):
+        """Command for the next step after the previous one was confirmed."""
+        self.index += 1
+        if self.index < len(self.values):
+            v = self.values[self.index]
+            if v is None:  # hold: nothing to set
+                return self._next_dwell(c)
+            return self._send("EFC,%d" % v, c)
+        if self.index == len(self.values):
+            return self._send("LOOP,AUTO", c)
+        self.state = "done"
+        self.log("sweep done, loop closed")
+        return []
+
+    def _next_dwell(self, c):
+        self.state = "dwell"
+        self.until = c + self.dwell
+        v = self.values[self.index]
+        self.log("sweep step %d/%d: PWM %s for %d s" % (self.index + 1, len(self.values),
+                                                         "held" if v is None else v, self.dwell))
+        return []
+
+    def step(self, record, replies):
+        """Returns a list of command texts to send now."""
+        if self.state in ("done", "failed"):
+            return []
+        c = num(record.get("C"), int)
+        if c is None:
+            return []
+        restarted = self.last_c is not None and c < self.last_c
+        self.last_c = c
+        if restarted and self.state != "wait":
+            self.log("sweep stopped: the unit restarted (C went back)")
+            self.state = "failed"
+            return []  # a restarted unit runs its loop anyway
+        if self.state == "wait":
+            locked = num(record.get("L"), int) or 0
+            if self.wait_locked == 0 or (record.get("S") == "L" and locked >= self.wait_locked):
+                self.log("sweep start: loop opened")
+                return self._send("LOOP,MANUAL", c)
+            return []
+        if self.state == "dwell":
+            if c >= self.until:
+                return self._next(c)
+            return []
+        # state cmd: look for the reply to the pending command
+        text, sent, tries = self.pending
+        word = text.split(",")[0]
+        for r in replies:
+            if r.get("CMD") != word:
+                continue
+            if r.get("OK") == "1":
+                self.pending = None
+                if word == "LOOP" and text.endswith("MANUAL"):
+                    return self._next(c)
+                if word == "EFC":
+                    return self._next_dwell(c)
+                return self._next(c)  # LOOP,AUTO confirmed
+            return self._fail("%s answered %s" % (text, ";".join("%s=%s" % kv for kv in r.items())), c)
+        if c - sent >= self.REPLY_TIMEOUT:
+            if tries >= self.RETRIES:
+                return self._fail("no reply to %s" % text, c)
+            return self._send(text, c, tries + 1)
+        return []
+
+    def _fail(self, why, c):
+        self.state = "failed"
+        if self.pending and self.pending[0] == "LOOP,AUTO":
+            self.log("sweep stopped: %s; check that the loop is closed" % why)
+            return []
+        self.log("sweep stopped: %s; sending LOOP,AUTO (reply not checked)" % why)
+        return ["LOOP,AUTO"]
+
+    def abort(self):
+        """Commands to send when the logger stops during the sweep."""
+        return ["LOOP,AUTO"] if self.state in ("cmd", "dwell") else []
 
 
 # ---------------------------------------------------------------- evaluation
@@ -467,7 +607,7 @@ def selftest() -> int:
           and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode()
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
     print("selftest", "OK" if ok else "FAILED", records)
-    return (0 if ok else 1) | selftest_evaluate() | selftest_command()
+    return (0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_sweep()
 
 
 class FakePort:
@@ -520,6 +660,77 @@ def selftest_command() -> int:
             checks["timeout"] = run_command(p, "LOOP,AUTO", False, 0.2) == 1
     bad = [k for k, v in checks.items() if not v]
     print("selftest command", "OK" if not bad else "FAILED: %s" % bad)
+    return 1 if bad else 0
+
+
+def selftest_sweep() -> int:
+    """Runs Sweep against a simulated unit that answers each command one second later."""
+    checks = {}
+
+    def run(values, dwell, wait_locked, answer, seconds, start_c=1, restart_at=None):
+        sweep = Sweep(values, dwell, wait_locked, log=lambda s: None)
+        sent, inbox, pwm_log = [], [], []
+        state, pwm, c = "L", 30000, start_c
+        for t in range(seconds):
+            if restart_at is not None and t == restart_at:
+                c, state = 1, "W"
+            record = {"C": str(c), "S": state, "L": str(t + 100), "P": str(pwm)}
+            replies, inbox = inbox, []
+            for text in sweep.step(record, replies):
+                sent.append((c, text))
+                r = answer(text)
+                if r is None:
+                    continue
+                if r.get("OK") == "1":
+                    if text == "LOOP,MANUAL":
+                        state = "M"
+                    elif text == "LOOP,AUTO":
+                        state = "L"
+                    elif text.startswith("EFC,"):
+                        pwm = int(text[4:])
+                inbox.append(r)
+            pwm_log.append((state, pwm))
+            c += 1
+            if sweep.state in ("done", "failed"):
+                break
+        return sweep, sent, pwm_log
+
+    def good(text):
+        return {"CMD": text.split(",")[0], "OK": "1"}
+
+    s, sent, log = run(parse_sweep("1000:3000:1000"), 10, 0, good, 200)
+    texts = [t for _, t in sent]
+    held = {p: sum(1 for st, q in log if st == "M" and q == p) for p in (1000, 2000, 3000)}
+    checks["sequence"] = texts == ["LOOP,MANUAL", "EFC,1000", "EFC,2000", "EFC,3000", "LOOP,AUTO"] and s.state == "done"
+    checks["dwell"] = all(10 <= n <= 12 for n in held.values())
+    checks["parse"] = (parse_sweep("2000,12000") == [2000, 12000] and parse_sweep("62000:2000:-30000") == [62000, 32000, 2000]
+                       and parse_sweep("hold") == [None])
+    try:
+        parse_sweep("0:70000:35000")
+        checks["range"] = False
+    except ValueError:
+        checks["range"] = True
+
+    s, sent, _ = run([1000], 10, 150, good, 200)  # L = t + 100: starts at t = 50
+    checks["wait locked"] = sent[0] == (51, "LOOP,MANUAL")
+
+    s, sent, log = run([None], 30, 0, good, 200)
+    checks["hold"] = [t for _, t in sent] == ["LOOP,MANUAL", "LOOP,AUTO"] and sum(1 for st, _ in log if st == "M") >= 30
+
+    s, sent, _ = run([1000, 2000], 10, 0, lambda t: {"CMD": "EFC", "ERR": "STATE"} if t.startswith("EFC") else good(t), 100)
+    checks["error closes loop"] = s.state == "failed" and [t for _, t in sent][-1] == "LOOP,AUTO"
+
+    s, sent, _ = run([1000], 10, 0, lambda t: None, 100)
+    checks["retries"] = s.state == "failed" and [t for _, t in sent] == ["LOOP,MANUAL"] * 3 + ["LOOP,AUTO"]
+
+    s, sent, _ = run([1000, 2000], 50, 0, good, 200, restart_at=20)
+    checks["restart"] = s.state == "failed" and "LOOP,AUTO" not in [t for _, t in sent]
+
+    s = Sweep([1000], 10, 0, log=lambda m: None)
+    checks["abort"] = s.abort() == [] and s.step({"C": "1"}, []) == ["LOOP,MANUAL"] and s.abort() == ["LOOP,AUTO"]
+
+    bad = [k for k, v in checks.items() if not v]
+    print("selftest sweep", "OK" if not bad else "FAILED: %s" % bad)
     return 1 if bad else 0
 
 
@@ -624,6 +835,11 @@ def main() -> int:
     ap.add_argument("--evaluate", nargs="+", metavar="CSV", help="evaluate logged CSV files")
     ap.add_argument("--cmd", metavar="COMMAND", help='send a command, e.g. "LOOP,MANUAL", and print the reply')
     ap.add_argument("--yes", action="store_true", help="confirm RECAL/RESET at once")
+    ap.add_argument("--sweep", metavar="PWM", help='while logging: open the loop and set these PWM values, '
+                    '"start:stop:step", "a,b,c" or "hold"; then close the loop and exit')
+    ap.add_argument("--dwell", type=int, default=300, metavar="S", help="seconds per sweep value (default 300)")
+    ap.add_argument("--wait-locked", type=int, default=7200, metavar="S",
+                    help="start the sweep after this long locked (default 7200; 0: at once)")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
@@ -632,6 +848,15 @@ def main() -> int:
         return evaluate(args.evaluate)
     if not args.port:
         ap.error("port required")
+    sweep = None
+    if args.sweep:
+        try:
+            values = parse_sweep(args.sweep)
+        except ValueError as e:
+            ap.error("--sweep: %s" % e)
+        if args.dwell < 1 or args.wait_locked < 0:
+            ap.error("--dwell must be positive, --wait-locked not negative")
+        sweep = Sweep(values, args.dwell, args.wait_locked, log=lambda s: print(s, file=sys.stderr))
 
     import serial  # pyserial
 
@@ -645,17 +870,34 @@ def main() -> int:
         writer.writeheader()
     monitor = Monitor()
     with serial.Serial(args.port, args.baud, timeout=2) as port:
-        if args.query:
+        if args.query or sweep:
             port.write(id_query())
             port.write(settings_query())
-        while True:
-            raw = port.readline()
-            if not raw:
-                continue
-            record = monitor.feed(raw.decode("ascii", errors="replace"))
-            if record:
+        try:
+            while True:
+                raw = port.readline()
+                if not raw:
+                    continue
+                record = monitor.feed(raw.decode("ascii", errors="replace"))
+                if not record:
+                    continue
                 writer.writerow(record)
                 out.flush()
+                if sweep:
+                    replies, monitor.replies = monitor.replies, []
+                    for text in sweep.step(record, replies):
+                        port.write(command(text))
+                    if sweep.state in ("done", "failed"):
+                        return 0 if sweep.state == "done" else 1
+                else:
+                    monitor.replies = []
+        except KeyboardInterrupt:
+            if sweep:
+                for text in sweep.abort():
+                    print("interrupted: sending %s" % text, file=sys.stderr)
+                    port.write(command(text))
+                    port.flush()
+            raise
 
 
 if __name__ == "__main__":
