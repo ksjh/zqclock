@@ -10,6 +10,16 @@
  * x in ps, so x/T is ps/s = ppt. The noise bandwidth is
  * B_L = (zeta + 1/(4 zeta)) / (2 T) Hz.
  *
+ * The PI terms see the phase through a first-order low-pass with time
+ * constant T / phase_lpf_div (30 s at T = 300 s). Without it the P term
+ * passes the GPS PPS noise straight to the EFC (2 zeta x / T: 30 ns of
+ * white PM at T = 300 s become 1.4e-10 per second), which in the
+ * simulation degraded the 1-10 s stability about fivefold against the
+ * free-running OCXO (doc/loop-comparison.md). Tied to T, the extra pole
+ * stays a decade above the loop's natural frequency and costs about 9
+ * degrees of phase margin in every gear (crossover at 1.55/T for zeta 0.707). Outlier detection, alignment and
+ * lock detection use the unfiltered phase.
+ *
  * Gear shifting: the loop starts with tau_min and doubles T after 3 T
  * seconds with the filtered |x| below lock_ps, up to tau_max. The integrator
  * holds a frequency, so changing T does not disturb it. Above gear_down_ps
@@ -43,6 +53,7 @@ typedef struct {
     uint16_t tau_min_s;     // at least about 3 x EFC settling time
     uint16_t tau_max_s;
     uint16_t damping_milli; // zeta * 1000
+    uint8_t  phase_lpf_div; // low-pass time constant = T / phase_lpf_div (0: no low-pass)
     uint8_t  outlier_max;
     uint8_t  holdover_s;
     uint16_t align_holdoff_s;
@@ -81,6 +92,8 @@ typedef struct {
     uint8_t     outliers;
     uint8_t     missing;
     int64_t     x;            // last accepted phase error
+    int64_t     x_lpf;        // low-pass filtered phase error the PI terms use
+    bool        x_lpf_valid;
     uint16_t    pwm;
     uint32_t    since_step_s; // seconds since the last requested phase step
     uint32_t    outliers_total; // rejected samples (diagnostics)

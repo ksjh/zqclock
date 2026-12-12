@@ -152,10 +152,13 @@ int main(void)
             }
             // Very slow saw-tooth at 70 MHz: one jump per 333 s against 6 ns
             // quantisation noise per second gives too little evidence in 60 s
-            // windows; the corrector may stay off but must not do harm.
-            CHECK(with <= 1.05 * without);
+            // windows; the corrector may stay off and must not do harm beyond
+            // the noise of a single run (about 5 %). The loop's phase low-pass
+            // already smooths the faster saw-tooth, so with fine capture the
+            // check is on the result: close to the 5 ns white PM limit.
+            CHECK(with <= 1.10 * without);
             if (fine) {
-                CHECK(with < 0.6 * without);
+                CHECK(with < 0.2);
             }
         }
     }

@@ -13,8 +13,9 @@ which the firmware uses for its own status sentences.
 ## Features
 
 - **PI phase-locked loop** (type 2, damping 0.707) with a time constant that
-  grows from 60 s to 300 s, holdover, outlier rejection and anti-windup,
-  instead of heuristic frequency steps.
+  grows from 60 s to 300 s, a low-pass on the phase that keeps the GPS PPS
+  noise off the EFC, holdover, outlier rejection and anti-windup, instead
+  of heuristic frequency steps ([simulation comparison](doc/loop-comparison.md)).
 - **Automatic OCXO calibration** of the EFC sensitivity and the centre
   PWM value, so different OCXO models (Isotemp, Bowei, …) work without
   configuration; can be repeated from the menu.

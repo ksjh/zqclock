@@ -3,7 +3,8 @@
  * correction) with the heuristic algorithms of the earlier alternative
  * firmware (fredzo's fork as in ksjh/gpsdo-fw: "Eric-H", the default,
  * "Fredzo" and "Dankar"), all driving the same OCXO simulation with the
- * same seeds.
+ * same seeds. "PI without phase low-pass" is the loop before the phase
+ * low-pass was added (phase_lpf_div = 0).
  *
  * The heuristics are ported from ksjh/gpsdo-fw:src/int.c and
  * ksjh/gpsdo-fw:src/menu.c:
@@ -39,9 +40,9 @@
 #define EVAL_S  (12 * 3600) // metrics from here to the end
 #define TICK_PS (1e12 / (double)TS_TICKS_PER_SECOND)
 
-typedef enum { CTRL_PI, CTRL_PI_QERR, CTRL_PI_LPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR } ctrl_t;
-static const char* const ctrl_name[] = { "zqclock PI", "zqclock PI+qErr", "PI, phase low-pass 30 s (exp.)",
-                                         "PI, tau max 1000 s (exp.)", "fork Eric-H", "fork Fredzo", "fork Dankar" };
+typedef enum { CTRL_PI, CTRL_PI_QERR, CTRL_PI_NOLPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR } ctrl_t;
+static const char* const ctrl_name[] = { "zqclock PI", "zqclock PI+qErr", "PI without phase low-pass (before)",
+                                         "PI, tau max 1000 s", "fork Eric-H", "fork Fredzo", "fork Dankar" };
 #define IS_PI(c) ((c) <= CTRL_PI_T1000)
 
 typedef struct {
@@ -161,9 +162,6 @@ typedef struct {
     pll_t    pll;
     qerr_t   q;
     bool     use_qerr;
-    bool     lpf;   // experimental: first-order low-pass on the phase before the loop
-    double   x_f;
-    bool     x_f_init;
     uint16_t pwm;
 } zq_t;
 
@@ -171,6 +169,7 @@ static void pll_cfg(ctrl_t c, pll_config_t* pc)
 {
     pll_default_config(pc);
     if (c == CTRL_PI_T1000) pc->tau_max_s = 1000;
+    if (c == CTRL_PI_NOLPF) pc->phase_lpf_div = 0;
 }
 
 // ------------------------------------------------------------ run
@@ -201,7 +200,6 @@ static result_t run(const scenario_t* sc, ctrl_t ctrl, uint64_t seed)
     r.loop_start_s = IS_PI(ctrl) ? -1 : 71;
     if (IS_PI(ctrl)) {
         z.use_qerr = ctrl == CTRL_PI_QERR;
-        z.lpf      = ctrl == CTRL_PI_LPF;
         qerr_init(&z.q);
         pll_config_t pc;
         pll_cfg(ctrl, &pc);
@@ -253,19 +251,11 @@ static result_t run(const scenario_t* sc, ctrl_t ctrl, uint64_t seed)
                     r.cal_retries++;
                 }
             } else {
-                int64_t x = (valid && z.use_qerr) ? qerr_apply(&z.q, cap, ph) : ph;
-                if (z.lpf && valid) {
-                    z.x_f      = z.x_f_init ? z.x_f + (x - z.x_f) / 30.0 : (double)x;
-                    z.x_f_init = true;
-                    x          = (int64_t)llround(z.x_f);
-                }
+                const int64_t      x   = (valid && z.use_qerr) ? qerr_apply(&z.q, cap, ph) : ph;
                 const pll_output_t out = pll_update(&z.pll, valid, x);
                 z.pwm                  = out.pwm;
                 step                   = out.phase_step_ps;
-                if (step) {
-                    qerr_gap(&z.q);
-                    z.x_f += step;
-                }
+                if (step) qerr_gap(&z.q);
             }
         } else {
             step = fork_pps(&f, valid, ph);
@@ -400,8 +390,8 @@ int main(int argc, char** argv)
     sc[n].p.k_per_lsb = 4e-11;
     n++;
 
-    const ctrl_t all[]  = { CTRL_PI, CTRL_PI_LPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR };
-    const ctrl_t qerr[] = { CTRL_PI, CTRL_PI_QERR, CTRL_PI_LPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR };
+    const ctrl_t all[]  = { CTRL_PI, CTRL_PI_NOLPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR };
+    const ctrl_t qerr[] = { CTRL_PI, CTRL_PI_QERR, CTRL_PI_NOLPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR };
     printf("# zqclock PI loop vs. heuristics of the earlier firmware (%d seeds, %d h, metrics from %d h)\n", seeds,
            RUN_S / 3600, EVAL_S / 3600);
     for (int i = 0; i < n; i++) {

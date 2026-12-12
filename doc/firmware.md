@@ -45,6 +45,10 @@ test/       host tests and the OCXO/GPS simulation model
    5 warm-up timeout, 6 noisy, 7 EFC not settling); it then retries.
 4. PLL: state A (acquire), T (tracking), L (locked) plus the time error;
    H (holdover) plus its duration, since the last time error is stale. The frequency lock output (PA1) is active in L.
+   The loop sees the time error through a low-pass with a tenth of its
+   time constant (6 s at 60 s, 30 s at 300 s), so the noise of the GPS
+   PPS does not reach the EFC second by second (see `src/core/pll.h` and
+   `doc/loop-comparison.md`).
 
 ### Display and controls
 

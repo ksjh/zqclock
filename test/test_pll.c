@@ -211,8 +211,9 @@ int main(void)
     // Evaluated from 10000 s: remaining drift 8.5e-14/s, i.e. D*T^2 = 7.6 ns
     r               = run_loop(&sp, &cfg, 1, 1.0, 25000, 10000);
     print_run("PWM limit during warm-up", &r);
-    // out of range for about 900 s: initial step plus at most one per 300 s
-    CHECK(r.steps <= 5);
+    // out of range for about 900 s: initial step plus at most one per 300 s,
+    // and one more while re-acquiring (the phase low-pass adds some lag)
+    CHECK(r.steps <= 6);
     CHECK(r.lock_s > 0);
     CHECK(r.max_true_ns < 20);
 
@@ -245,6 +246,48 @@ int main(void)
     }
 
     free(phase_log);
+    // Phase low-pass: with 30 ns PPS noise the 10 MHz must keep close to the
+    // free-running OCXO's short-term stability (white FM 1e-11 per second).
+    // Without the low-pass the P term passes the PPS noise to the EFC.
+    {
+        double adev10[2];
+        for (int lpf = 0; lpf < 2; lpf++) {
+            pll_config_t c = cfg;
+            c.phase_lpf_div = lpf ? 10 : 0;
+            ocxo_sim_params_t q;
+            ocxo_sim_default_params(&q);
+            ocxo_sim_t sim;
+            ocxo_sim_init(&sim, &q, 3, 50000);
+            pll_t pll;
+            pll_start(&pll, &c, 10000, 50000);
+            static double xo[20001];
+            double        stepped = 0;
+            uint16_t      pwm     = 50000;
+            for (int t = 1; t <= 20000; t++) {
+                int64_t            ph;
+                const bool         v   = ocxo_sim_tick(&sim, pwm, &ph);
+                const pll_output_t out = pll_update(&pll, v, ph);
+                if (out.phase_step_ps) {
+                    ocxo_sim_step_phase(&sim, out.phase_step_ps);
+                    stepped += out.phase_step_ps * 1e-12;
+                }
+                pwm   = out.pwm;
+                xo[t] = ocxo_sim_true_phase(&sim) - stepped; // 10 MHz phase, steps removed
+            }
+            double sum = 0;
+            int    k   = 0;
+            for (int t = 5000; t + 20 <= 20000; t++) {
+                const double d = xo[t + 20] - 2 * xo[t + 10] + xo[t];
+                sum += d * d;
+                k++;
+            }
+            adev10[lpf] = sqrt(sum / (2.0 * 100 * k));
+        }
+        printf("ADEV(10 s) with 30 ns PPS noise: %.2e without, %.2e with phase low-pass\n", adev10[0], adev10[1]);
+        CHECK(adev10[1] < 0.35 * adev10[0]);
+        CHECK(adev10[1] < 1.5e-11);
+    }
+
     // EFC range too small: an OCXO 100 ppb fast with only +-10 PWM steps
     // (15 ppt) of range. The correction clips at the low end (K > 0: lower
     // PWM, lower frequency) and pll_efc_limit reports it.

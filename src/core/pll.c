@@ -11,6 +11,7 @@ void pll_default_config(pll_config_t* cfg)
     cfg->tau_min_s     = 60;
     cfg->tau_max_s     = 300; // from the simulation sweep (test_pll); revisit with measured OCXO ADEV
     cfg->damping_milli = 707;
+    cfg->phase_lpf_div = 10;
     cfg->outlier_max   = 5;
     cfg->holdover_s    = 5;
     cfg->align_holdoff_s = 300;
@@ -118,6 +119,7 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
         p->has_last = false;
         p->state    = PLL_ACQUIRE;
         set_tau(p, p->cfg.tau_min_s);
+        p->x_lpf_valid = false; // restarts with the next sample in range
         if (p->since_step_s >= p->cfg.align_holdoff_s) {
             p->since_step_s = 0;
             p->x            = 0;
@@ -130,17 +132,28 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
         return output(p, 0);
     }
     if (after_holdover) {
-        p->state = PLL_TRACK;
+        p->state       = PLL_TRACK;
+        p->x_lpf_valid = false; // the phase may have wandered
     }
 
     p->x        = phase_ps;
     p->last_x   = phase_ps;
     p->has_last = true;
 
+    // Low-pass for the PI terms (time constant tau / phase_lpf_div, at least 1 s)
+    const int64_t n = p->cfg.phase_lpf_div ? (int64_t)p->tau / p->cfg.phase_lpf_div : 1;
+    if (!p->x_lpf_valid || n <= 1) {
+        p->x_lpf       = phase_ps;
+        p->x_lpf_valid = true;
+    } else {
+        p->x_lpf += div_round(phase_ps - p->x_lpf, n);
+    }
+    const int64_t xf = p->x_lpf;
+
     // PI controller, all frequencies in 1e-6 ppt
     const int64_t t2     = (int64_t)p->tau * p->tau;
-    const int64_t di     = div_round(phase_ps * E6, t2);
-    const int64_t prop   = div_round(phase_ps * E6 * 2 * p->cfg.damping_milli, 1000LL * p->tau);
+    const int64_t di     = div_round(xf * E6, t2);
+    const int64_t prop   = div_round(xf * E6 * 2 * p->cfg.damping_milli, 1000LL * p->tau);
     p->integ_e6 += di;
     const int clipped = set_frequency(p, -(prop + p->integ_e6));
     // Anti-windup: do not integrate further into a clipped direction.
