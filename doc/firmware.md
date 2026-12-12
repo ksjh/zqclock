@@ -267,9 +267,10 @@ does not match is passed on in order.
 ## Receiver baud rate
 
 Some receivers keep a changed baud rate only in battery-backed RAM: the
-ATGM336H falls back to 9600 after some time without power, which on the
-forum was the most common cause of "no time, no satellites" with the
-earlier alternative firmware. zqclock therefore looks for the receiver:
+ATGM336H falls back to 9600 after some time without power, which in the
+[EEVblog forum thread "10MHz GPSDO by "BH3SAP""](https://www.eevblog.com/forum/testgear/10mhz-gpsdo-by-bh3sap/)
+was the most common cause of "no time, no satellites" with the earlier
+alternative firmware. zqclock therefore looks for the receiver:
 
 - No valid NMEA sentence or UBX frame for 10 s at the rate in use starts a
   search: the rates 9600, 115200, 38400, 57600, 19200 and the configured
@@ -366,9 +367,17 @@ grandmaster, a counter).
 ## Pure PPSDO operation (reference "PPS")
 
 The firmware also disciplines the OCXO to a bare PPS, without any receiver
-data: remove the internal GPS module, feed the PPS into the existing PPS
-SMA (the node that leads to PA8, 3.3 V logic) and set Advanced > Ref to
-"PPS".
+data: feed the PPS into the existing PPS SMA (the node that leads to PA8)
+and set Advanced > `Ref` to "PPS".
+
+**Disconnect the internal GPS module first.** Its PPS output drives the
+same node: with an external PPS on the SMA, two outputs work against each
+other on PA8, which gives wrong or missing edges and can damage the
+module's or the external source's driver. Remove the module, or at least
+isolate its PPS line (jumper or series resistor), before connecting the
+external PPS. The external PPS should be 3.3 V logic; a 50 Ω cable needs a
+termination at the input side (see "External receiver" under "Hardware
+assumptions to check").
 
 - A captured PPS counts as valid without a fix; calibration, PLL,
   outlier rejection, holdover and lock history work as with GNSS. A
@@ -384,8 +393,7 @@ SMA (the node that leads to PA8, 3.3 V logic) and set Advanced > Ref to
   synchronised: an unsynchronised PPS (e.g. a receiver without a fix that
   still pulses) is followed just the same. That is the user's
   responsibility in this mode.
-- The setting is stored with the others (settings record version 3; an
-  older record is replaced by defaults, which means a new calibration).
+- The setting is stored with the others.
 
 ## Listen-only receiver connection ("GPS TX: Listen")
 
@@ -585,7 +593,8 @@ settings, so a recalibration is not needed.
   The millisecond clock loses that time (harmless: second counts between
   PPS edges tolerate +-500 ms).
 - **External receiver**: with an external receiver (adapter board) the
-  existing PPS SMA can become the PPS *input*:
+  existing PPS SMA can become the PPS *input* (the same applies to a bare
+  external PPS, see "Pure PPSDO operation"):
   - Feeding PPS into it while the internal receiver is still fitted makes
     two outputs fight on PA8: remove or isolate the internal receiver's
     PPS (jumper or series resistor).

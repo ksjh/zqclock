@@ -26,7 +26,8 @@ which the firmware uses for its own status sentences.
   **IRIG-H** with the time code in the pulse widths while the rising edge
   stays an on-time PPS.
 - **Reference choice:** GNSS (PPS valid with a fix) or **PPS only**, for use
-  as a pure PPSDO with an external PPS.
+  as a pure PPSDO with an external PPS (internal GPS module disconnected,
+  see `doc/firmware.md`).
 - **Listen-only receiver connection**, e.g. behind a serial splitter.
 - **Status output** on the host port as standard NMEA `$ZQTXT` sentences,
   with an identification sentence and a query; a CSV logger with an

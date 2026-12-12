@@ -5,9 +5,10 @@ matters for zqclock. Taken from a flash dump of one unit (December 2026):
 
 - 64 KiB dump, 23 284 bytes used, SHA-256
   `e3ebb2ae81461157746a986186f976b29ae9c8683a8654beeb9f8d5fae893495`
-- Other units may carry other versions: a forum post from December 2026
+- Other units may carry other versions: a post from December 2026 in the
+  [EEVblog forum thread "10MHz GPSDO by "BH3SAP""](https://www.eevblog.com/forum/testgear/10mhz-gpsdo-by-bh3sap/)
   reports a stock firmware whose checksum differs from the copy posted in
-  the forum earlier.
+  that thread earlier.
 
 Method: disassembly (`arm-none-eabi-objdump`, Thumb) and running the
 start-up code in a CPU emulator (unicorn) with the peripheral registers
@@ -64,7 +65,7 @@ holds `0x40010800`), so the two writes go to GPIOA_CRH; bits 6–7 there are
 the CNF bits of PA9.
 
 So the stock firmware drives the EFC PWM **open-drain**. With the board's
-pull-up to +5 V (reported as 560 Ω on the forum, not measured here) the PWM
+pull-up to +5 V (reported as 560 Ω in the EEVblog thread, not measured here) the PWM
 swings 0–5 V; push-pull, as in the earlier alternative firmware, limits it
 to about 0–3.3 V. That explains the different PWM values for 10 MHz that
 users reported (about 38 000 with the stock firmware, about 56 000 with the

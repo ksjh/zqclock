@@ -19,7 +19,9 @@ project is described in `doc/characterisation.md`.
   as well.
 - **GPS:** the internal receiver (ATGM336H or NEO-6M) with its antenna, or
   an external receiver whose PPS arrives at PA8 as 3.3 V logic and whose
-  NMEA output (TTL) reaches USART3. The antenna needs a view of the sky; a
+  NMEA output (TTL) reaches USART3. For an external receiver or an external
+  PPS, disconnect the internal module first (or at least isolate its PPS
+  line): otherwise two PPS outputs drive PA8 against each other. The antenna needs a view of the sky; a
   window often works but gives fewer satellites and more PPS noise. The
   position does not have to be known or surveyed, and the receiver needs
   no configuration (a u-blox timing receiver is set up for qErr by the
@@ -36,7 +38,9 @@ project is described in `doc/characterisation.md`.
 A PPS sample counts as **valid** while the receiver reports a fix (NMEA
 GGA fix quality above 0) not older than 5 s and a PPS edge was captured
 in that second. With the reference set to PPS only (Advanced > `Ref`) any
-captured PPS is valid; see "Pure PPSDO operation" in `doc/firmware.md`.
+captured PPS is valid; see "Pure PPSDO operation" in `doc/firmware.md`,
+which also explains why the internal GPS module has to be disconnected
+before an external PPS is connected.
 
 | Situation | Effect |
 |---|---|
