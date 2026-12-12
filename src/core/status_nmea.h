@@ -12,7 +12,8 @@
  *   92  every second: N=<satellites>;Q=<fix quality>;L=<s locked>;H=<s holdover>;
  *       RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;
  *       EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>
- *   93  every 10 s:   O=<PPS outliers>;R=<timebase resyncs>;E=<NMEA errors>;M=<missing PPS s>
+ *   93  every 10 s:   O=<PPS outliers>;R=<timebase resyncs>;E=<NMEA errors>;M=<missing PPS s>;
+ *       RC=<cause of the last reset: P power-on, W watchdog, S software, X reset pin, L low-power, U unknown>
  *   94  every 10 s, only once u-blox TIM-TP messages have been received:
  *       QS=<qErr sign in use: 1 phase-qErr, -1 phase+qErr, 0 none>;QE=<last qErr ps>;
  *       QC=<corrected PPS samples>;QA=<pairing alarms>
@@ -94,6 +95,7 @@ typedef struct {
     uint16_t pwm0;         // PWM for nominal frequency (only with 'V')
     uint16_t cal_settle_s; // EFC settling time (only with 'V')
     uint8_t  cal_error;    // calib_error_t of the last failed calibration
+    char     reset_cause;  // 'P', 'W', 'S', 'X', 'L' or 'U' (sentence 93)
 } status_report_t;
 
 // Wraps text into a TXT sentence; returns its length, or 0 if the text is

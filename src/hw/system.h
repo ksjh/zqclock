@@ -24,6 +24,23 @@ bool system_clock_lost(void);
 // and returns true once the RCC reports it ready.
 bool system_hse_probe(void);
 
+// Independent watchdog (IWDG, from the internal LSI oscillator, so it also
+// runs without the 10 MHz): resets the MCU unless system_watchdog_kick() is
+// called within the timeout, nominally 4 s (/128, reload 1250 at 40 kHz).
+// LSI is only specified as 30..60 kHz, so the timeout lies between 2.67 s
+// and 5.33 s. The longest intended blocking is about 1.2 s: a baud rate
+// change from the menu at 9600 baud drains the GPS transmit ring (512
+// bytes, 0.53 s), sends the receiver commands and waits 50 ms, then drains
+// the host transmit ring (another 0.53 s). Once started the watchdog cannot
+// be stopped; it is frozen while a debugger halts the core.
+void system_watchdog_start(void);
+void system_watchdog_kick(void);
+
+// Cause of the last reset, read by system_watchdog_start (the flags are
+// then cleared): 'W' watchdog, 'S' software (restart after the 10 MHz returned),
+// 'P' power-on, 'X' reset pin (button, programmer), 'L' low-power, 'U' unknown
+char system_reset_cause(void);
+
 uint32_t system_ms(void);
 void     delay_us(uint32_t us);
 void     delay_ms(uint32_t ms);

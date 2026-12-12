@@ -30,7 +30,8 @@ which the firmware uses for its own status sentences.
   evaluation of the logs is included (`tools/zqclock_log.py`).
 - **Satellites** used/in view per constellation and per signal (NMEA 4.10+).
 - **Clock supervision:** a failing 10 MHz is detected, the outputs are shut
-  off and the firmware restarts once the clock is back.
+  off and the firmware restarts once the clock is back. A **watchdog**
+  restarts the firmware if it hangs; the reset cause is reported.
 - **Robust receiver link:** a receiver that lost its baud setting is found
   at its actual rate and switched back; the passthrough drops whole
   messages instead of corrupting them when the port is full, and counts it.

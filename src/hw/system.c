@@ -6,6 +6,41 @@ static volatile uint32_t ms_counter;
 static void (*hook)(void);
 static volatile bool clock_lost;
 
+static char reset_cause = 'U';
+
+static void read_reset_cause(void)
+{
+    const uint32_t csr = RCC->CSR;
+    // Order matters: an internal reset also pulls NRST and sets PINRSTF,
+    // and power-on sets PINRSTF too
+    reset_cause = (csr & (RCC_CSR_IWDGRSTF | RCC_CSR_WWDGRSTF)) ? 'W'
+                  : (csr & RCC_CSR_SFTRSTF)                     ? 'S'
+                  : (csr & RCC_CSR_PORRSTF)                     ? 'P'
+                  : (csr & RCC_CSR_LPWRRSTF)                    ? 'L'
+                  : (csr & RCC_CSR_PINRSTF)                     ? 'X'
+                                                                : 'U';
+    RCC->CSR |= RCC_CSR_RMVF;
+}
+
+char system_reset_cause(void) { return reset_cause; }
+
+void system_watchdog_start(void)
+{
+    read_reset_cause();
+    DBGMCU->CR |= DBGMCU_CR_DBG_IWDG_STOP;
+    IWDG->KR  = 0xCCCCu; // start (also starts LSI)
+    IWDG->KR  = 0x5555u; // unlock PR and RLR
+    IWDG->PR  = 5u;      // /128: 3.2 ms per count at 40 kHz, 4 s with the reload below
+    IWDG->RLR = 1250u - 1u;
+    // The new values reach the LSI domain within a few LSI cycles; until
+    // then the default timeout (/4, 4095: about 0.4 s) applies
+    for (uint32_t i = 0; (IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) && i < 100000u; i++) {
+    }
+    IWDG->KR = 0xAAAAu; // reload
+}
+
+void system_watchdog_kick(void) { IWDG->KR = 0xAAAAu; }
+
 bool system_clock_init(void)
 {
     // 10 MHz square wave from the OCXO on OSC_IN: bypass the crystal driver

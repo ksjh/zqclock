@@ -77,8 +77,9 @@ size_t status_build(char* out, size_t size, unsigned text_id, const status_repor
             break;
         }
         case STATUS_DIAG_TEXT_ID:
-            snprintf(text, sizeof(text), "O=%lu;R=%lu;E=%lu;M=%lu", (unsigned long)r->outliers,
-                     (unsigned long)r->resyncs, (unsigned long)r->nmea_errors, (unsigned long)r->missing_pps);
+            snprintf(text, sizeof(text), "O=%lu;R=%lu;E=%lu;M=%lu;RC=%c", (unsigned long)r->outliers,
+                     (unsigned long)r->resyncs, (unsigned long)r->nmea_errors, (unsigned long)r->missing_pps,
+                     (r->reset_cause && strchr("PWSXLU", r->reset_cause)) ? r->reset_cause : 'U');
             break;
         case STATUS_SATS_TEXT_ID: {
             static const char letters[6] = { 'G', 'R', 'E', 'C', 'J', 'I' };

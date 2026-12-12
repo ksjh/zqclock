@@ -142,6 +142,11 @@ or a reference once the unit is locked).
   saved every 6 h, so the next start begins close to it. Settings are
   saved when changed in the menu. Nothing needs to be saved by hand
   before switching off.
+- **Watchdog:** should the firmware hang, the watchdog restarts it after
+  about 4 s; it then starts like after a power-up, with the stored
+  calibration (the PPS output is re-aligned, the lock is lost until the
+  loop has settled again). The status output shows the cause of the last
+  reset (`RC=W` for the watchdog); please report such a restart.
 - **Settings worth knowing:** `Tau max` (300 s by default; longer is
   better for the 10 MHz between 10 and 10000 s but lets the PPS wander
   more, see `doc/loop-comparison.md`), `PPS ofs`, `GPS bd`, `Ref`.
@@ -167,4 +172,5 @@ firmware update that keeps the settings, nor when switching between the
 | Calibration error `E2` | the EFC has no effect: PA9 pull-up missing (see "Hardware assumptions to check") |
 | Calibration error `E3` | the OCXO cannot reach 10 MHz within the EFC range |
 | `E5` repeatedly | the OCXO keeps drifting for more than an hour (faulty OCXO or supply, strong temperature changes) |
+| Uptime on the version screen restarts by itself | a restart: `RC` in sentence 93 tells why (`W` watchdog: a firmware fault, please report; `S` the 10 MHz was lost and came back) |
 | Loop keeps re-aligning, `HI`/`LO` | EFC range exhausted; see "EFC range" in `doc/firmware.md` |

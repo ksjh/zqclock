@@ -371,6 +371,7 @@ static void send_status(void)
     r.resyncs     = app.timebase_resyncs;
     r.nmea_errors = g->errors;
     r.missing_pps = app.missing_pps;
+    r.reset_cause = system_reset_cause();
     r.second      = sample_count;
     r.efc_limit   = app.mode == MODE_RUNNING ? (int8_t)pll_efc_limit(&app.pll) : 0;
     r.gps_baud    = gnss_baud_actual();
@@ -484,6 +485,7 @@ static void no_clock_loop(void)
     ui_init();
     uint32_t hse_ok_ms = 0;
     for (;;) {
+        system_watchdog_kick();
         ui_update();
         delay_ms(100);
         if (system_hse_probe()) {
@@ -505,6 +507,7 @@ static void tick_1ms(void)
 
 int main(void)
 {
+    system_watchdog_start(); // first: also catches a hang in the start-up below
     const bool clock_ok = system_clock_init();
     board_gpio_init();
     system_tick_init(tick_1ms);
@@ -532,6 +535,7 @@ int main(void)
 
     last_sample_ms = last_uptime_ms = system_ms();
     for (;;) {
+        system_watchdog_kick();
         if (system_clock_lost()) {
             no_clock_loop();
         }

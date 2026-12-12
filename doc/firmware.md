@@ -21,8 +21,8 @@ src/core/   hardware-independent, host-tested (test/)
   status_nmea, host_filter   ZQTXT status output, ID query from the host
 lib/        CMSIS core and STM32F1 device headers (Arm, ST; Apache-2.0),
             ST start-up code and SystemInit (Apache-2.0), see lib/README.md
-src/hw/     CMSIS drivers: system (clock, SysTick), gpio, timebase,
-            uart, flash, lcd, input
+src/hw/     CMSIS drivers: system (clock, SysTick, watchdog, reset cause), gpio, timebase,
+            uart, flash, lcd, input, syscalls (newlib stubs, no heap)
 src/app/    main (state machine), gnss, ui
 test/       host tests and the OCXO/GPS simulation model
 ```
@@ -134,6 +134,25 @@ discards an edit in progress.
 
 After a restart the loop is closed again (Loop and EFC are not saved).
 
+## Watchdog and reset cause
+
+The independent watchdog (IWDG) resets the MCU if the main loop stops
+running for longer than its timeout: nominally 4 s, between 2.67 s and
+5.33 s because it runs from the internal LSI oscillator (specified as
+30–60 kHz). It runs from the first instruction of `main`, also without
+the 10 MHz, and is frozen while a debugger halts the core. The longest
+intended blocking is about 1.2 s: changing `GPS bd` at 9600 baud drains
+the GPS transmit ring (512 bytes, 0.53 s), sends the receiver commands and
+waits 50 ms, then drains the host transmit ring (another 0.53 s). Flash
+erase blocks for 20–40 ms.
+
+After a watchdog reset the firmware starts as after power-up, with the
+stored calibration and the PWM value saved last; the PPS output is
+re-aligned. The cause of the last reset is reported as `RC` in sentence
+93 (`W` watchdog, `S` the firmware's own restart after the 10 MHz
+returned, `P` power-on, `X` reset pin or programmer). A watchdog reset
+means a firmware fault and is worth reporting.
+
 ## Status output on the host port
 
 Besides the passed-through receiver sentences, the firmware sends standard
@@ -147,7 +166,7 @@ sentence is used instead:
 | 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70 or 100>` |
 | 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
 | 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>` |
-| 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>` |
+| 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>;RC=<cause of the last reset: P power-on, W watchdog, S software (restart after the 10 MHz returned), X reset pin, L low-power, U unknown>` |
 | 94 | every 10 s, with TIM-TP only | `QS=<sign 1/-1/0>;QE=<last qErr ps>;QC=<corrected samples>;QA=<pairing alarms>` |
 | 95 | every 10 s, while GSV/GSA are reported | `SG=<used>/<in view>;SR=..;SE=..;SC=..;SJ=..;SI=..` per constellation (RINEX letters, up to 99, only reported ones) |
 | 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |
@@ -182,7 +201,7 @@ Example:
 $ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70*1F
 $ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00
 $ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0*7F
-$ZQTXT,01,01,93,O=3;R=0;E=7;M=42*45
+$ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P*02
 ```
 
 A program should interpret 91..97 only after it has seen

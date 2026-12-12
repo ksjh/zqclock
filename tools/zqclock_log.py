@@ -8,7 +8,8 @@ host port, between the passed-through receiver sentences:
   91  S=state;X=time error ns;F=frequency ppb;P=pwm;T=tau s;C=second counter (every second)
   92  N=sats used;Q=fix quality;L=s locked;H=s holdover;RF=reference G/P;V=sats in view;
       EL=EFC limit since the last lock -1/0/1                     (every second)
-  93  O=outliers;R=resyncs;E=NMEA errors;M=missing PPS s          (every 10 s)
+  93  O=outliers;R=resyncs;E=NMEA errors;M=missing PPS s;RC=cause of the last reset
+      P power-on/W watchdog/S software/X reset pin/L low-power/U unknown (every 10 s)
   94  QS=qErr sign;QE=last qErr ps;QC=corrected;QA=pairing alarms
       (every 10 s, only with a u-blox receiver sending TIM-TP)
   95  SG/SR/SE/SC/SJ/SI=used/in view per constellation (every 10 s, only
@@ -55,7 +56,7 @@ from functools import reduce
 
 SIGNATURE = "ksjh/zqclock"
 SUPPORTED_PROTO = 1
-COLUMNS = ["host_time_utc", "uid", "FW", "CK", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE"]
+COLUMNS = ["host_time_utc", "uid", "FW", "CK", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE"]
 
 
 def checksum(body: str) -> str:
@@ -230,9 +231,14 @@ def evaluate_run(rows, out):
                                                     first.get("CK") or "?", first.get("host_time_utc") or "?"))
     lost = sum(1 for a, b in zip(rows, rows[1:]) if int(b["C"]) - int(a["C"]) > 1)
     p("")
+    causes = {"P": "power-on", "W": "WATCHDOG (a firmware fault, please report)", "S": "restart after the 10 MHz returned",
+              "X": "reset pin or programmer", "L": "low-power", "U": "unknown"}
+    rc = next((r.get("RC") for r in rows if r.get("RC")), None)
     p("C %d to %d (%s), %d rows, %d gaps in the log%s" % (
         c0, c1, duration(c1 - c0), len(rows), lost,
         "; logged from power-up" if c0 <= 60 else "; not logged from power-up (C starts at %d)" % c0))
+    if rc:
+        p("Started by: %s." % causes.get(rc, rc))
 
     # State sequence, with the calibration stage while calibrating
     def label(r):
@@ -396,7 +402,7 @@ def selftest() -> int:
         "$ZQTXT,01,01,90,ID=other/device;PROTO=1*00",  # wrong checksum and foreign: ignored
         "$GPGGA,092750.000,5321.6802,N,00630.3372,W,1,8,1.03,61.7,M,55.2,M,,*76",
         "$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70*1F",
-        "$ZQTXT,01,01,93,O=3;R=0;E=7;M=42*45",
+        "$ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P*02",
         "$ZQTXT,01,01,96,B=9600;BS=2;HD=5;GO=0;HO=1*38",
         "\ufffdb\r\x01\x10\x00$ZQTXT,01,01,94,QS=-1;QE=-10521;QC=3600;QA=0*42",  # behind a UBX frame
         "$ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00",
@@ -406,7 +412,7 @@ def selftest() -> int:
     records = [r for r in (m.feed(l) for l in lines) if r]
     ok = (len(records) == 1 and records[0]["S"] == "L" and records[0]["X"] == "12.3" and records[0]["C"] == "86400" and records[0]["F"] == "-1.234"
           and records[0]["N"] == "12" and records[0]["M"] == "42" and records[0]["QS"] == "-1" and records[0]["uid"] == "3A7F21C4"
-          and records[0]["EL"] == "-1" and records[0]["B"] == "9600" and records[0]["HD"] == "5"
+          and records[0]["RC"] == "P" and records[0]["EL"] == "-1" and records[0]["B"] == "9600" and records[0]["HD"] == "5"
           and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode())
     print("selftest", "OK" if ok else "FAILED", records)
     return (0 if ok else 1) | selftest_evaluate()
@@ -421,7 +427,7 @@ def synthetic_logs(path):
         valid = ks == "V"
         rows.append({"uid": uid, "FW": "1.0-dev", "CK": "70", "C": c, "S": state, "X": "%.1f" % x, "F": "%.3f" % f,
                      "P": pwm, "T": tau, "KS": ks, "K": "10.000" if valid else "", "Z": 50000 if valid else "",
-                     "KT": 20 if valid else "", "KE": 0})
+                     "KT": 20 if valid else "", "KE": 0, "RC": "P" if uid.endswith("1") else "W"})
 
     # Run 1: power-up, calibration, then the loop while the OCXO warms up:
     # offset 300 ppb decaying with 30 min, plus aging 1 ppb/day
@@ -492,6 +498,7 @@ def selftest_evaluate() -> int:
         "1 ppb": abs(minutes(r"Within 1 ppb of it from ([\d:]+)") - 157.9) < 1,
         "trend": abs(value(r"trend while locked from 2 h after the warm-up: ([+-][\d.]+)") - 1.0) < 0.1,
         "states": "| 201 | 3:20 | calibration: warm-up gate |" in text and "First lock at C = 1801" in text,
+        "reset cause": "Started by: power-on." in text and "Started by: WATCHDOG" in text,
         "K": abs(value(r"Straight line: K = ([+-][\d.]+)") - 10.0) < 0.5,
         "zero": abs(value(r"zero offset at PWM (\d+)") - 50000) < 800,
         "curvature": abs(value(r"changes by ([+-][\d.]+) %") - 20.0) < 0.5,
