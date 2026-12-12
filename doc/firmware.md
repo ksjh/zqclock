@@ -11,7 +11,8 @@ src/core/   hardware-independent, host-tested (test/)
   linfit        least-squares frequency from phase
   calibration   EFC sensitivity K and PWM0
   pll           PI phase-locked loop
-  timescale     phase from 16-bit captures, output arming plan
+  timescale     phase from 16-bit captures, output edge scheduling
+  irig          IRIG-H pulse widths and the UTC labels of the output pulses
   quadrature    encoder decoding
   baud_search   finding the receiver's baud rate
   settings      CRC records in two flash pages
@@ -123,6 +124,7 @@ discards an edit in progress.
 | Main | `Advanced` | Opens the second level |
 | Main | `Exit` | Back to the status screens |
 | Advanced | `PPS ofs` | PPS output offset in ns, for cable and input delays (turned quickly: 10 ns per detent) |
+| Advanced | `PPS out` | PPS output format: `PPS` (100 ms pulses, default) or `IRIG-H` (see "IRIG-H on the PPS output") |
 | Advanced | `Tau max` | Final loop time constant |
 | Advanced | `GPS bd` | Baud rate of the receiver and host ports; shows the rate in use with an asterisk (`9600*`) if the receiver talks at another rate (see "Receiver baud rate") |
 | Advanced | `Status` | ZQTXT status output on/off |
@@ -325,6 +327,41 @@ discussion), the loop can be opened:
 - Loop = Auto closes the loop again (restart of the PLL from the stored
   calibration, or a new calibration if there is none). Not saved: after a
   restart the loop is closed.
+
+## IRIG-H on the PPS output
+
+With Advanced > `PPS out` = `IRIG-H` the PPS output carries the IRIG-H
+time code (IRIG Standard 200-16, section 5.7, signal H001, DC level
+shift) in its pulse widths. Every pulse still starts on the second, and
+the rising edge is the on-time reference of the code, so the output
+remains a valid PPS for anything that only uses the rising edge (a PTP
+grandmaster, a counter).
+
+- One bit per second, one frame per minute. Widths: 0.2 s for binary 0
+  and index markers, 0.5 s for binary 1, 0.8 s for the reference bit (at
+  second 0) and the position identifiers (seconds 9, 19, 29, 39, 49, 59).
+- Content: BCD minutes, hours and day of year of the minute the frame
+  belongs to, in UTC; control functions are 0. Format H has no seconds
+  (the second is the bit position) and no year.
+- Both edges are placed by the timer to the system clock tick (see
+  `src/hw/timebase.h`), as for the plain PPS.
+- The width of a pulse is decided one second ahead from the receiver's
+  time (`irig_label_next` in `src/core/irig.h`): a GGA or RMC received
+  since the previous output edge gives the time of the next one. The
+  receiver has to send the sentences of a second within that second, as
+  NMEA receivers normally do at a sufficient baud rate; a receiver that is
+  consistently more than a second late would shift every frame by one
+  second, which the firmware cannot detect.
+- In holdover the labels continue from the last one, one second per
+  pulse.
+- The code is only sent while the timescale is aligned (states `T`, `L`,
+  `H`) and the receiver has delivered a date. Otherwise, while acquiring
+  (`A`), with the PPS-only reference, and before the first RMC with a
+  date, the pulses are plain 100 ms PPS pulses: a decoder sees no valid
+  frame rather than a wrong one.
+- A leap second (23:59:60) is not represented: the time handling counts
+  it as :59, so around it one or two pulses sit at the wrong position and
+  the frame of the following minute is not valid; the next one is.
 
 ## Pure PPSDO operation (reference "PPS")
 
@@ -580,18 +617,11 @@ settings, so a recalibration is not needed.
   Firmware side: place the PB1 edge with enough setup margin before a
   10 MHz edge (7 TIM3 positions per 100 ns period), calibrated once on the
   hardware.
-- **IRIG time codes** (DC level shift, pulse-width coded; the rising
-  edge at the start of each second is the on-time mark). Both edges of
-  every output pulse are already placed by output compare to the system
-  clock tick (`ts_schedule_next` in `src/core/timescale.h`), so the codes
-  need no extra hardware; the retiming flip-flop would only refine the
-  edges further.
-  - IRIG-H on the PPS output, selectable in the menu as "PPS / IRIG-H",
-    plain PPS as the default: one bit per second in the pulse width
-    (0.2 s, 0.5 s, 0.8 s for 0, 1 and position marker), one frame per
-    minute. The rising edge stays on time, so the output remains a valid
-    PPS for consumers that only use the rising edge. Only the edge pattern
-    changes.
+- **IRIG-B** (DC level shift; IRIG-H is implemented, see "IRIG-H on the
+  PPS output"). Both edges of every output pulse are already placed by
+  output compare to the system clock tick (`ts_schedule_next` in
+  `src/core/timescale.h`), so the code needs no extra hardware; the
+  retiming flip-flop would only refine the edges further.
   - IRIG-B on a separate output, PB0 (TIM3 CH3, same timebase as the PPS
     output), armed by TIM2 CH2: 100 bits per second (2, 5, 8 ms). Edges
     can be 2 ms apart, close to the arming rule of two TIM3 overflow
@@ -600,5 +630,5 @@ settings, so a recalibration is not needed.
     stalls the interrupts and would corrupt the frame of that second
     unless the arming runs from RAM. Variant to be decided (B003 or B004
     with or without the IEEE 1344 / C37.118.1 extensions).
-  - Time and date from the parsed RMC: the frame of second N carries the
-    time of second N, i.e. the last RMC time plus one second.
+  - The frame of second N carries the time of second N; the labels come
+    from `irig_label_next` as for IRIG-H.

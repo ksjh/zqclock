@@ -9,6 +9,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "core/civil_time.h"
 #include "core/qerr.h"
 #include "core/sats_view.h"
 
@@ -44,6 +45,10 @@ void                 gnss_init(uint32_t baud);
 void                 gnss_poll(void);
 const gnss_status_t* gnss_status(void);
 bool                 gnss_has_fix(uint32_t max_age_ms);
+// UTC at the PPS following the last received time sentence (GGA/RMC, once
+// a date is known), and when that sentence arrived (system_ms). False until
+// then.
+bool                 gnss_utc_next_pps(civil_time_t* utc, uint32_t* received_ms);
 // Satellites in view over all constellations and signals (GSV); -1 if not
 // reported. Satellites used: from GSA if reported (no cap at 12), else the
 // GGA count.

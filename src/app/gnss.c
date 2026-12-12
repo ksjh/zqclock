@@ -32,6 +32,8 @@
 static gnss_status_t   st;
 static display_clock_t clock;
 static int8_t          utc_offset_h;
+static civil_time_t    utc_next;        // UTC at the PPS after the last time sentence (with date)
+static uint32_t        utc_next_ms;     // when that sentence was received; 0: none yet
 static uint8_t         date_format;
 static gnss_demux_t    demux;
 static baud_search_t   bsearch;
@@ -132,6 +134,16 @@ int gnss_sats_used(void)
     return n >= 0 ? n : st.sats;
 }
 
+bool gnss_utc_next_pps(civil_time_t* utc, uint32_t* received_ms)
+{
+    if (utc_next_ms == 0) {
+        return false;
+    }
+    *utc         = utc_next;
+    *received_ms = utc_next_ms;
+    return true;
+}
+
 bool gnss_has_fix(uint32_t max_age_ms)
 {
     return st.last_fix_ms != 0 && system_ms() - st.last_fix_ms <= max_age_ms;
@@ -197,6 +209,13 @@ static void update_clock(const nmea_time_t* t)
     bool         date_valid;
     if (!display_clock_next_pps(&clock, t, (int32_t)utc_offset_h * 3600, &local, &date_valid)) {
         return;
+    }
+    // The same in UTC, for time codes (they need the date: day of year)
+    civil_time_t utc;
+    bool         utc_date_valid;
+    if (display_clock_next_pps(&clock, t, 0, &utc, &utc_date_valid) && utc_date_valid) {
+        utc_next    = utc;
+        utc_next_ms = system_ms() | 1u; // 0 means "none yet"
     }
     put2(st.time, local.hour);
     st.time[2] = ':';

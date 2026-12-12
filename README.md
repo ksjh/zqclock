@@ -22,6 +22,8 @@ which the firmware uses for its own status sentences.
 - **u-blox timing receivers:** the sawtooth (quantisation) error reported in
   UBX-TIM-TP (`qErr`) is applied to the PPS; the sign and the pairing are
   determined from the data.
+- **IRIG-H on the PPS output** (selectable): the time code in the pulse
+  widths, while the rising edge stays an on-time PPS.
 - **Reference choice:** GNSS (PPS valid with a fix) or **PPS only**, for use
   as a pure PPSDO with an external PPS.
 - **Listen-only receiver connection**, e.g. behind a serial splitter.

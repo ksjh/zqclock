@@ -28,6 +28,7 @@ add_core_test(civil_time ${CORE_DIR}/civil_time.c)
 add_core_test(nmea ${CORE_DIR}/nmea.c)
 add_core_test(locator_fmt ${CORE_DIR}/locator.c ${CORE_DIR}/fmt.c)
 add_core_test(display_clock ${CORE_DIR}/display_clock.c ${CORE_DIR}/civil_time.c)
+add_core_test(irig ${CORE_DIR}/irig.c ${CORE_DIR}/civil_time.c)
 add_core_test(linfit ${CORE_DIR}/linfit.c)
 target_link_libraries(test_linfit m)
 

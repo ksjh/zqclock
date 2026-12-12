@@ -45,6 +45,11 @@ void timebase_set_output_offset(int32_t ticks);
 // occurs within ~1 ms)
 uint32_t timebase_edge_count(void);
 
+// Pulse width for the on-time edge whose timebase_edge_count() value will be
+// `edge` (e.g. the current count + 1), for pulse-width codes such as IRIG-H.
+// Every other edge gets the plain 100 ms pulse. 1 <= ms <= 999.
+void timebase_set_pulse_ms(uint32_t edge, uint16_t ms);
+
 // Stops the PPS output (low) and the capture after a clock failure; the
 // PWM outputs keep their duty cycle, so EFC and contrast stay as they were.
 void timebase_halt(void);

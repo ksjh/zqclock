@@ -34,6 +34,7 @@ add_executable(zqclock
     src/core/fmt.c
     src/core/gnss_demux.c
     src/core/host_filter.c
+    src/core/irig.c
     src/core/linfit.c
     src/core/locator.c
     src/core/nmea.c

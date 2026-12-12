@@ -13,6 +13,7 @@
  */
 #include "app.h"
 
+#include "core/irig.h"
 #include "core/linfit.h"
 #include "core/status_nmea.h"
 #include "core/timescale.h"
@@ -469,6 +470,29 @@ static void process_pps(void)
     }
 }
 
+// ---------------------------------------------------------------- IRIG-H
+
+static irig_labels_t labels; // see core/irig.h
+
+// Once per on-time edge e (noticed within ~1 ms of its arming): the pulse
+// width of edge e+1
+static void on_output_edge(uint32_t e, uint32_t now_ms)
+{
+    const pll_state_t st      = pll_state(&app.pll);
+    const bool        aligned = app.mode == MODE_RUNNING && (st == PLL_TRACK || st == PLL_LOCKED || st == PLL_HOLDOVER);
+    const bool        wanted  = app.settings.pps_format == PPS_FORMAT_IRIG_H && app.settings.ref_mode == REF_GNSS;
+    civil_time_t      utc;
+    uint32_t          rx_ms     = 0;
+    const bool        have_time = gnss_utc_next_pps(&utc, &rx_ms);
+    int64_t           label;
+    if (irig_label_next(&labels, e, now_ms, aligned && wanted, have_time, have_time ? civil_to_seconds(&utc) : 0,
+                        rx_ms, &label)) {
+        seconds_to_civil(label, &utc);
+        timebase_set_pulse_ms(e + 1u, irig_h_width_ms(&utc));
+    }
+    // Otherwise edge e+1 gets the plain PPS pulse
+}
+
 // ---------------------------------------------------------------- main
 
 #define HSE_STABLE_MS 1000u // 10 MHz back for this long: restart cleanly
@@ -546,6 +570,11 @@ int main(void)
         app.pps_present = tracker.init && (now - last_capture_ms) < 2000u;
         board_gps_lock(app.pps_present && reference_ok());
         board_freq_lock(app.mode == MODE_RUNNING && pll_state(&app.pll) == PLL_LOCKED);
+
+        const uint32_t edges = timebase_edge_count();
+        if (edges != labels.edge_seen) {
+            on_output_edge(edges, now);
+        }
 
         if (gnss_take_id_query()) {
             send_id(); // answered even with the periodic output switched off

@@ -96,7 +96,9 @@ int main(void)
     s.contrast     = 200;
     s.utc_offset_h = 20;
     s.gps_baud     = 1234;
+    s.pps_format   = 7;
     CHECK(settings_sanitize(&s));
+    CHECK_EQ_INT(s.pps_format, PPS_FORMAT_PPS);
     CHECK_EQ_INT(s.contrast, d.contrast);
     CHECK_EQ_INT(s.utc_offset_h, d.utc_offset_h);
     CHECK_EQ_INT(s.gps_baud, 9600);

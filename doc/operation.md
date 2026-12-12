@@ -163,7 +163,11 @@ or a reference once the unit is locked).
   reset (`RC=W` for the watchdog); please report such a restart.
 - **Settings worth knowing:** `Tau max` (300 s by default; longer is
   better for the 10 MHz between 10 and 10000 s but lets the PPS wander
-  more, see `doc/loop-comparison.md`), `PPS ofs`, `GPS bd`, `Ref`.
+  more, see `doc/loop-comparison.md`), `PPS ofs`, `GPS bd`, `Ref`, and
+  `PPS out` = `IRIG-H` for the IRIG-H time code on the PPS output (the
+  rising edge stays the PPS; the code is sent only in `T`, `L` and `H`,
+  otherwise plain PPS pulses; see "IRIG-H on the PPS output" in
+  `doc/firmware.md`).
 
 ## When to recalibrate
 

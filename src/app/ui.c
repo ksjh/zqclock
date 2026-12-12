@@ -44,6 +44,7 @@ typedef enum {
     I_ADVANCED,
     I_EXIT,
     I_PPS_OFS,
+    I_PPS_FMT,
     I_TAU,
     I_BAUD,
     I_STATUS,
@@ -58,7 +59,7 @@ typedef enum {
 
 static const char* const item_names[] = {
     [I_UTC] = "UTC ofs", [I_DATE] = "Date",    [I_CONTRAST] = "Contrst", [I_ADVANCED] = "Advanced",
-    [I_EXIT] = "Exit",   [I_PPS_OFS] = "PPS ofs", [I_TAU] = "Tau max", [I_BAUD] = "GPS bd",
+    [I_EXIT] = "Exit",   [I_PPS_OFS] = "PPS ofs", [I_PPS_FMT] = "PPS out", [I_TAU] = "Tau max", [I_BAUD] = "GPS bd",
     [I_STATUS] = "Status", [I_QERR] = "qErr", [I_REF] = "Ref", [I_GTX] = "GPS TX", [I_LOOP] = "Loop", [I_EFC] = "EFC", [I_RECAL] = "Recal", [I_BACK] = "Back",
 };
 
@@ -69,7 +70,7 @@ const char* ui_menu_item_name(int i)
 }
 
 static const item_t level_main[]     = { I_UTC, I_DATE, I_CONTRAST, I_ADVANCED, I_EXIT };
-static const item_t level_advanced[] = { I_PPS_OFS, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_LOOP, I_EFC, I_RECAL, I_BACK };
+static const item_t level_advanced[] = { I_PPS_OFS, I_PPS_FMT, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_LOOP, I_EFC, I_RECAL, I_BACK };
 
 static const char* const date_names[6] = { "dd/mm/yy", "mm/dd/yy", "yy/mm/dd", "dd.mm.yy", "yy-mm-dd", "yyyymmdd" };
 static const uint16_t    tau_values[]  = { 60, 120, 300, 600, 1200, 2400, 3600 };
@@ -535,6 +536,9 @@ static void edit_value(int d)
             edit.pps_offset_ns = v > 999999 ? 999999 : v < -999999 ? -999999 : v;
             break;
         }
+        case I_PPS_FMT:
+            edit.pps_format = edit.pps_format == PPS_FORMAT_PPS ? PPS_FORMAT_IRIG_H : PPS_FORMAT_PPS;
+            break;
         case I_TAU:
             edit.tau_max_s = tau_values[wrap(index_of_u16(tau_values, COUNT(tau_values), edit.tau_max_s) + d, COUNT(tau_values))];
             break;
@@ -583,6 +587,7 @@ static void draw_menu(void)
         case I_DATE:     snprintf(r1, sizeof(r1), "%s", date_names[s->date_format % 6]); break;
         case I_CONTRAST: snprintf(r1, sizeof(r1), "%u%%", s->contrast); break;
         case I_PPS_OFS:  snprintf(r1, sizeof(r1), "%ldns", (long)s->pps_offset_ns); break;
+        case I_PPS_FMT:  snprintf(r1, sizeof(r1), "%s", s->pps_format == PPS_FORMAT_IRIG_H ? "IRIG-H" : "PPS"); break;
         case I_TAU:      snprintf(r1, sizeof(r1), "%us", s->tau_max_s); break;
         case I_BAUD:
             if (!editing && gnss_baud_actual() != s->gps_baud) {
