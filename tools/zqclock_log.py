@@ -63,10 +63,20 @@ then closed as well). Values: "2000:62000:10000" (start:stop:step),
 "2000,12000,22000", or "hold" for a free-running stretch at the PWM the
 loop left. Interrupting the script during the sweep closes the loop.
 
+--save-settings FILE writes the unit's settings (sentence 99) to a text
+file, one KEY=VALUE line each, with the unit, firmware and time as
+comments; lines starting with # are notes and may be added. The
+calibration is not included. --load-settings FILE sets them again: only
+values that differ, GB last (the host port follows it, the script then
+uses the new rate), and checks the result; settings missing from the file
+stay as they are. Exit status 0 if the unit then matches the file.
+
 Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600] [--query] [-o status.csv]
        zqclock_log.py /dev/ttyUSB0 --cmd LOOP,MANUAL
        zqclock_log.py /dev/ttyUSB0 --cmd RECAL --yes
        zqclock_log.py /dev/ttyUSB0 --cmd SET,PF,IRIGH
+       zqclock_log.py /dev/ttyUSB0 --save-settings unit.txt
+       zqclock_log.py /dev/ttyUSB0 --load-settings unit.txt
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep 2000:62000:10000
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep hold --dwell 86400
        zqclock_log.py --evaluate status.csv [more.csv ...]
@@ -77,6 +87,7 @@ Requires pyserial for logging (not for --selftest).
 import argparse
 import csv
 import datetime
+import re
 import sys
 from functools import reduce
 
@@ -129,8 +140,32 @@ def command(text: str) -> bytes:
     return ("$%s*%s\r\n" % (body, checksum(body))).encode("ascii")
 
 
-def run_command(port, text: str, yes: bool, timeout_s: float = 3.0) -> int:
-    """Sends a command, waits for its reply (98); confirms RECAL/RESET if asked."""
+def read_sentences(port, wanted, timeout_s):
+    """Reads lines until every text id in `wanted` (a dict id -> number of
+    parts) has been seen; returns {id: merged values} or None on timeout."""
+    import time
+    seen, values = {}, {}
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        raw = port.readline()
+        start = raw.find(b"$ZQTXT,")
+        if start < 0:
+            continue
+        line = raw[start:].decode("ascii", errors="replace").strip()
+        parsed = parse_zqtxt(line)
+        if not parsed or parsed[0] not in wanted:
+            continue
+        tid, vals = parsed
+        part = line.split(",")[2]
+        seen.setdefault(tid, set()).add(part)
+        values.setdefault(tid, {}).update(vals)
+        if all(len(seen.get(t, ())) >= n for t, n in wanted.items()):
+            return values
+    return None
+
+
+def exchange(port, text: str, timeout_s: float = 3.0):
+    """Sends one command and returns its reply (dict from sentence 98), or None."""
     import time
     word = text.split(",")[0].upper()
     port.write(command(text))
@@ -139,9 +174,16 @@ def run_command(port, text: str, yes: bool, timeout_s: float = 3.0) -> int:
         raw = port.readline()
         start = raw.find(b"$ZQTXT,")
         parsed = parse_zqtxt(raw[start:].decode("ascii", errors="replace")) if start >= 0 else None
-        if not parsed or parsed[0] != 98 or parsed[1].get("CMD") != word[:8]:
-            continue
-        reply = parsed[1]
+        if parsed and parsed[0] == 98 and parsed[1].get("CMD") == word[:8]:
+            return parsed[1]
+    return None
+
+
+def run_command(port, text: str, yes: bool, timeout_s: float = 3.0) -> int:
+    """Sends a command, waits for its reply (98); confirms RECAL/RESET if asked."""
+    word = text.split(",")[0].upper()
+    reply = exchange(port, text, timeout_s)
+    if reply is not None:
         print("reply: " + ";".join("%s=%s" % kv for kv in reply.items()))
         if "CONF" in reply:
             if not yes:
@@ -151,6 +193,100 @@ def run_command(port, text: str, yes: bool, timeout_s: float = 3.0) -> int:
         return 0 if reply.get("OK") == "1" else 1
     print("no reply", file=sys.stderr)
     return 1
+
+
+# ---------------------------------------------------------------- settings file
+
+def read_unit(port, timeout_s=5.0):
+    """Identification (90) and settings (99, both parts) of the unit, by query."""
+    port.write(id_query())
+    port.write(settings_query())
+    got = read_sentences(port, {90: 1, 99: 2}, timeout_s)
+    if got is None or got[90].get("ID") != SIGNATURE:
+        return None, None
+    return got[90], got[99]
+
+
+def format_settings(ident, settings, saved_utc):
+    """The settings file: comments, then KEY=VALUE in the order of sentence 99."""
+    lines = ["# zqclock settings (tools/zqclock_log.py --save-settings)",
+             "# unit %s, firmware %s, saved %s" % (ident.get("UID", "?"), ident.get("FW", "?"), saved_utc),
+             "# restore with: tools/zqclock_log.py <port> --load-settings <this file>",
+             "# keys and values as in status sentence 99 (doc/firmware.md); the",
+             "# calibration is not included, it belongs to the unit"]
+    lines += ["%s=%s" % kv for kv in settings.items()]
+    return "\n".join(lines) + "\n"
+
+
+def parse_settings(text):
+    """{key: value} from a settings file; raises ValueError on a malformed line."""
+    settings = {}
+    for n, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        key, sep, value = line.partition("=")
+        key, value = key.strip(), value.strip()
+        if not sep or not re.fullmatch(r"[A-Z]{2}", key) or not re.fullmatch(r"[A-Za-z0-9/.+-]{1,12}", value):
+            raise ValueError("line %d: %r is not KEY=VALUE" % (n, line))
+        if key in settings:
+            raise ValueError("line %d: %s given twice" % (n, key))
+        settings[key] = value
+    return settings
+
+
+def save_settings(port, path) -> int:
+    ident, settings = read_unit(port)
+    if settings is None:
+        print("no answer from a zqclock unit", file=sys.stderr)
+        return 1
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with open(path, "w") as f:
+        f.write(format_settings(ident, settings, now))
+    print("saved %d settings of unit %s to %s" % (len(settings), ident.get("UID"), path))
+    return 0
+
+
+def load_settings(port, path, log=print, timeout_s=5.0) -> int:
+    """Sets what differs (GB last, as the host port follows it), then checks."""
+    with open(path) as f:
+        text = f.read()
+    wanted = parse_settings(text)
+    m = re.search(r"^# unit (\S+),", text, re.M)
+    ident, current = read_unit(port, timeout_s)
+    if current is None:
+        log("no answer from a zqclock unit")
+        return 1
+    if m and m.group(1) != ident.get("UID"):
+        log("note: the file was saved from unit %s, this is unit %s" % (m.group(1), ident.get("UID")))
+    for key in current:
+        if key not in wanted:
+            log("%s not in the file: left at %s" % (key, current[key]))
+    todo = [k for k in wanted if current.get(k) != wanted[k] and k != "GB"]
+    if "GB" in wanted and current.get("GB") != wanted["GB"]:
+        todo.append("GB")
+    failed = 0
+    for key in todo:
+        reply = exchange(port, "SET,%s,%s" % (key, wanted[key]))
+        if reply is None or reply.get("OK") != "1":
+            log("SET %s=%s failed: %s" % (key, wanted[key], "no reply" if reply is None else
+                                          ";".join("%s=%s" % kv for kv in reply.items())))
+            failed += 1
+            continue
+        log("set %s=%s (was %s)" % (key, wanted[key], current.get(key, "unknown")))
+        if key == "GB":
+            port.baudrate = int(wanted["GB"])  # the unit's host port now runs at this rate
+            port.reset_input_buffer()
+    if not todo:
+        log("nothing to change")
+    _, now = read_unit(port, timeout_s)
+    if now is None:
+        log("no answer after the changes")
+        return 1
+    wrong = [k for k in wanted if k in now and now[k] != wanted[k]]
+    for k in wrong:
+        log("%s is %s, not %s" % (k, now[k], wanted[k]))
+    return 1 if failed or wrong else 0
 
 
 class Monitor:
@@ -609,7 +745,7 @@ def selftest() -> int:
           and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode()
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
     print("selftest", "OK" if ok else "FAILED", records)
-    return (0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_sweep()
+    return (0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_sweep() | selftest_settings()
 
 
 class FakePort:
@@ -662,6 +798,122 @@ def selftest_command() -> int:
             checks["timeout"] = run_command(p, "LOOP,AUTO", False, 0.2) == 1
     bad = [k for k, v in checks.items() if not v]
     print("selftest command", "OK" if not bad else "FAILED: %s" % bad)
+    return 1 if bad else 0
+
+
+class FakeUnit:
+    """Answers queries and SET like the firmware, at its own baud rate."""
+
+    ALLOWED = {"UO": None, "DF": {"dd/mm/yy", "mm/dd/yy", "yy/mm/dd", "dd.mm.yy", "yy-mm-dd", "yyyymmdd"},
+               "CT": None, "PO": None, "PF": {"10", "100", "200", "500", "IRIGH"},
+               "TM": {"60", "120", "300", "600", "1200", "2400", "3600"},
+               "GB": {"9600", "19200", "38400", "57600", "115200"}, "SO": {"0", "1"},
+               "QM": {"AUTO", "OFF"}, "RM": {"GNSS", "PPS"}, "GT": {"AUTO", "LISTEN"}}
+
+    def __init__(self, uid="3A7F21C4"):
+        self.uid = uid
+        self.settings = {"UO": "0", "DF": "yy-mm-dd", "CT": "80", "PO": "0", "PF": "100",
+                         "TM": "300", "GB": "9600", "SO": "1", "QM": "AUTO", "RM": "GNSS", "GT": "AUTO"}
+        self.unit_baud = 9600
+        self.baudrate = 9600  # the host side, set by load_settings
+        self.out = []
+        self.sets = []
+
+    def _txt(self, total, part, tid, text):
+        body = "ZQTXT,%02d,%02d,%02d,%s" % (total, part, tid, text)
+        return ("$%s*%s\r\n" % (body, checksum(body))).encode("ascii")
+
+    def _emit(self, line):
+        # what the host reads: garbage unless both sides use the same rate
+        self.out.append(line if self.baudrate == self.unit_baud else b"\xff\x00\xfe\r\n")
+
+    def write(self, data):
+        if self.baudrate != self.unit_baud:
+            return  # the unit does not understand it
+        body = data.decode("ascii").strip()[1:].split("*")[0]
+        f = body.split(",")
+        keys = list(self.settings)
+        if body == "CCZQQ,TXT":
+            self._emit(self._txt(1, 1, 90, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=%s;CK=70" % self.uid))
+        elif body == "CCZQQ,CFG":
+            for part, ks in ((1, keys[:5]), (2, keys[5:])):
+                self._emit(self._txt(2, part, 99, ";".join("%s=%s" % (k, self.settings[k]) for k in ks)))
+        elif f[:2] == ["ZQCMD", "SET"] and len(f) == 4:
+            key, value = f[2], f[3]
+            self.sets.append((key, value))
+            if key not in self.ALLOWED:
+                self._emit(self._txt(1, 1, 98, "CMD=SET;ERR=KEY"))
+            elif self.ALLOWED[key] is not None and value not in self.ALLOWED[key]:
+                self._emit(self._txt(1, 1, 98, "CMD=SET;ERR=ARG"))
+            else:
+                self.settings[key] = value
+                self._emit(self._txt(1, 1, 98, "CMD=SET;OK=1"))
+                if key == "GB":
+                    self.unit_baud = int(value)  # after the reply, like the firmware
+
+    def readline(self):
+        return self.out.pop(0) if self.out else b""
+
+    def reset_input_buffer(self):
+        self.out = []
+
+
+def selftest_settings() -> int:
+    import os
+    import tempfile
+    checks = {}
+    quiet = lambda s: None
+    with tempfile.TemporaryDirectory() as d:
+        path = os.path.join(d, "unit.txt")
+        unit = FakeUnit()
+        unit.settings.update({"PF": "IRIGH", "TM": "1200", "GB": "38400", "GT": "LISTEN"})
+        unit.unit_baud = unit.baudrate = 38400
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            checks["save"] = save_settings(unit, path) == 0
+        text = open(path).read()
+        checks["file"] = ("PF=IRIGH\n" in text and "GB=38400\n" in text and "# unit 3A7F21C4," in text
+                          and list(parse_settings(text)) == list(unit.settings))
+        saved = dict(unit.settings)
+
+        # Another unit at defaults and 9600: everything that differs is set, GB last
+        other = FakeUnit(uid="0000BEEF")
+        notes = []
+        checks["load"] = load_settings(other, path, log=notes.append) == 0
+        checks["values"] = other.settings == saved
+        checks["only differences, GB last"] = ([k for k, _ in other.sets] == ["PF", "TM", "GT", "GB"])
+        checks["follows baud"] = other.baudrate == 38400
+        checks["other unit noted"] = any("0000BEEF" in n for n in notes)
+
+        # Loading again changes nothing
+        other.sets = []
+        checks["idempotent"] = load_settings(other, path, log=quiet) == 0 and other.sets == []
+
+        # A rejected value and an unknown key: reported, the rest is set, exit 1
+        with open(path, "a") as f:
+            f.write("# a note of the user\nXY=1\n")
+        text = open(path).read().replace("TM=1200", "TM=1000")
+        open(path, "w").write(text)
+        third = FakeUnit()
+        notes = []
+        checks["errors"] = (load_settings(third, path, log=notes.append) == 1 and third.settings["PF"] == "IRIGH"
+                            and any("TM=1000" in n for n in notes) and any("XY=1" in n for n in notes))
+
+    for bad in ("TM 600", "tm=600", "TM=", "TM=600\nTM=300", "PF=IRIG H"):
+        try:
+            parse_settings(bad)
+            checks["rejects %r" % bad] = False
+        except ValueError:
+            pass
+    checks["comments"] = parse_settings("# x\n\n  TM=600  \nUO=+2\n") == {"TM": "600", "UO": "+2"}
+
+    silent = FakeUnit()
+    silent.write = lambda data: None
+    checks["no unit"] = load_settings(silent, os.devnull, log=quiet, timeout_s=0.2) == 1
+
+    bad = [k for k, v in checks.items() if not v]
+    print("selftest settings", "OK" if not bad else "FAILED: %s" % bad)
     return 1 if bad else 0
 
 
@@ -837,6 +1089,8 @@ def main() -> int:
     ap.add_argument("--evaluate", nargs="+", metavar="CSV", help="evaluate logged CSV files")
     ap.add_argument("--cmd", metavar="COMMAND", help='send a command, e.g. "LOOP,MANUAL", and print the reply')
     ap.add_argument("--yes", action="store_true", help="confirm RECAL/RESET at once")
+    ap.add_argument("--save-settings", metavar="FILE", help="write the unit's settings to FILE")
+    ap.add_argument("--load-settings", metavar="FILE", help="set the unit's settings from FILE")
     ap.add_argument("--sweep", metavar="PWM", help='while logging: open the loop and set these PWM values, '
                     '"start:stop:step", "a,b,c" or "hold"; then close the loop and exit')
     ap.add_argument("--dwell", type=int, default=300, metavar="S", help="seconds per sweep value (default 300)")
@@ -865,6 +1119,17 @@ def main() -> int:
     if args.cmd:
         with serial.Serial(args.port, args.baud, timeout=0.5) as port:
             return run_command(port, args.cmd, args.yes)
+    if args.save_settings:
+        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+            return save_settings(port, args.save_settings)
+    if args.load_settings:
+        try:
+            with open(args.load_settings) as f:
+                parse_settings(f.read())  # check the file before touching the unit
+        except (OSError, ValueError) as e:
+            ap.error("--load-settings: %s" % e)
+        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+            return load_settings(port, args.load_settings, log=lambda s: print(s, file=sys.stderr))
 
     out = sys.stdout if args.output == "-" else open(args.output, "a", newline="")
     writer = csv.DictWriter(out, fieldnames=COLUMNS, extrasaction="ignore")

@@ -31,7 +31,8 @@ which the firmware uses for its own status sentences.
 - **Listen-only receiver connection**, e.g. behind a serial splitter.
 - **Status output** on the host port as standard NMEA `$ZQTXT` sentences,
   with an identification sentence, the settings, and queries for both; a
-  CSV logger with an evaluation of the logs is included
+  CSV logger with an evaluation of the logs, saving and restoring of the
+  settings in a text file, and an EFC sweep is included
   (`tools/zqclock_log.py`).
 - **Commands on the host port** (`$ZQCMD`): every setting, loop
   open/closed, EFC value, recalibration and factory reset (the last two

@@ -320,7 +320,11 @@ so a script waits for each reply before sending the next line.
 `tools/zqclock_log.py <port> --cmd LOOP,MANUAL` sends a command with the
 checksum and prints the reply; `--cmd RECAL --yes` confirms with the
 token at once. `--sweep` runs an EFC sweep while logging (see
-`doc/characterisation.md`).
+`doc/characterisation.md`). `--save-settings unit.txt` writes all
+settings to a text file (`KEY=VALUE` as in sentence 99, with unit,
+firmware and time as comments, without the calibration);
+`--load-settings unit.txt` sets the values that differ, `GB` last, and
+checks the result, so a documented configuration can be restored.
 
 The sentences are inserted between receiver sentences, never inside one,
 and only as a whole. At 9600 baud the port carries the receiver's own output

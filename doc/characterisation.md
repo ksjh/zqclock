@@ -27,6 +27,15 @@ second counter `C`, so one file can hold several runs.
 
 The status output must be on (Advanced > `Status`, default on).
 
+Keep the settings of each measurement with its log:
+
+```sh
+python3 tools/zqclock_log.py /dev/ttyUSB0 --save-settings unit-settings.txt
+```
+
+`--load-settings unit-settings.txt` sets them again later, e.g. after a
+factory reset or on another unit.
+
 To look at a log:
 
 ```sh
@@ -52,7 +61,7 @@ flashed zqclock, the first start also includes the calibration from a
 cold OCXO, which is worth sending as well; the receiver's time to first
 fix is included in both. To repeat that first start later, do a factory
 reset (Advanced > `Reset`) before switching the unit off for the 3 hours,
-and note `PPS ofs` first if it was set.
+after saving the settings (see above) if any were changed.
 
 ## 2. EFC curve (manual EFC)
 
