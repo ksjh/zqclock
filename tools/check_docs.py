@@ -19,6 +19,7 @@ Checks:
   4. Every repository path mentioned in a text file exists: Markdown links,
      backticked paths in Markdown, and paths starting with src/, doc/,
      tools/, test/, lib/, cmake/ (or core/, hw/, app/ below src/) anywhere.
+     Paths in other repositories are written owner/repo:path and skipped.
   5. Every menu label appears in backticks in at least one Markdown file.
 
 Usage: tools/check_docs.py [build-test directory, default build-test]
@@ -163,9 +164,10 @@ def check_paths(path, text):
                 candidates.append((m.start(), m.group(1)))
         for m in re.finditer(r"`([\w./-]*\.(?:md|c|h|py|ld|txt|yml|s|cfg|json|jpg|png))`", text):  # `file`
             candidates.append((m.start(), m.group(1)))
-    for m in re.finditer(r"(?<![\w./-])((?:src|doc|tools|test|lib|cmake)/[\w./-]*[\w/])", text):
+    # (a path after "owner/repo:" is in another repository and not checked)
+    for m in re.finditer(r"(?<![\w./:-])((?:src|doc|tools|test|lib|cmake)/[\w./-]*[\w/])", text):
         candidates.append((m.start(), m.group(1)))
-    for m in re.finditer(r"(?<![\w./-])((?:core|hw|app)/\w+\.[ch])\b", text):
+    for m in re.finditer(r"(?<![\w./:-])((?:core|hw|app)/\w+\.[ch])\b", text):
         candidates.append((m.start(), "src/" + m.group(1)))
     seen = set()
     for pos, p in candidates:

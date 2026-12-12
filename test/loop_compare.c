@@ -5,7 +5,8 @@
  * "Fredzo" and "Dankar"), all driving the same OCXO simulation with the
  * same seeds.
  *
- * The heuristics are ported from src/int.c and src/menu.c of that fork:
+ * The heuristics are ported from ksjh/gpsdo-fw:src/int.c and
+ * ksjh/gpsdo-fw:src/menu.c:
  * per-second count error against 70e6 (glitches beyond +-2000 ignored),
  * 70 s warm-up without correction, a 128 s running average for Eric-H, the
  * PPS output aligned once when the 128 s average is 0.00 ppb and re-aligned

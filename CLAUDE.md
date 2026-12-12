@@ -38,8 +38,10 @@ and update every place that describes the old state, including examples
 with checksums. Then run `tools/check_docs.py`: it finds the documents by
 itself and checks what can be checked mechanically (example sentences and
 checksums, the key lists of every sentence description, logger columns,
-paths, menu labels in backticks). Prose statements (behaviour, figures,
-reasons) are not covered by it and need reading.
+paths, menu labels in backticks). It reads tracked files only, so run it
+after `git add`. Paths in other repositories are written `owner/repo:path`.
+Prose statements (behaviour, figures, reasons) are not covered by it and
+need reading.
 
 Status protocol rules: keys are unique across all sentences, the text of
 a TXT sentence is at most 61 characters (tests check the worst case), and

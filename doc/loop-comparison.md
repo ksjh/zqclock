@@ -16,7 +16,8 @@ Reproduce: build the host tests (70 MHz) and run `build-test/loop_compare 4`
   calibration with 3 % K error and 20 PWM steps offset is used), then the
   PI loop with the default settings (tau 60 → 300 s), optionally with qErr
   correction. A failed calibration is started again, as the firmware does.
-- **Earlier firmware**, ported from its `int.c` and `menu.c`: per-second
+- **Earlier firmware**, ported from `ksjh/gpsdo-fw:src/int.c` and
+  `ksjh/gpsdo-fw:src/menu.c`: per-second
   count error against 70e6 (beyond ±2000 ignored), 70 s warm-up without
   correction, Eric-H on the 128 s running average with factor 300, Fredzo
   and Dankar on the per-second error (squared above a few ticks) with
