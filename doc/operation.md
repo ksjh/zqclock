@@ -51,9 +51,11 @@ the PPS-only mode; there, checking the PPS source is up to the user.
 ## First start (no calibration stored)
 
 1. **Power-up:** the time screen appears; `NO 10MHz / OCXO?` means the
-   OCXO's 10 MHz does not reach the MCU. The LED toggles with every PPS
-   output edge (0.5 Hz) from the start, but that PPS is free-running and
-   not yet aligned to anything.
+   OCXO's 10 MHz does not reach the MCU. The unit has no status LEDs of
+   its own: the display and the status output are the indicators. (The
+   Bluepill board's LED, PC13, toggles with every PPS output edge, 0.5 Hz,
+   from the start, but it is only visible with the case open; that PPS is
+   free-running and not yet aligned to anything.)
 2. **Waiting for GPS:** `NoFix`, then `No PPS` or `GPS ok`. How long the
    receiver needs for its first fix depends on the receiver and on how
    long it was off (from under a minute to several minutes).
@@ -96,7 +98,8 @@ GPS") shortens the calibration to the warm case; it is not required.
 5. **Locked** (`L`): the time constant has reached `Tau max` and the time
    error is below 100 ns (averaged over about 16 s); above 200 ns the loop
    falls back to `T` with a shorter time constant. The frequency lock
-   output (PA1) is active in `L`.
+   output PA1 is active in `L`; it is an internal pin, not connected on a
+   stock unit (see "Lock outputs" below).
 
 Simulated time from "GPS ok" to the first `L` (mean of eight runs):
 
@@ -126,8 +129,19 @@ warm up is one of the things the characterisation is meant to find out.
 | `M` | set by hand | free-running |
 
 A user of the PPS (a PTP grandmaster, a counter) should check for `L`,
-via PA1 or `S=L` in the status output, and decide for itself whether `H`
-is still good enough. The constant delay of the PPS output path is
+via `S=L` in the status output (or PA1, if it has been brought out), and
+decide for itself whether `H` is still good enough.
+
+### Lock outputs
+
+PA0 (GPS lock: fix and PPS present) and PA1 (frequency lock: state `L`)
+are driven by the firmware, active low, but on a stock unit they are
+internal Bluepill pins without any connection: there are no lock LEDs,
+and most units will not have any. They can optionally be brought out, to
+LEDs (with a series resistor, from 3.3 V, since the outputs are active
+low) or to a host that needs the lock state as a level (see "Required
+hardware modification" in `doc/firmware.md`). Without them, the lock
+state is on the display and in the status output. The constant delay of the PPS output path is
 compensated with Advanced > `PPS ofs` (measure against the receiver's PPS
 or a reference once the unit is locked).
 

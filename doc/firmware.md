@@ -48,7 +48,9 @@ used: `doc/operation.md`. In short:
    (1 no PPS, 2 no response, 3 out of range, 4 no convergence,
    5 warm-up timeout, 6 noisy, 7 EFC not settling); it then retries.
 4. PLL: state A (acquire), T (tracking), L (locked) plus the time error;
-   H (holdover) plus its duration, since the last time error is stale. The frequency lock output (PA1) is active in L.
+   H (holdover) plus its duration, since the last time error is stale. The frequency lock output (PA1) is active in L
+   (an internal pin, not connected on a stock unit; see the table under
+   "Required hardware modification").
    The loop sees the time error through a low-pass with a tenth of its
    time constant (6 s at 60 s, 30 s at 300 s), so the noise of the GPS
    PPS does not reach the EFC second by second. Before it aligns the PPS
@@ -338,7 +340,7 @@ SMA (the node that leads to PA8, 3.3 V logic) and set Advanced > Ref to
   GPS screens stay empty. The wait screen shows "PPS ok" / "No PPS".
 - No u-blox probing, no qErr correction, and no periodic UART restarts
   for lack of sentences (the host port stays undisturbed).
-- The GPS lock output PA0 means "PPS present" in this mode.
+- The GPS lock output PA0 (if brought out) means "PPS present" in this mode.
 - Status: sentence 92 carries `RF=P`; ZQTXT output on the host port works
   as usual.
 - The firmware cannot check whether the PPS source is itself
@@ -477,6 +479,13 @@ signal for this is accessible on the stock device either:
 | Frequency lock | PA1, active low | lock state as a level, e.g. for a grandmaster host or an LED | optional |
 | GPS lock | PA0, active low | fix and PPS present, LED | optional |
 
+On a stock unit none of these pins is connected: there are no lock LEDs,
+and the stock firmware does not drive PA0/PA1 at all. The lock outputs
+are an optional addition that most units will not have; the lock state
+is always on the display and in the status output. The Bluepill's own
+LED (PC13) only shows the PPS output edges and is visible only with the
+case open.
+
 ## System clock: 70 MHz or 100 MHz
 
 The firmware is built for one system clock (`src/core/clock.h`):
@@ -551,7 +560,8 @@ settings, so a recalibration is not needed.
 ## First test
 
 1. Flash `zqclock.bin`, without OCXO lock expectations: the display should
-   show the time screen, the LED should blink at 0.5 Hz (toggles per edge).
+   show the time screen; with the case open, the Bluepill's LED (PC13)
+   should blink at 0.5 Hz (it toggles with each PPS output edge).
 2. Scope: PB1 (PPS out) 100 ms pulses at 1 Hz; PA9 PWM ~1.07 kHz
    (1.53 kHz in the 100 MHz build), swinging 0–5 V (open-drain with the
    board's pull-up).

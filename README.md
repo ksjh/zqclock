@@ -64,7 +64,9 @@ OCXO, appears on **PB1**, which the stock device does not bring out (its
 PPS socket carries the GNSS module's own PPS). Bring PB1 out to its own
 connector, at least through a series resistor of about 33 Ω; for
 50 Ω loads use a buffer. Further optional signals: host UART (PA2 TX,
-PA3 RX, 3.3 V, not 5 V tolerant) and the lock outputs PA0/PA1. Details:
+PA3 RX, 3.3 V, not 5 V tolerant) and the lock outputs PA0/PA1 (not
+connected on a stock unit, which has no lock LEDs; the lock state is on
+the display and in the status output). Details:
 `doc/firmware.md`, sections "Required hardware modification" and
 "Hardware assumptions to check".
 
