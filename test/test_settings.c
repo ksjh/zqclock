@@ -98,7 +98,16 @@ int main(void)
     s.gps_baud     = 1234;
     s.pps_format   = 7;
     CHECK(settings_sanitize(&s));
-    CHECK_EQ_INT(s.pps_format, PPS_FORMAT_PPS);
+    CHECK_EQ_INT(s.pps_format, PPS_FORMAT_100MS);
+    s.pps_format = PPS_FORMAT_500MS; // the highest code is valid
+    CHECK(!settings_sanitize(&s));
+    s.pps_format = PPS_FORMAT_100MS;
+    CHECK_EQ_INT(settings_pps_width_ms(PPS_FORMAT_10MS), 10);
+    CHECK_EQ_INT(settings_pps_width_ms(PPS_FORMAT_100MS), 100);
+    CHECK_EQ_INT(settings_pps_width_ms(PPS_FORMAT_200MS), 200);
+    CHECK_EQ_INT(settings_pps_width_ms(PPS_FORMAT_500MS), 500);
+    CHECK_EQ_INT(settings_pps_width_ms(PPS_FORMAT_IRIG_H), 100);
+    CHECK_EQ_INT(d.pps_format, PPS_FORMAT_100MS);
     CHECK_EQ_INT(s.contrast, d.contrast);
     CHECK_EQ_INT(s.utc_offset_h, d.utc_offset_h);
     CHECK_EQ_INT(s.gps_baud, 9600);

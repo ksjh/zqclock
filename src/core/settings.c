@@ -19,7 +19,17 @@ void settings_defaults(settings_t* s)
     s->qerr_mode     = QERR_MODE_AUTO;
     s->ref_mode      = REF_GNSS;
     s->gnss_tx       = GNSS_TX_AUTO;
-    s->pps_format    = PPS_FORMAT_PPS;
+    s->pps_format    = PPS_FORMAT_100MS;
+}
+
+uint16_t settings_pps_width_ms(uint8_t pps_format)
+{
+    switch (pps_format) {
+        case PPS_FORMAT_10MS:  return 10;
+        case PPS_FORMAT_200MS: return 200;
+        case PPS_FORMAT_500MS: return 500;
+        default:               return 100; // 100 ms, and IRIG-H outside the code
+    }
 }
 
 bool settings_sanitize(settings_t* s)
@@ -44,7 +54,7 @@ bool settings_sanitize(settings_t* s)
     FIX(s->qerr_mode <= QERR_MODE_OFF, qerr_mode);
     FIX(s->ref_mode <= REF_PPS, ref_mode);
     FIX(s->gnss_tx <= GNSS_TX_OFF, gnss_tx);
-    FIX(s->pps_format <= PPS_FORMAT_IRIG_H, pps_format);
+    FIX(s->pps_format <= PPS_FORMAT_500MS, pps_format);
     if (s->cal_valid && s->k_e15 == 0) {
         s->cal_valid = 0;
         changed      = true;

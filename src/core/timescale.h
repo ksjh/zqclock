@@ -92,8 +92,8 @@ ts_arm_t ts_arm_plan(uint32_t t);
 /*
  * Output edges per second: a list of (offset from the second boundary,
  * level) in increasing offset order, the first one at offset 0 rising (the
- * on-time edge). PPS: rise at 0, fall at 100 ms; pulse-width codes such as
- * IRIG-H differ only in the list.
+ * on-time edge). PPS: rise at 0, fall after the pulse width (100 ms by
+ * default); pulse-width codes such as IRIG-H differ only in the list.
  *
  * ts_schedule_next() picks the next edge to arm: the following entry of
  * the list, or, after the last one, the first entry of the next second,

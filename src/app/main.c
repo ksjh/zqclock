@@ -102,6 +102,7 @@ void app_settings_changed(void)
     settings_sanitize(&app.settings);
     timebase_set_contrast(app.settings.contrast);
     timebase_set_output_offset(pps_offset_ticks());
+    timebase_set_pulse_default_ms(settings_pps_width_ms(app.settings.pps_format));
     gnss_set_display(app.settings.utc_offset_h, app.settings.date_format);
     gnss_set_qerr_mode(app.settings.qerr_mode);
     gnss_set_pps_only(app.settings.ref_mode == REF_PPS);
@@ -545,6 +546,7 @@ int main(void)
     app.pwm  = app.settings.pwm0;
     timebase_init(app.pwm, app.settings.contrast);
     timebase_set_output_offset(pps_offset_ticks());
+    timebase_set_pulse_default_ms(settings_pps_width_ms(app.settings.pps_format));
     gnss_init(app.settings.gps_baud);
     gnss_set_display(app.settings.utc_offset_h, app.settings.date_format);
     gnss_set_qerr_mode(app.settings.qerr_mode);

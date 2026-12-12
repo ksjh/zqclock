@@ -3,7 +3,7 @@
 #include "board.h"
 #include "system.h"
 
-#define PULSE_MS 100u
+#define PULSE_MS 100u // until timebase_set_pulse_default_ms
 
 // Output compare modes (OCxM)
 #define OCM_FROZEN          0u
@@ -20,7 +20,8 @@ static volatile int32_t  output_offset; // ticks from boundary to output edge
 static volatile uint32_t edge_count;
 static ts_next_t         armed;         // edge being armed by TIM2 CH1
 static volatile uint32_t width_edge;    // on-time edge the width below belongs to
-static volatile uint16_t width_ms;      // its pulse width (otherwise PULSE_MS)
+static volatile uint16_t width_ms;      // its pulse width
+static volatile uint16_t default_ms = PULSE_MS; // width of all other pulses
 
 static volatile ts_raw_t capture;
 static volatile uint32_t capture_seq;
@@ -149,7 +150,7 @@ void TIM2_IRQHandler(void)
         // Width of this second's pulse: as requested for exactly this edge,
         // otherwise the plain PPS pulse. Read before its falling edge is
         // scheduled below.
-        ts_pattern_pps(&pattern, width_edge == edge_count ? width_ms : PULSE_MS);
+        ts_pattern_pps(&pattern, width_edge == edge_count ? width_ms : default_ms);
     }
     sched.index++;
     schedule_next();
@@ -217,6 +218,8 @@ void timebase_set_contrast(uint8_t percent) { TIM1->CCR3 = contrast_ccr(percent)
 void timebase_set_output_offset(int32_t ticks) { output_offset = ticks; }
 
 uint32_t timebase_edge_count(void) { return edge_count; }
+
+void timebase_set_pulse_default_ms(uint16_t ms) { default_ms = ms; }
 
 void timebase_set_pulse_ms(uint32_t edge, uint16_t ms)
 {

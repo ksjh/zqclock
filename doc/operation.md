@@ -164,10 +164,11 @@ or a reference once the unit is locked).
 - **Settings worth knowing:** `Tau max` (300 s by default; longer is
   better for the 10 MHz between 10 and 10000 s but lets the PPS wander
   more, see `doc/loop-comparison.md`), `PPS ofs`, `GPS bd`, `Ref`, and
-  `PPS out` = `IRIG-H` for the IRIG-H time code on the PPS output (the
-  rising edge stays the PPS; the code is sent only in `T`, `L` and `H`,
-  otherwise plain PPS pulses; see "IRIG-H on the PPS output" in
-  `doc/firmware.md`).
+  `PPS out`: the pulse width of the PPS output (10, 100, 200 or 500 ms;
+  100 ms by default, which suits most devices since they use only the
+  rising edge) or `IRIG-H` for the IRIG-H time code (the rising edge stays
+  the PPS; the code is sent only in `T`, `L` and `H`, otherwise 100 ms
+  pulses; see "IRIG-H on the PPS output" in `doc/firmware.md`).
 
 ## When to recalibrate
 

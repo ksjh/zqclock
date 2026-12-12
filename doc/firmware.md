@@ -124,7 +124,7 @@ discards an edit in progress.
 | Main | `Advanced` | Opens the second level |
 | Main | `Exit` | Back to the status screens |
 | Advanced | `PPS ofs` | PPS output offset in ns, for cable and input delays (turned quickly: 10 ns per detent) |
-| Advanced | `PPS out` | PPS output format: `PPS` (100 ms pulses, default) or `IRIG-H` (see "IRIG-H on the PPS output") |
+| Advanced | `PPS out` | PPS output format: pulse width `10 ms`, `100 ms` (default), `200 ms` or `500 ms`, or `IRIG-H` (see "IRIG-H on the PPS output"); every pulse starts on the second |
 | Advanced | `Tau max` | Final loop time constant |
 | Advanced | `GPS bd` | Baud rate of the receiver and host ports; shows the rate in use with an asterisk (`9600*`) if the receiver talks at another rate (see "Receiver baud rate") |
 | Advanced | `Status` | ZQTXT status output on/off |
@@ -600,7 +600,7 @@ settings, so a recalibration is not needed.
    show the time screen; with the case open, the Bluepill's LED (PC13)
    should blink at 0.5 Hz (it toggles with each PPS output edge).
 2. Scope: PB1 (PPS out) 100 ms pulses at 1 Hz (both edges on the timer
-   tick, so the width is exactly 100 ms); PA9 PWM ~1.07 kHz
+   tick, so the width is exact; other widths with `PPS out`); PA9 PWM ~1.07 kHz
    (1.53 kHz in the 100 MHz build), swinging 0–5 V (open-drain with the
    board's pull-up).
 3. With GPS: "GPS ok" after the fix, then "Cal C..." – watch the PWM screen

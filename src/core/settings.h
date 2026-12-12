@@ -23,7 +23,15 @@
 enum { QERR_MODE_AUTO = 0, QERR_MODE_OFF = 1 };
 enum { REF_GNSS = 0, REF_PPS = 1 };
 enum { GNSS_TX_AUTO = 0, GNSS_TX_OFF = 1 };
-enum { PPS_FORMAT_PPS = 0, PPS_FORMAT_IRIG_H = 1 };
+// PPS output format; the codes are stored, so they keep their meaning (the
+// menu shows them in another order)
+enum {
+    PPS_FORMAT_100MS  = 0, // default
+    PPS_FORMAT_IRIG_H = 1, // IRIG-H time code (falls back to 100 ms pulses)
+    PPS_FORMAT_10MS   = 2,
+    PPS_FORMAT_200MS  = 3,
+    PPS_FORMAT_500MS  = 4,
+};
 
 typedef struct {
     // Calibration result
@@ -42,13 +50,17 @@ typedef struct {
     uint8_t  qerr_mode;      // u-blox TIM-TP qErr: 0 auto (configure, detect sign), 1 off
     uint8_t  ref_mode;       // reference: REF_GNSS (PPS valid with a fix) or REF_PPS (PPS only)
     uint8_t  gnss_tx;        // own commands to the receiver: GNSS_TX_AUTO, or GNSS_TX_OFF (listen only)
-    uint8_t  pps_format;     // PPS output: PPS_FORMAT_PPS (100 ms pulses) or PPS_FORMAT_IRIG_H
+    uint8_t  pps_format;     // PPS output: PPS_FORMAT_* (pulse width or IRIG-H)
 } settings_t;
 
 #define SETTINGS_HEADER_SIZE 16u // magic, sequence, version, length
 #define SETTINGS_RECORD_SIZE ((SETTINGS_HEADER_SIZE + sizeof(settings_t) + 4u + 3u) & ~3u)
 
 void settings_defaults(settings_t* s);
+
+// Width of the plain PPS pulse for a PPS_FORMAT_* value, in ms (IRIG-H:
+// 100, its width outside the time code)
+uint16_t settings_pps_width_ms(uint8_t pps_format);
 
 // Clamps out-of-range values to defaults; returns true if anything changed
 bool settings_sanitize(settings_t* s);

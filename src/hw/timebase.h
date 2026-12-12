@@ -11,7 +11,8 @@
  *       61 s at 70 MHz, 43 s at 100 MHz). The CH1
  *       compare interrupt arms each output edge, rising and falling, in the
  *       overflow period of the edge (see ts_arm_plan, ts_schedule_next), so
- *       both are placed to the tick; the pulse is 100 ms wide.
+ *       both are placed to the tick; the width is set per second
+ *       (default 100 ms).
  *
  * Local timescale: second boundaries every TS_TICKS_PER_SECOND ticks of TIM2:TIM3. The
  * output edge is a boundary plus the configured offset. TIM3 runs a few
@@ -47,8 +48,11 @@ uint32_t timebase_edge_count(void);
 
 // Pulse width for the on-time edge whose timebase_edge_count() value will be
 // `edge` (e.g. the current count + 1), for pulse-width codes such as IRIG-H.
-// Every other edge gets the plain 100 ms pulse. 1 <= ms <= 999.
+// Every other edge gets the default width. Widths from 2 ms (two TIM3
+// overflow periods, see ts_schedule_next) to 999 ms.
 void timebase_set_pulse_ms(uint32_t edge, uint16_t ms);
+// Default pulse width (100 ms at start-up); from the next unarmed pulse on
+void timebase_set_pulse_default_ms(uint16_t ms);
 
 // Stops the PPS output (low) and the capture after a clock failure; the
 // PWM outputs keep their duty cycle, so EFC and contrast stay as they were.

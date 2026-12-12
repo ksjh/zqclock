@@ -75,6 +75,9 @@ static const item_t level_advanced[] = { I_PPS_OFS, I_PPS_FMT, I_TAU, I_BAUD, I_
 static const char* const date_names[6] = { "dd/mm/yy", "mm/dd/yy", "yy/mm/dd", "dd.mm.yy", "yy-mm-dd", "yyyymmdd" };
 static const uint16_t    tau_values[]  = { 60, 120, 300, 600, 1200, 2400, 3600 };
 static const uint32_t    baud_values[] = { 9600, 19200, 38400, 57600, 115200 };
+// "PPS out" in menu order (the stored codes differ, see settings.h)
+static const uint8_t     pps_formats[] = { PPS_FORMAT_10MS, PPS_FORMAT_100MS, PPS_FORMAT_200MS, PPS_FORMAT_500MS,
+                                           PPS_FORMAT_IRIG_H };
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
@@ -503,6 +506,12 @@ static int index_of_u32(const uint32_t* v, int n, uint32_t x)
     return 0;
 }
 
+static int index_of_u8(const uint8_t* v, int n, uint8_t x)
+{
+    for (int i = 0; i < n; i++) if (v[i] == x) return i;
+    return 0;
+}
+
 static bool editable(item_t it)
 {
     if (it == I_EFC) {
@@ -537,7 +546,7 @@ static void edit_value(int d)
             break;
         }
         case I_PPS_FMT:
-            edit.pps_format = edit.pps_format == PPS_FORMAT_PPS ? PPS_FORMAT_IRIG_H : PPS_FORMAT_PPS;
+            edit.pps_format = pps_formats[wrap(index_of_u8(pps_formats, COUNT(pps_formats), edit.pps_format) + d, COUNT(pps_formats))];
             break;
         case I_TAU:
             edit.tau_max_s = tau_values[wrap(index_of_u16(tau_values, COUNT(tau_values), edit.tau_max_s) + d, COUNT(tau_values))];
@@ -587,7 +596,13 @@ static void draw_menu(void)
         case I_DATE:     snprintf(r1, sizeof(r1), "%s", date_names[s->date_format % 6]); break;
         case I_CONTRAST: snprintf(r1, sizeof(r1), "%u%%", s->contrast); break;
         case I_PPS_OFS:  snprintf(r1, sizeof(r1), "%ldns", (long)s->pps_offset_ns); break;
-        case I_PPS_FMT:  snprintf(r1, sizeof(r1), "%s", s->pps_format == PPS_FORMAT_IRIG_H ? "IRIG-H" : "PPS"); break;
+        case I_PPS_FMT:
+            if (s->pps_format == PPS_FORMAT_IRIG_H) {
+                snprintf(r1, sizeof(r1), "IRIG-H");
+            } else {
+                snprintf(r1, sizeof(r1), "%u ms", settings_pps_width_ms(s->pps_format));
+            }
+            break;
         case I_TAU:      snprintf(r1, sizeof(r1), "%us", s->tau_max_s); break;
         case I_BAUD:
             if (!editing && gnss_baud_actual() != s->gps_baud) {
