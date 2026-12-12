@@ -499,11 +499,7 @@ static void no_clock_loop(void)
     }
 }
 
-static void tick_1ms(void)
-{
-    input_tick();
-    timebase_tick();
-}
+static void tick_1ms(void) { input_tick(); }
 
 int main(void)
 {

@@ -8,17 +8,17 @@
 // Output compare modes (OCxM)
 #define OCM_FROZEN          0u
 #define OCM_ACTIVE_ON_MATCH 1u
+#define OCM_INACTIVE_ON_MATCH 2u
 #define OCM_FORCE_INACTIVE  4u
 #define OCM_PWM1            6u
 
 // Shared with the interrupts
-static volatile uint32_t boundary;      // latest scheduled second boundary (TIM2:TIM3 time)
+static ts_sched_t        sched;         // second boundary and edge index (TIM2:TIM3 time)
+static ts_pattern_t      pattern;       // edges per second
 static volatile int32_t  pending_step;  // not yet applied to the boundaries
 static volatile int32_t  output_offset; // ticks from boundary to output edge
 static volatile uint32_t edge_count;
-static volatile uint32_t pulse_end_ms;
-static volatile bool     pulse_active;
-static ts_arm_t          armed;         // edge being armed by TIM2 CH1
+static ts_next_t         armed;         // edge being armed by TIM2 CH1
 
 static volatile ts_raw_t capture;
 static volatile uint32_t capture_seq;
@@ -43,26 +43,17 @@ static uint32_t now32(uint16_t* lo_out)
     return ((uint32_t)hi << 16) | lo;
 }
 
-// Plans the edge after `boundary` (applying a pending step) far enough
-// ahead of now. Called from the TIM2 interrupt and once at start-up.
+// Plans the next edge (see ts_schedule_next) and sets the TIM2 compare that
+// arms it. Called from the TIM2 interrupt and once at start-up.
 static void schedule_next(void)
 {
-    uint32_t b    = boundary + (uint32_t)TS_TICKS_PER_SECOND - (uint32_t)pending_step;
-    pending_step  = 0;
-    const uint32_t now = now32(0);
-    // The arming period must be at least two periods ahead (a step can pull
-    // the next edge closer); otherwise skip to the following second
-    for (;;) {
-        const ts_arm_t a     = ts_arm_plan(b + (uint32_t)output_offset);
-        const uint16_t ahead = (uint16_t)(a.wrap - (uint16_t)(now >> 16));
-        if (ahead >= 2u && ahead < 0x8000u) {
-            armed = a;
-            break;
-        }
-        b += (uint32_t)TS_TICKS_PER_SECOND;
+    int32_t step = pending_step;
+    armed        = ts_schedule_next(&sched, &pattern, output_offset, &step, now32(0));
+    pending_step = step;
+    if (armed.force_low) {
+        TIM3->CCMR2 = (OCM_FORCE_INACTIVE << TIM_CCMR2_OC4M_Pos);
     }
-    boundary   = b;
-    TIM2->CCR1 = armed.wrap;
+    TIM2->CCR1 = armed.arm.wrap;
 }
 
 void timebase_init(uint16_t pwm, uint8_t contrast_percent)
@@ -117,7 +108,9 @@ void timebase_init(uint16_t pwm, uint8_t contrast_percent)
     }
 
     // First boundary about a second from now
-    boundary = now32(0);
+    ts_pattern_pps(&pattern, PULSE_MS);
+    sched.boundary = now32(0);
+    sched.index    = pattern.n; // start with a new second
     schedule_next();
 
     TIM2->SR   = 0;
@@ -138,29 +131,22 @@ void TIM2_IRQHandler(void)
     }
     TIM2->SR = (uint16_t)~TIM_SR_CC1IF;
 
-    if (armed.early) {
+    if (armed.arm.early) {
         // The edge is early in the next period: load the compare value only
         // after TIM3 has passed it in this one (at most TS_ARM_MIN ticks)
         while ((uint16_t)TIM3->CNT < TS_ARM_MIN) {
         }
     }
-    TIM3->CCR4  = armed.compare;
-    TIM3->CCMR2 = (OCM_ACTIVE_ON_MATCH << TIM_CCMR2_OC4M_Pos);
+    // Set or clear on the match; the output keeps its level until then
+    TIM3->CCR4  = armed.arm.compare;
+    TIM3->CCMR2 = ((armed.high ? OCM_ACTIVE_ON_MATCH : OCM_INACTIVE_ON_MATCH) << TIM_CCMR2_OC4M_Pos);
 
-    pulse_end_ms = system_ms() + PULSE_MS + (armed.early ? 1u : 0u);
-    pulse_active = true;
-    edge_count++;
-    board_led(edge_count & 1u);
-
-    schedule_next();
-}
-
-void timebase_tick(void)
-{
-    if (pulse_active && (int32_t)(system_ms() - pulse_end_ms) >= 0) {
-        TIM3->CCMR2  = (OCM_FORCE_INACTIVE << TIM_CCMR2_OC4M_Pos);
-        pulse_active = false;
+    if (armed.first) {
+        edge_count++;
+        board_led(edge_count & 1u);
     }
+    sched.index++;
+    schedule_next();
 }
 
 void TIM1_CC_IRQHandler(void)
@@ -177,7 +163,11 @@ void TIM1_CC_IRQHandler(void)
     uint16_t       lo;
     const uint32_t now     = now32(&lo);
     const uint32_t abs_cap = now - (uint16_t)(lo - cap);
-    const uint32_t ref     = boundary - (uint32_t)pending_step;
+    // Boundary and pending step as a pair: the arming interrupt (higher
+    // priority) updates both
+    __disable_irq();
+    const uint32_t ref = sched.boundary - (uint32_t)pending_step;
+    __enable_irq();
 
     capture.cap16           = cap;
     capture.ms              = system_ms();
@@ -228,6 +218,5 @@ void timebase_halt(void)
     NVIC_DisableIRQ(TIM1_CC_IRQn);
     TIM2->DIER   = 0;
     TIM1->DIER   = 0;
-    TIM3->CCMR2  = (OCM_FORCE_INACTIVE << TIM_CCMR2_OC4M_Pos);
-    pulse_active = false;
+    TIM3->CCMR2 = (OCM_FORCE_INACTIVE << TIM_CCMR2_OC4M_Pos);
 }

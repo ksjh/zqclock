@@ -139,5 +139,69 @@ int main(void)
     CHECK_EQ_INT(a.wrap, 0xFFFF);
     CHECK(a.early);
 
+    // Edge scheduling: PPS pattern, rise at the boundary, fall 100 ms later
+    {
+        const uint32_t F = (uint32_t)TS_TICKS_PER_SECOND;
+        ts_pattern_t   p;
+        ts_pattern_pps(&p, 100);
+        CHECK_EQ_INT(p.n, 2);
+        CHECK_EQ_INT(p.edge[1].offset, (int32_t)(F / 10));
+
+        // Absolute time of an armed edge
+#define EDGE_T(n) (((uint32_t)(n).arm.wrap + ((n).arm.early ? 1u : 0u)) << 16 | (n).arm.compare)
+        for (int k = 0; k < 2; k++) {
+            // k = 1: near the end of the 32-bit timebase, which wraps every
+            // 61 s (70 MHz) or 43 s (100 MHz)
+            const uint32_t b0   = k ? 0xFFFFFFFFu - F / 2 : 0x10000000u;
+            const int32_t  ofs  = 1234;
+            int32_t        step = 0;
+            ts_sched_t     s    = { b0, p.n }; // start with a new second
+            ts_next_t      n    = ts_schedule_next(&s, &p, ofs, &step, b0);
+            CHECK(n.first && n.high && !n.force_low);
+            const uint32_t rise = EDGE_T(n);
+            CHECK_EQ_INT(rise, b0 + F + (uint32_t)ofs);
+
+            // Fall of the same second, exactly 100 ms later, still at the
+            // old boundary even though a step is now pending
+            step = 5000;
+            s.index++;
+            n = ts_schedule_next(&s, &p, ofs, &step, rise);
+            CHECK(!n.first && !n.high && !n.force_low);
+            CHECK_EQ_INT(EDGE_T(n) - rise, F / 10);
+            CHECK_EQ_INT(step, 5000);
+
+            // Next rise: one second minus the pending step later; step consumed
+            s.index++;
+            n = ts_schedule_next(&s, &p, ofs, &step, EDGE_T(n));
+            CHECK(n.first && n.high);
+            CHECK_EQ_INT(EDGE_T(n) - rise, F - 5000u);
+            CHECK_EQ_INT(step, 0);
+        }
+
+        // An edge closer than two overflow periods is skipped. A falling one
+        // asks for the output to be forced low; scheduling continues with
+        // the next second.
+        int32_t    step = 0;
+        ts_sched_t s    = { 0x20000000u, 1 }; // the fall of the second at 0x20000000 is next
+        const uint32_t fall = 0x20000000u + F / 10;
+        ts_next_t  n    = ts_schedule_next(&s, &p, 0, &step, fall - 0x10000u);
+        CHECK(n.force_low && n.first && n.high);
+        CHECK_EQ_INT(EDGE_T(n), 0x20000000u + F);
+        // A too close rise is skipped without forcing anything; the fall of
+        // that second follows
+        s = (ts_sched_t){ 0x20000000u, p.n };
+        n = ts_schedule_next(&s, &p, 0, &step, 0x20000000u + F - 0x8000u);
+        CHECK(!n.force_low && !n.first && !n.high);
+        CHECK_EQ_INT(EDGE_T(n), 0x20000000u + F + F / 10);
+        // A step that pulls the next second's rise to within reach of now
+        // skips that rise too (and the following fall is next)
+        step = (int32_t)(F - 0x10000u);
+        s    = (ts_sched_t){ 0x20000000u, p.n };
+        n    = ts_schedule_next(&s, &p, 0, &step, 0x20000000u);
+        CHECK(!n.first && !n.high);
+        CHECK_EQ_INT(EDGE_T(n), 0x20000000u + 0x10000u + F / 10);
+#undef EDGE_T
+    }
+
     return TEST_RESULT();
 }

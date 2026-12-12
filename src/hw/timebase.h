@@ -9,8 +9,9 @@
  * TIM2  counts TIM3 overflows (external clock mode 1 from ITR2), so
  *       TIM2:TIM3 is a 32-bit timebase at the system clock (wraps every
  *       61 s at 70 MHz, 43 s at 100 MHz). The CH1
- *       compare interrupt arms the PPS output in the overflow period of the
- *       edge (see ts_arm_plan).
+ *       compare interrupt arms each output edge, rising and falling, in the
+ *       overflow period of the edge (see ts_arm_plan, ts_schedule_next), so
+ *       both are placed to the tick; the pulse is 100 ms wide.
  *
  * Local timescale: second boundaries every TS_TICKS_PER_SECOND ticks of TIM2:TIM3. The
  * output edge is a boundary plus the configured offset. TIM3 runs a few
@@ -40,11 +41,9 @@ void timebase_set_pwm(uint16_t pwm);
 void timebase_set_contrast(uint8_t percent);
 void timebase_set_output_offset(int32_t ticks);
 
-// Increments when an output edge has been armed (it occurs within ~1 ms)
+// Increments when an on-time (rising) output edge has been armed (it
+// occurs within ~1 ms)
 uint32_t timebase_edge_count(void);
-
-// Call from the 1 ms tick: ends the 100 ms output pulse
-void timebase_tick(void);
 
 // Stops the PPS output (low) and the capture after a clock failure; the
 // PWM outputs keep their duty cycle, so EFC and contrast stay as they were.

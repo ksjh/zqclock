@@ -89,4 +89,53 @@ typedef struct {
 
 ts_arm_t ts_arm_plan(uint32_t t);
 
+/*
+ * Output edges per second: a list of (offset from the second boundary,
+ * level) in increasing offset order, the first one at offset 0 rising (the
+ * on-time edge). PPS: rise at 0, fall at 100 ms; pulse-width codes such as
+ * IRIG-H differ only in the list.
+ *
+ * ts_schedule_next() picks the next edge to arm: the following entry of
+ * the list, or, after the last one, the first entry of the next second,
+ * whose boundary is the previous one plus one second minus the pending
+ * timescale step (consumed here). The TIM2 compare that arms the edge must
+ * lie at least two overflow periods ahead of `now` (a closer one could be
+ * passed before it is set, and would then only match after the 16-bit
+ * period counter wraps, 61 s later). An edge that is too close is skipped:
+ * after the last edge of a second the scheduler moves on to the next
+ * second. If a skipped edge was a falling one, force_low tells the driver
+ * to set the output low at once, so it cannot stay high.
+ */
+#define TS_MAX_EDGES 4
+
+typedef struct {
+    int32_t offset; // ticks from the second boundary, 0 <= offset < one second
+    bool    high;   // level after the edge
+} ts_edge_t;
+
+typedef struct {
+    ts_edge_t edge[TS_MAX_EDGES];
+    uint8_t   n;
+} ts_pattern_t;
+
+// PPS: rising at the boundary, falling after pulse_ms
+void ts_pattern_pps(ts_pattern_t* p, uint32_t pulse_ms);
+
+typedef struct {
+    uint32_t boundary; // boundary of the second the next edge belongs to
+    uint8_t  index;    // that edge's index in the pattern
+} ts_sched_t;
+
+typedef struct {
+    ts_arm_t arm;
+    bool     high;      // level to set on the match
+    bool     first;     // the on-time edge (index 0)
+    bool     force_low; // a falling edge was skipped: set the output low now
+} ts_next_t;
+
+// Called with s->index pointing past the edge just armed (or at the pattern
+// size to start a new second). `output_offset` shifts all edges.
+ts_next_t ts_schedule_next(ts_sched_t* s, const ts_pattern_t* p, int32_t output_offset, int32_t* pending_step,
+                           uint32_t now);
+
 #endif

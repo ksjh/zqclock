@@ -98,3 +98,47 @@ ts_arm_t ts_arm_plan(uint32_t t)
     }
     return a;
 }
+
+void ts_pattern_pps(ts_pattern_t* p, uint32_t pulse_ms)
+{
+    p->n              = 2;
+    p->edge[0].offset = 0;
+    p->edge[0].high   = true;
+    p->edge[1].offset = (int32_t)(pulse_ms * (uint32_t)(TS_TICKS_PER_SECOND / 1000));
+    p->edge[1].high   = false;
+}
+
+ts_next_t ts_schedule_next(ts_sched_t* s, const ts_pattern_t* p, int32_t output_offset, int32_t* pending_step,
+                           uint32_t now)
+{
+    ts_next_t r;
+    r.force_low = false;
+    // At most one full second of skipped edges plus the first edge of the
+    // following second; the bound only guards against an endless loop
+    for (unsigned guard = 0; guard < 2u * TS_MAX_EDGES + 2u; guard++) {
+        if (s->index >= p->n) {
+            s->boundary  = s->boundary + (uint32_t)TS_TICKS_PER_SECOND - (uint32_t)*pending_step;
+            *pending_step = 0;
+            s->index     = 0;
+        }
+        const ts_edge_t* e     = &p->edge[s->index];
+        const uint32_t   t     = s->boundary + (uint32_t)output_offset + (uint32_t)e->offset;
+        const ts_arm_t   a     = ts_arm_plan(t);
+        const uint16_t   ahead = (uint16_t)(a.wrap - (uint16_t)(now >> 16));
+        if (ahead >= 2u && ahead < 0x8000u) {
+            r.arm   = a;
+            r.high  = e->high;
+            r.first = (s->index == 0);
+            return r;
+        }
+        if (!e->high) {
+            r.force_low = true;
+        }
+        s->index++;
+    }
+    // Not reached for a sane pattern (offsets within one second)
+    r.arm   = ts_arm_plan(now + 3u * 0x10000u);
+    r.high  = false;
+    r.first = false;
+    return r;
+}
