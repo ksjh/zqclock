@@ -12,7 +12,7 @@ void settings_defaults(settings_t* s)
     s->utc_offset_h  = 0;
     s->date_format   = 4; // yy-mm-dd: year first, unlike any national format
     s->contrast      = 80;
-    s->pps_offset_ns = 0;
+    s->pps_offset_ps = 0;
     s->gps_baud      = 9600;
     s->tau_max_s     = 300;
     s->status_output = 1;
@@ -89,10 +89,30 @@ settings_set_t settings_set(settings_t* s, const char* key, const char* value)
             if (!text_int(value, 0, 100, &v)) return SETTINGS_SET_VALUE;
             s->contrast = (uint8_t)v;
             break;
-        case 3: // PO: PPS offset ns, as in the menu
-            if (!text_int(value, -999999, 999999, &v)) return SETTINGS_SET_VALUE;
-            s->pps_offset_ns = v;
+        case 3: { // PO: PPS offset ns with up to one decimal, e.g. "-452.6"
+            const char* dot = strchr(value, '.');
+            char        whole[10];
+            int32_t     tenth = 0;
+            if (dot) {
+                if ((size_t)(dot - value) >= sizeof(whole) || dot[1] < '0' || dot[1] > '9' || dot[2]) {
+                    return SETTINGS_SET_VALUE;
+                }
+                memcpy(whole, value, (size_t)(dot - value));
+                whole[dot - value] = '\0';
+                tenth              = dot[1] - '0';
+            } else if (strlen(value) >= sizeof(whole)) {
+                return SETTINGS_SET_VALUE;
+            } else {
+                strcpy(whole, value);
+            }
+            // whole may be "-0" for -0.5
+            if (!text_int(whole, -99999, 99999, &v)) return SETTINGS_SET_VALUE;
+            const bool    neg = whole[0] == '-';
+            const int32_t ps  = (neg ? -1 : 1) * ((neg ? -v : v) * 1000 + tenth * SETTINGS_PPS_OFFSET_STEP_PS);
+            if (ps > SETTINGS_PPS_OFFSET_MAX_PS || ps < -SETTINGS_PPS_OFFSET_MAX_PS) return SETTINGS_SET_VALUE;
+            s->pps_offset_ps = ps;
             break;
+        }
         case 4: { // PF: pulse width in ms or IRIGH
             static const char* const names[] = { "100", "IRIGH", "10", "200", "500" }; // by PPS_FORMAT_* code
             const int                i       = text_index(value, names, 5);
@@ -149,7 +169,7 @@ settings_set_t settings_set(settings_t* s, const char* key, const char* value)
 bool settings_user_equal(const settings_t* a, const settings_t* b)
 {
     return a->utc_offset_h == b->utc_offset_h && a->date_format == b->date_format && a->contrast == b->contrast
-           && a->pps_offset_ns == b->pps_offset_ns && a->gps_baud == b->gps_baud && a->tau_max_s == b->tau_max_s
+           && a->pps_offset_ps == b->pps_offset_ps && a->gps_baud == b->gps_baud && a->tau_max_s == b->tau_max_s
            && a->status_output == b->status_output && a->qerr_mode == b->qerr_mode && a->ref_mode == b->ref_mode
            && a->gnss_tx == b->gnss_tx && a->pps_format == b->pps_format;
 }
@@ -167,7 +187,9 @@ bool settings_sanitize(settings_t* s)
     FIX(s->utc_offset_h >= -14 && s->utc_offset_h <= 14, utc_offset_h);
     FIX(s->date_format <= 5, date_format);
     FIX(s->contrast <= 100, contrast);
-    FIX(s->pps_offset_ns > -1000000 && s->pps_offset_ns < 1000000, pps_offset_ns);
+    FIX(s->pps_offset_ps >= -SETTINGS_PPS_OFFSET_MAX_PS && s->pps_offset_ps <= SETTINGS_PPS_OFFSET_MAX_PS
+            && s->pps_offset_ps % SETTINGS_PPS_OFFSET_STEP_PS == 0,
+        pps_offset_ps);
     FIX(s->gps_baud == 9600 || s->gps_baud == 19200 || s->gps_baud == 38400 || s->gps_baud == 57600
             || s->gps_baud == 115200,
         gps_baud);
@@ -230,12 +252,15 @@ void settings_encode(const settings_t* s, uint32_t sequence, uint8_t* out)
     put32(out + crc_at, settings_crc32(out, crc_at));
 }
 
+static unsigned record_version(const uint8_t* r) { return r[8] | (unsigned)(r[9] << 8); }
+
 static bool record_valid(const uint8_t* r)
 {
     if (get32(r) != MAGIC) return false;
-    const unsigned version = r[8] | (unsigned)(r[9] << 8);
+    const unsigned version = record_version(r);
     const unsigned length  = r[10] | (unsigned)(r[11] << 8);
-    if (version != SETTINGS_VERSION || length != sizeof(settings_t)) return false;
+    // Version 6 has the same layout, only the PPS offset was in ns
+    if ((version != SETTINGS_VERSION && version != 6u) || length != sizeof(settings_t)) return false;
     const size_t crc_at = SETTINGS_HEADER_SIZE + sizeof(settings_t);
     return get32(r + crc_at) == settings_crc32(r, crc_at);
 }
@@ -272,7 +297,13 @@ settings_loc_t settings_load(const uint8_t* const pages[2], uint32_t page_size, 
         }
     }
     if (loc.found) {
-        memcpy(out, pages[loc.page] + loc.offset + SETTINGS_HEADER_SIZE, sizeof(settings_t));
+        const uint8_t* r = pages[loc.page] + loc.offset;
+        memcpy(out, r + SETTINGS_HEADER_SIZE, sizeof(settings_t));
+        if (record_version(r) == 6u) {
+            // ns -> ps; the old range was +-999999 ns, beyond the new one sanitize resets it
+            const int32_t ns = out->pps_offset_ps;
+            out->pps_offset_ps = (ns > 999999 || ns < -999999) ? 0 : ns * 1000;
+        }
         settings_sanitize(out);
     } else {
         settings_defaults(out);

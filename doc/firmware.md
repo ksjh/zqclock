@@ -123,7 +123,7 @@ discards an edit in progress.
 | Main | `Contrst` | LCD contrast, % |
 | Main | `Advanced` | Opens the second level |
 | Main | `Exit` | Back to the status screens |
-| Advanced | `PPS ofs` | PPS output offset in ns, for cable and input delays (turned quickly: 10 ns per detent) |
+| Advanced | `PPS ofs` | PPS output offset, -99999.9 to 99999.9 ns in steps of 0.1 ns, positive: later; for antenna, cable and input delays (0.1 ns per detent, turned quickly 10 ns; see "PPS output offset") |
 | Advanced | `PPS out` | PPS output format: pulse width `10 ms`, `100 ms` (default), `200 ms` or `500 ms`, or `IRIG-H` (see "IRIG-H on the PPS output"); every pulse starts on the second |
 | Advanced | `Tau max` | Final loop time constant |
 | Advanced | `GPS bd` | Baud rate of the receiver and host ports; shows the rate in use with an asterisk (`9600*`) if the receiver talks at another rate (see "Receiver baud rate") |
@@ -163,8 +163,8 @@ reporting.
 
 Sets every setting to its default, the calibration included, so the unit
 starts like after a fresh installation: waiting for GPS, then the first
-calibration. `PPS ofs` is reset too, so note it down first if it was
-measured.
+calibration. `PPS ofs` is reset too: save the settings first
+(`tools/zqclock_log.py <port> --save-settings`) to restore them later.
 
 - Menu: Advanced > `Reset`, turn to `Yes?`, click, then click again at
   `Sure?` (turning goes back to `No`). The defaults are written at once,
@@ -201,12 +201,12 @@ sentence is used instead:
 | 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |
 | 97 | every 10 s, on query | `KS=<calibration: V valid, N none; while calibrating its stage: C coarse, W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed, 3 decimals>;Z=<PWM for nominal frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none, codes under Operation>;KF=<calibration format, 1>`; K, Z and KT are empty unless `KS=V` |
 | 98 | reply to a command (see "Commands on the host port") | `CMD=<command>;OK=1`, or `CMD=<command>;ERR=<UNKNOWN, ARG, KEY, STATE, TOKEN or CHECKSUM>`, or `CMD=<command>;CONF=<token, 4 hex digits>` |
-| 99 | start-up, every 60 s (at second 30 of the minute), after a change, on query; two parts (`$ZQTXT,02,01,99,...`, `$ZQTXT,02,02,99,...`) | part 1: `UO=<UTC offset h>;DF=<date format as in the menu>;CT=<contrast %>;PO=<PPS offset ns>;PF=<PPS output: 10, 100, 200, 500 (ms) or IRIGH>`; part 2: `TM=<Tau max s>;GB=<GPS baud rate>;SO=<status output 1/0>;QM=<qErr AUTO or OFF>;RM=<reference GNSS or PPS>;GT=<GPS TX AUTO or LISTEN>` |
+| 99 | start-up, every 60 s (at second 30 of the minute), after a change, on query; two parts (`$ZQTXT,02,01,99,...`, `$ZQTXT,02,02,99,...`) | part 1: `UO=<UTC offset h>;DF=<date format as in the menu>;CT=<contrast %>;PO=<PPS offset ns, one decimal, positive: later>;PF=<PPS output: 10, 100, 200, 500 (ms) or IRIGH>`; part 2: `TM=<Tau max s>;GB=<GPS baud rate>;SO=<status output 1/0>;QM=<qErr AUTO or OFF>;RM=<reference GNSS or PPS>;GT=<GPS TX AUTO or LISTEN>` |
 
 States: W wait for GPS, C calibrating, A acquire, T tracking, L locked,
 H holdover, M manual EFC (loop open; F is then the measured offset at
-the PWM set, 0 until measured, and T is 0). X is the measured time error of the local timescale against the
-GPS PPS (positive: local clock ahead), with one decimal: the qErr
+the PWM set, 0 until measured, and T is 0). X is the measured time error of the outputs against the
+GPS PPS shifted by `PPS ofs` (positive: ahead), i.e. what the loop holds at 0, with one decimal: the qErr
 correction brings the scatter below 1 ns, and rounding to whole ns would
 then dominate the ADEV at short tau. X is limited to +-0.5 s and F to
 +-1e-3. F is the PLL's estimate of the free-running OCXO offset at the
@@ -233,7 +233,7 @@ $ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70*1F
 $ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00
 $ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0*7F
 $ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P*02
-$ZQTXT,02,01,99,UO=0;DF=yy-mm-dd;CT=80;PO=0;PF=100*52
+$ZQTXT,02,01,99,UO=0;DF=yy-mm-dd;CT=80;PO=0.0;PF=100*4C
 $ZQTXT,02,02,99,TM=300;GB=9600;SO=1;QM=AUTO;RM=GNSS;GT=AUTO*7C
 ```
 
@@ -290,7 +290,7 @@ sentence 99 reports it:
 | `UO` | `UTC ofs` | -14 to 14 |
 | `DF` | `Date` | `dd/mm/yy`, `mm/dd/yy`, `yy/mm/dd`, `dd.mm.yy`, `yy-mm-dd`, `yyyymmdd` |
 | `CT` | `Contrst` | 0 to 100 |
-| `PO` | Advanced > `PPS ofs` | -999999 to 999999 (ns) |
+| `PO` | Advanced > `PPS ofs` | -99999.9 to 99999.9 (ns, up to one decimal) |
 | `PF` | Advanced > `PPS out` | 10, 100, 200, 500 (ms) or `IRIGH` |
 | `TM` | Advanced > `Tau max` | 60, 120, 300, 600, 1200, 2400, 3600 (s) |
 | `GB` | Advanced > `GPS bd` | 9600, 19200, 38400, 57600, 115200 |
@@ -644,7 +644,7 @@ too: PB1 to its own connector on the enclosure, through a buffer (e.g. a
 single-gate LVC driver with series termination for 50 Ω) and ESD
 protection; PB1 itself is a bare 3.3 V MCU pin. The output only steps
 its phase while acquiring (error above 1 µs). The constant delay of the
-output path is compensated with "PPS ofs".
+output path is compensated with "PPS ofs" (see below).
 
 A user of the PPS (e.g. a grandmaster) also has to know whether it is
 valid: state L (locked), or H (holdover, the user's decision). Neither
@@ -663,6 +663,39 @@ are an optional addition that most units will not have; the lock state
 is always on the display and in the status output. The Bluepill's own
 LED (PC13) only shows the PPS output edges and is visible only with the
 case open.
+
+
+## PPS output offset (`PPS ofs`)
+
+`PPS ofs` moves the PPS output against the reference PPS: positive
+values make it later, negative ones earlier, from -99999.9 to 99999.9 ns
+in steps of 0.1 ns (menu: 0.1 ns per detent, 10 ns turned quickly; host
+port: `SET,PO,-452.6`). Delays that make the reference late, or the
+output late at its user, are compensated with negative values:
+
+- **Antenna system delay** (antenna, cable, splitters, receiver input):
+  the receiver's PPS comes late by it, unless the receiver compensates it
+  itself. u-blox timing receivers can (antenna cable delay in CFG-TP5, in
+  whole ns); zqclock does not change that setting. Compensate in one
+  place only: a measured 452.6 ns either in the receiver or as `PPS ofs`
+  -452.6.
+- **Output path**: buffer and cable from PB1 to the user of the PPS.
+- **Input path** of an external PPS to PA8 (see "Pure PPSDO operation").
+
+The timer can only place an edge on a tick of the system clock (14.29 ns
+at 70 MHz, 10 ns at 100 MHz). The offset is therefore split: the whole
+ticks go to the output compare, and the remainder (at most half a tick)
+becomes the loop's phase target, so the local timescale, and with it the
+OCXO, settles that far from the reference. The PPS output thus lands on
+the offset to within the loop's phase error, and X in sentence 91 (and on
+the display) is the error against that target. The 10 MHz output moves
+with the remainder only, not with the whole ticks.
+
+A change takes effect at once for the whole ticks; the remainder is
+followed by the loop with its time constant (a few ns, while locked
+without leaving `L`). The value is stored in 0.1 ns steps since settings
+version 7; version 6 records (whole ns) are converted when the firmware
+starts.
 
 ## System clock: 70 MHz or 100 MHz
 
@@ -748,7 +781,8 @@ settings, so a recalibration is not needed.
 3. With GPS: "GPS ok" after the fix, then "Cal C..." – watch the PWM screen
    change during calibration.
 4. Compare PPS out with the GPS PPS (PA8) once locked; set "PPS ofs" to
-   remove the constant offset.
+   remove the constant offset (negative if PPS out is late, see "PPS
+   output offset").
 
 ## Planned extensions (not implemented)
 

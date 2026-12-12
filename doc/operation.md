@@ -147,7 +147,9 @@ low) or to a host that needs the lock state as a level (see "Required
 hardware modification" in `doc/firmware.md`). Without them, the lock
 state is on the display and in the status output. The constant delay of the PPS output path is
 compensated with Advanced > `PPS ofs` (measure against the receiver's PPS
-or a reference once the unit is locked).
+or a reference once the unit is locked), in steps of 0.1 ns; a late
+output or a late reference (antenna system delay) needs a negative value.
+See "PPS output offset" in `doc/firmware.md`.
 
 ## In operation
 

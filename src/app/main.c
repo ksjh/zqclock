@@ -93,11 +93,16 @@ static void save_if_due(void)
     }
 }
 
-static int32_t pps_offset_ticks(void)
+// PPS ofs: whole ticks go to the output compare, the rest below one tick
+// is the loop's phase target (added to the measured time error, see
+// process_pps), so the outputs end up at the offset to 0.1 ns
+static int32_t pps_offset_rest_ps;
+
+static void apply_pps_offset(void)
 {
-    // ns -> ticks (ZQ_SYSCLK_MHZ per microsecond), rounded; |ns| < 1e6
-    const int32_t ns = app.settings.pps_offset_ns;
-    return (ns >= 0) ? (ns * ZQ_SYSCLK_MHZ + 500) / 1000 : -((-ns * ZQ_SYSCLK_MHZ + 500) / 1000);
+    int32_t ticks;
+    ts_offset_split(app.settings.pps_offset_ps, &ticks, &pps_offset_rest_ps);
+    timebase_set_output_offset(ticks);
 }
 
 void app_apply_settings(const settings_t* s)
@@ -121,7 +126,7 @@ void app_apply_settings(const settings_t* s)
     }
     app.settings = n;
     timebase_set_contrast(app.settings.contrast);
-    timebase_set_output_offset(pps_offset_ticks());
+    apply_pps_offset();
     timebase_set_pulse_default_ms(settings_pps_width_ms(app.settings.pps_format));
     gnss_set_display(app.settings.utc_offset_h, app.settings.date_format);
     gnss_set_qerr_mode(app.settings.qerr_mode);
@@ -567,6 +572,9 @@ static void process_pps(void)
         }
         const bool use_qerr = app.settings.qerr_mode == QERR_MODE_AUTO && app.settings.ref_mode == REF_GNSS;
         app.phase_ps        = use_qerr ? qerr_apply(q, raw.ms, app.phase_raw_ps) : app.phase_raw_ps;
+        // Error against the target: the outputs are where PPS ofs puts them
+        // when this is 0 (the local timescale then leads by the rest)
+        app.phase_ps += pps_offset_rest_ps;
 
         if (r == TS_FIRST && app.mode == MODE_CALIBRATING) {
             // Phase continuity lost: the calibration cannot use this run
@@ -822,7 +830,7 @@ int main(void)
     power_up_reset_check(); // may replace app.settings by the defaults
     app.pwm = app.settings.pwm0;
     timebase_set_pwm(app.pwm);
-    timebase_set_output_offset(pps_offset_ticks());
+    apply_pps_offset();
     timebase_set_pulse_default_ms(settings_pps_width_ms(app.settings.pps_format));
     gnss_init(app.settings.gps_baud);
     gnss_set_display(app.settings.utc_offset_h, app.settings.date_format);

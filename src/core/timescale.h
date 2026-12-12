@@ -39,6 +39,11 @@ int32_t ts_phase_delta(uint16_t cap, uint16_t prev_cap, uint32_t seconds);
 int64_t ts_ticks_to_ps(int64_t ticks);
 int64_t ts_ps_to_ticks(int64_t ps);
 
+// Splits a PPS output offset into whole ticks for the output compare and
+// the remainder below one tick (|*rest_ps| <= half a tick), which the loop
+// takes as its phase target: ticks * tick + rest = offset_ps (to 1 ps)
+void ts_offset_split(int32_t offset_ps, int32_t* ticks, int32_t* rest_ps);
+
 // Reduces a tick difference to (-f/2, f/2], i.e. modulo one second
 int64_t ts_wrap_second(int64_t ticks);
 

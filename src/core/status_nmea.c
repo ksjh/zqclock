@@ -167,8 +167,10 @@ size_t status_build_settings(char* out, size_t size, unsigned part, const settin
         } else {
             snprintf(pf, sizeof(pf), "%u", settings_pps_width_ms(s->pps_format));
         }
-        snprintf(text, sizeof(text), "UO=%d;DF=%s;CT=%u;PO=%ld;PF=%s", s->utc_offset_h,
-                 settings_date_name(s->date_format), s->contrast, (long)s->pps_offset_ns, pf);
+        char po[12];
+        fmt_fixed(po, sizeof(po), s->pps_offset_ps / SETTINGS_PPS_OFFSET_STEP_PS, 1); // ns, one decimal
+        snprintf(text, sizeof(text), "UO=%d;DF=%s;CT=%u;PO=%s;PF=%s", s->utc_offset_h,
+                 settings_date_name(s->date_format), s->contrast, po, pf);
     } else {
         snprintf(text, sizeof(text), "TM=%u;GB=%lu;SO=%u;QM=%s;RM=%s;GT=%s", s->tau_max_s,
                  (unsigned long)s->gps_baud, s->status_output ? 1u : 0u,

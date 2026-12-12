@@ -22,7 +22,7 @@ host port, between the passed-through receiver sentences:
       empty unless KS=V)
   98  CMD=command;OK=1 / ERR=reason / CONF=token: reply to a $ZQCMD command
   99  settings in two parts (02,01 and 02,02): UO=UTC offset h;DF=date format;
-      CT=contrast %;PO=PPS offset ns;PF=PPS output 10/100/200/500 or IRIGH |
+      CT=contrast %;PO=PPS offset ns (0.1 ns);PF=PPS output 10/100/200/500 or IRIGH |
       TM=Tau max s;GB=GPS baud;SO=status output 1/0;QM=qErr AUTO/OFF;
       RM=reference GNSS/PPS;GT=GPS TX AUTO/LISTEN (start-up, every 60 s,
       after a change, on the query $CCZQQ,CFG)
@@ -826,7 +826,7 @@ def selftest() -> int:
         "$ZQTXT,01,01,96,B=9600;BS=2;HD=5;GO=0;HO=1*38",
         "\ufffdb\r\x01\x10\x00$ZQTXT,01,01,94,QS=-1;QE=-10521;QC=3600;QA=0*42",  # behind a UBX frame
         "$ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00",
-        "$ZQTXT,02,01,99,UO=0;DF=yy-mm-dd;CT=80;PO=0;PF=100*52",  # settings, two parts
+        "$ZQTXT,02,01,99,UO=0;DF=yy-mm-dd;CT=80;PO=0.0;PF=100*4C",  # settings, two parts
         "$ZQTXT,02,02,99,TM=300;GB=9600;SO=1;QM=AUTO;RM=GNSS;GT=AUTO*7C",
         "$ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0;RF=P;V=23;EL=-1*7F",
     ]
@@ -907,7 +907,7 @@ class FakeUnit:
 
     def __init__(self, uid="3A7F21C4"):
         self.uid = uid
-        self.settings = {"UO": "0", "DF": "yy-mm-dd", "CT": "80", "PO": "0", "PF": "100",
+        self.settings = {"UO": "0", "DF": "yy-mm-dd", "CT": "80", "PO": "0.0", "PF": "100",
                          "TM": "300", "GB": "9600", "SO": "1", "QM": "AUTO", "RM": "GNSS", "GT": "AUTO"}
         self.unit_baud = 9600
         self.baudrate = 9600  # the host side, set by load_settings

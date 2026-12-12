@@ -231,7 +231,7 @@ int main(void)
     n = status_build_settings(s, sizeof(s), 1, &st);
     printf("%s", s);
     CHECK(strstr(s, "$ZQTXT,02,01,99,UO=0;DF=") == s);
-    CHECK(strstr(s, ";CT=80;PO=0;PF=100*") != NULL);
+    CHECK(strstr(s, ";CT=80;PO=0.0;PF=100*") != NULL);
     n = status_build_settings(s, sizeof(s), 2, &st);
     printf("%s", s);
     CHECK(strstr(s, "$ZQTXT,02,02,99,TM=300;GB=9600;SO=1;QM=AUTO;RM=GNSS;GT=AUTO*") == s);
@@ -249,7 +249,7 @@ int main(void)
     st.utc_offset_h  = -14;
     st.date_format   = 0;
     st.contrast      = 100;
-    st.pps_offset_ns = -999999;
+    st.pps_offset_ps = -SETTINGS_PPS_OFFSET_MAX_PS;
     st.pps_format    = PPS_FORMAT_IRIG_H;
     st.tau_max_s     = 65535;
     st.gps_baud      = 4294967295u;
@@ -266,7 +266,7 @@ int main(void)
         CHECK(strlen(t.field[4]) <= STATUS_TEXT_MAX);
     }
     n = status_build_settings(s, sizeof(s), 1, &st);
-    CHECK(strstr(s, "UO=-14;DF=dd/mm/yy;CT=100;PO=-999999;PF=IRIGH*") != NULL);
+    CHECK(strstr(s, "UO=-14;DF=dd/mm/yy;CT=100;PO=-99999.9;PF=IRIGH*") != NULL);
     CHECK_EQ_INT(status_sentence_part(s, sizeof(s), 2, 3, 99, "A"), 0); // part beyond total
 
     // The calibration query
@@ -288,8 +288,10 @@ int main(void)
         for (int i = 0; i <= PPS_FORMAT_500MS; i++) { variants[nv] = base; variants[nv++].pps_format = (uint8_t)i; }
         for (int i = 0; i < 7; i++) { variants[nv] = base; variants[nv++].tau_max_s = settings_tau_values[i]; }
         for (int i = 0; i < 5; i++) { variants[nv] = base; variants[nv++].gps_baud = settings_baud_values[i]; }
-        variants[nv] = base; variants[nv].utc_offset_h = -14; variants[nv].pps_offset_ns = -999999; variants[nv++].contrast = 0;
-        variants[nv] = base; variants[nv].utc_offset_h = 14; variants[nv].pps_offset_ns = 999999; variants[nv++].contrast = 100;
+        variants[nv] = base; variants[nv].utc_offset_h = -14; variants[nv].pps_offset_ps = -SETTINGS_PPS_OFFSET_MAX_PS; variants[nv++].contrast = 0;
+        variants[nv] = base; variants[nv].utc_offset_h = 14; variants[nv].pps_offset_ps = SETTINGS_PPS_OFFSET_MAX_PS; variants[nv++].contrast = 100;
+        static const int32_t po[] = { -500, 500, -452600, 452600, 100, -99999800 };
+        for (int i = 0; i < 6; i++) { variants[nv] = base; variants[nv++].pps_offset_ps = po[i]; }
         variants[nv] = base; variants[nv].status_output = 0; variants[nv].qerr_mode = QERR_MODE_OFF;
         variants[nv].ref_mode = REF_PPS; variants[nv++].gnss_tx = GNSS_TX_OFF;
         for (size_t v = 0; v < nv; v++) {

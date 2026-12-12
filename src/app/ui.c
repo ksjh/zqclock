@@ -540,10 +540,12 @@ static void edit_value(int d)
             break;
         }
         case I_PPS_OFS: {
-            // 1 ns per detent, 10 ns per detent when turned quickly
-            const int     step = (d > 2 || d < -2) ? d * 10 : d;
-            const int32_t v    = edit.pps_offset_ns + step;
-            edit.pps_offset_ns = v > 999999 ? 999999 : v < -999999 ? -999999 : v;
+            // 0.1 ns per detent, 10 ns per detent when turned quickly
+            const int32_t step = (d > 2 || d < -2) ? d * 100 * SETTINGS_PPS_OFFSET_STEP_PS : d * SETTINGS_PPS_OFFSET_STEP_PS;
+            const int32_t v    = edit.pps_offset_ps + step;
+            edit.pps_offset_ps = v > SETTINGS_PPS_OFFSET_MAX_PS    ? SETTINGS_PPS_OFFSET_MAX_PS
+                                 : v < -SETTINGS_PPS_OFFSET_MAX_PS ? -SETTINGS_PPS_OFFSET_MAX_PS
+                                                                   : v;
             break;
         }
         case I_PPS_FMT:
@@ -599,7 +601,12 @@ static void draw_menu(void)
         case I_UTC:      snprintf(r1, sizeof(r1), "%+dh", s->utc_offset_h); break;
         case I_DATE:     snprintf(r1, sizeof(r1), "%s", settings_date_name(s->date_format)); break;
         case I_CONTRAST: snprintf(r1, sizeof(r1), "%u%%", s->contrast); break;
-        case I_PPS_OFS:  snprintf(r1, sizeof(r1), "%ldns", (long)s->pps_offset_ns); break;
+        case I_PPS_OFS: {
+            // ns with one decimal, "-452.6ns"; beyond 6 characters without the unit
+            fmt_fixed(r1, sizeof(r1), s->pps_offset_ps / SETTINGS_PPS_OFFSET_STEP_PS, 1);
+            if (strlen(r1) <= LCD_COLS - 2u) strcat(r1, "ns");
+            break;
+        }
         case I_PPS_FMT:
             if (s->pps_format == PPS_FORMAT_IRIG_H) {
                 snprintf(r1, sizeof(r1), "IRIG-H");

@@ -203,5 +203,37 @@ int main(void)
 #undef EDGE_T
     }
 
+    // PPS offset: whole ticks plus a remainder of at most half a tick
+    {
+        const double tick_ps = 1e6 / ZQ_SYSCLK_MHZ;
+        static const int32_t offsets[] = { 0, 100, -100, 7100, 7200, -7200, 14300, -452600, 452600,
+                                           99999900, -99999900, 5000, -5000 };
+        for (size_t i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++) {
+            int32_t ticks, rest;
+            ts_offset_split(offsets[i], &ticks, &rest);
+            CHECK(fabs(ticks * tick_ps + rest - offsets[i]) <= 1.0);
+            CHECK(fabs((double)rest) <= tick_ps / 2 + 1.0);
+        }
+        // Each 0.1 ns step of the setting moves edge position by 0.1 ns
+        for (int32_t o = -50000; o <= 50000; o += 100) {
+            int32_t ticks, rest;
+            ts_offset_split(o, &ticks, &rest);
+            if (fabs(ticks * tick_ps + rest - o) > 1.0) {
+                fprintf(stderr, "offset %ld ps: %ld ticks + %ld ps\n", (long)o, (long)ticks, (long)rest);
+                test_failures++;
+                break;
+            }
+        }
+        int32_t ticks, rest;
+        ts_offset_split(-452600, &ticks, &rest);
+#if ZQ_SYSCLK_MHZ == 70
+        CHECK_EQ_INT(ticks, -32); // -457.1 ns
+        CHECK_EQ_INT(rest, 4543); // the loop moves the remaining +4.5 ns
+#else
+        CHECK_EQ_INT(ticks, -45);
+        CHECK_EQ_INT(rest, -2600);
+#endif
+    }
+
     return TEST_RESULT();
 }

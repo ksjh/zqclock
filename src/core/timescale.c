@@ -17,6 +17,14 @@ int64_t ts_ticks_to_ps(int64_t ticks) { return div_round(ticks * 1000000, ZQ_SYS
 
 int64_t ts_ps_to_ticks(int64_t ps) { return div_round(ps * ZQ_SYSCLK_MHZ, 1000000); }
 
+void ts_offset_split(int32_t offset_ps, int32_t* ticks, int32_t* rest_ps)
+{
+    const int64_t t = ts_ps_to_ticks(offset_ps);
+    *ticks          = (int32_t)t;
+    // offset - t * 1e6 / f, computed in units of 1/f ps so it stays exact before rounding
+    *rest_ps = (int32_t)div_round((int64_t)offset_ps * ZQ_SYSCLK_MHZ - t * 1000000, ZQ_SYSCLK_MHZ);
+}
+
 int64_t ts_wrap_second(int64_t ticks)
 {
     ticks %= TS_TICKS_PER_SECOND; // (-f, f)

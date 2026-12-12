@@ -18,7 +18,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SETTINGS_VERSION 6 // 5: EFC open-drain (0..5 V), older calibrations no longer apply; 6: pps_format
+#define SETTINGS_VERSION 7 // 5: EFC open-drain (0..5 V), older calibrations no longer apply; 6: pps_format;
+                           // 7: PPS offset in ps (0.1 ns steps); version 6 records are converted
+
+// PPS output offset: steps of 0.1 ns, up to +-99999.9 ns
+#define SETTINGS_PPS_OFFSET_STEP_PS 100
+#define SETTINGS_PPS_OFFSET_MAX_PS  99999900
 
 enum { QERR_MODE_AUTO = 0, QERR_MODE_OFF = 1 };
 enum { REF_GNSS = 0, REF_PPS = 1 };
@@ -43,7 +48,7 @@ typedef struct {
     int8_t   utc_offset_h;   // -14 .. +14
     uint8_t  date_format;    // see ui
     uint8_t  contrast;       // 0 .. 100 %
-    int32_t  pps_offset_ns;  // output edge shift (cable and input delays)
+    int32_t  pps_offset_ps;  // output edge shift, positive: later (multiple of SETTINGS_PPS_OFFSET_STEP_PS)
     uint32_t gps_baud;
     uint16_t tau_max_s;      // final PLL time constant
     uint8_t  status_output;  // ZQTXT status sentences on the host port (0/1)

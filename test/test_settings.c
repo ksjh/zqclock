@@ -34,6 +34,20 @@ static void save(const settings_t* s, uint32_t cut)
     fake_program(w.page, w.offset, rec, cut < SETTINGS_RECORD_SIZE ? cut : SETTINGS_RECORD_SIZE);
 }
 
+// A record of another version (same layout), with a valid CRC
+static void write_version(const settings_t* s, uint16_t version)
+{
+    uint8_t rec[SETTINGS_RECORD_SIZE];
+    settings_encode(s, 7, rec);
+    rec[8]              = (uint8_t)version;
+    rec[9]              = (uint8_t)(version >> 8);
+    const size_t   at  = SETTINGS_HEADER_SIZE + sizeof(settings_t);
+    const uint32_t crc = settings_crc32(rec, at);
+    for (int i = 0; i < 4; i++) rec[at + (size_t)i] = (uint8_t)(crc >> (8 * i));
+    memset(flash, 0xFF, sizeof(flash));
+    fake_program(0, 0, rec, SETTINGS_RECORD_SIZE);
+}
+
 int main(void)
 {
     printf("record size %u bytes, %u per page\n", (unsigned)SETTINGS_RECORD_SIZE, (unsigned)(PAGE / SETTINGS_RECORD_SIZE));
@@ -125,8 +139,9 @@ int main(void)
         CHECK_EQ_INT(settings_set(&a, "tm", "600"), SETTINGS_SET_KEY); // keys are upper case
         static const char* const bad[][2] = {
             { "UO", "15" },     { "UO", "-15" },      { "UO", "" },        { "UO", "+" },    { "UO", "1h" },
-            { "DF", "dd-mm-yy" }, { "DF", "YY-MM-DD" }, { "CT", "101" },    { "CT", "-1" },   { "PO", "1000000" },
-            { "PO", "-1000000" }, { "PO", "99999999" }, { "PF", "50" },     { "PF", "irigh" }, { "PF", "100ms" },
+            { "DF", "dd-mm-yy" }, { "DF", "YY-MM-DD" }, { "CT", "101" },    { "CT", "-1" },   { "PO", "100000" },
+            { "PO", "-100000" }, { "PO", "99999999" }, { "PO", "1.23" },  { "PO", "1." },   { "PO", ".5" },
+            { "PO", "1.x" },     { "PO", "-" },        { "PO", "1,5" },   { "PO", "--1" },  { "PO", "100000.0" }, { "PF", "50" },     { "PF", "irigh" }, { "PF", "100ms" },
             { "TM", "1000" },   { "TM", "59" },       { "TM", "600s" },    { "GB", "4800" }, { "GB", "115201" },
             { "SO", "2" },      { "SO", "on" },       { "QM", "ON" },      { "RM", "GPS" },  { "GT", "OFF" },
         };
@@ -139,7 +154,7 @@ int main(void)
         CHECK(settings_user_equal(&a, &b));
         // Each key changes its own field and nothing else
         static const char* const good[][2] = {
-            { "UO", "-14" }, { "DF", "dd.mm.yy" }, { "CT", "35" },    { "PO", "-999999" }, { "PF", "IRIGH" },
+            { "UO", "-14" }, { "DF", "dd.mm.yy" }, { "CT", "35" },    { "PO", "-99999.9" }, { "PF", "IRIGH" },
             { "TM", "3600" }, { "GB", "115200" },  { "SO", "0" },     { "QM", "OFF" },     { "RM", "PPS" },
             { "GT", "LISTEN" },
         };
@@ -155,8 +170,14 @@ int main(void)
         settings_t c = b;
         CHECK_EQ_INT(settings_set(&c, "UO", "+14"), SETTINGS_SET_OK);
         CHECK_EQ_INT(c.utc_offset_h, 14);
-        CHECK_EQ_INT(settings_set(&c, "PO", "123456"), SETTINGS_SET_OK);
-        CHECK_EQ_INT(c.pps_offset_ns, 123456);
+        CHECK_EQ_INT(settings_set(&c, "PO", "-452.6"), SETTINGS_SET_OK);
+        CHECK_EQ_INT(c.pps_offset_ps, -452600);
+        CHECK_EQ_INT(settings_set(&c, "PO", "-0.5"), SETTINGS_SET_OK);
+        CHECK_EQ_INT(c.pps_offset_ps, -500);
+        CHECK_EQ_INT(settings_set(&c, "PO", "+12"), SETTINGS_SET_OK);
+        CHECK_EQ_INT(c.pps_offset_ps, 12000);
+        CHECK_EQ_INT(settings_set(&c, "PO", "99999.9"), SETTINGS_SET_OK);
+        CHECK_EQ_INT(c.pps_offset_ps, SETTINGS_PPS_OFFSET_MAX_PS);
         CHECK_EQ_INT(settings_set(&c, "PF", "10"), SETTINGS_SET_OK);
         CHECK_EQ_INT(c.pps_format, PPS_FORMAT_10MS);
         CHECK_EQ_INT(settings_set(&c, "GB", "38400"), SETTINGS_SET_OK);
@@ -173,6 +194,40 @@ int main(void)
     // settings.h and doc/firmware.md give the writes per erase from this
     CHECK_EQ_INT(SETTINGS_RECORD_SIZE, 48);
     CHECK_EQ_INT(1024 / SETTINGS_RECORD_SIZE, 21);
+
+    // Version 6 records (PPS offset in ns) are read and converted
+    {
+        settings_t v6;
+        settings_defaults(&v6);
+        v6.cal_valid     = 1;
+        v6.k_e15         = 4242;
+        v6.pps_offset_ps = -453; // the field held ns in version 6
+        settings_t r6;
+        write_version(&v6, 6);
+        settings_loc_t l6 = load(&r6);
+        CHECK(l6.found);
+        CHECK_EQ_INT(r6.pps_offset_ps, -453000);
+        CHECK_EQ_INT(r6.k_e15, 4242); // the calibration survives the update
+        CHECK_EQ_INT(r6.cal_valid, 1);
+        v6.pps_offset_ps = 200000; // 200 us: valid then, beyond the new range: 0
+        write_version(&v6, 6);
+        CHECK(load(&r6).found);
+        CHECK_EQ_INT(r6.pps_offset_ps, 0);
+        CHECK_EQ_INT(r6.k_e15, 4242);
+        write_version(&v6, 5); // older versions stay unread
+        CHECK(!load(&r6).found);
+        write_version(&v6, 8); // and newer ones
+        CHECK(!load(&r6).found);
+    }
+    {
+        // The next save writes version 7 after the version 6 record
+        settings_t s7;
+        settings_defaults(&s7);
+        memset(flash, 0xFF, sizeof(flash));
+        save(&s7, 1000);
+        CHECK_EQ_INT(flash[0][8], SETTINGS_VERSION);
+        CHECK_EQ_INT(SETTINGS_VERSION, 7);
+    }
 
     return TEST_RESULT();
 }

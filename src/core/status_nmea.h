@@ -35,7 +35,8 @@
  *       start-up, every 60 s and after a change (with the status output on), and
  *       on the query $ttZQQ,CFG:
  *       part 1: UO=<UTC offset h>;DF=<date format as in the menu>;CT=<contrast %>;
- *               PO=<PPS offset ns>;PF=<PPS output: 10, 100, 200, 500 (ms) or IRIGH>
+ *               PO=<PPS offset ns, one decimal, positive: later>;PF=<PPS output: 10, 100,
+ *               200, 500 (ms) or IRIGH>
  *       part 2: TM=<Tau max s>;GB=<GPS baud rate>;SO=<status output 1/0>;
  *               QM=<qErr AUTO or OFF>;RM=<reference GNSS or PPS>;GT=<GPS TX AUTO or LISTEN>
  * States: W wait for GPS, C calibrating, A acquire, T tracking, L locked, H holdover,

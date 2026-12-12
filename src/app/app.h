@@ -29,8 +29,9 @@ typedef struct {
     pll_t         pll;
     uint16_t      pwm;
     bool          pps_present;    // GPS PPS seen within the last 2 s
-    int64_t       phase_ps;       // last measured time error (qErr-corrected if active)
-    int64_t       phase_raw_ps;   // same, as captured
+    int64_t       phase_ps;       // last time error of the outputs against GPS PPS + PPS ofs
+                                  // (qErr-corrected if active); the loop holds it at 0
+    int64_t       phase_raw_ps;   // time error of the local timescale, as captured
     uint32_t      uptime_s;
     uint32_t      uid;            // hash of the MCU unique ID
     // Diagnostics (since start-up)
