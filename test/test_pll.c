@@ -83,6 +83,31 @@ static loop_run_t run_loop(const ocxo_sim_params_t* sp, const pll_config_t* cfg,
     return r;
 }
 
+// One power-up with a stored calibration (true K 1e-11/step = 10000e-15,
+// PWM0 right for the warm OCXO) and warm-up offset warmup_amp decaying with
+// 30 min; the PLL starts with K = k_e15. Runs 20 min, returns the PLL.
+static pll_t kr_power_up(const pll_config_t* cfg, int32_t k_e15, double warmup_amp, uint64_t seed)
+{
+    ocxo_sim_params_t q;
+    ocxo_sim_default_params(&q);
+    q.warmup_amp   = warmup_amp;
+    q.warmup_tau_s = 1800;
+    ocxo_sim_t sim;
+    ocxo_sim_init(&sim, &q, seed, 50000);
+    ocxo_sim_step_phase(&sim, 300000000000LL);
+    pll_t pll;
+    pll_start(&pll, cfg, k_e15, 50000);
+    uint16_t pwm = 50000;
+    for (int t = 1; t <= 1200; t++) {
+        int64_t            ph;
+        const bool         v   = ocxo_sim_tick(&sim, pwm, &ph);
+        const pll_output_t out = pll_update(&pll, v, ph);
+        if (out.phase_step_ps) ocxo_sim_step_phase(&sim, out.phase_step_ps);
+        pwm = out.pwm;
+    }
+    return pll;
+}
+
 static void print_run(const char* name, const loop_run_t* r)
 {
     printf("%-26s steps %2d, locked at %5d s, mean %+6.2f sd %5.2f max %6.2f ns, freq err %+6.3f ppb\n", name,
@@ -290,6 +315,31 @@ int main(void)
         CHECK(worst[0] > 10000);   // the problem is real in this scenario
         CHECK(worst[1] < 1000);    // pulled in after one alignment
         CHECK_EQ_INT(steps[1], 1);
+    }
+
+    // K refinement (experimental, test/k_refine.c): measured from the
+    // acquisition corrections of a cold start
+    {
+        pll_config_t c = cfg;
+        pll_t        p = kr_power_up(&c, 6700, 3e-7, 5); // off by default: K stays
+        CHECK_EQ_INT(pll_k_e15(&p), 6700);
+        CHECK_EQ_INT(p.k_updates, 0);
+
+        c.kr_min_ppt = 50000;
+        p            = kr_power_up(&c, 6700, 3e-7, 5); // K 33 % low
+        printf("K refinement: K 6700 -> %d (true 10000) after one cold start, %u updates\n", (int)pll_k_e15(&p),
+               (unsigned)p.k_updates);
+        CHECK(p.k_updates >= 1);
+        CHECK(abs((int)pll_k_e15(&p) - 10000) < 600);
+
+        p = kr_power_up(&c, 6700, 2e-9, 5); // warm restart: corrections below the threshold
+        CHECK_EQ_INT(pll_k_e15(&p), 6700);
+
+        p = kr_power_up(&c, 3300, 8e-8, 5); // K a factor 3 low (PWM within range): implausible, K kept
+        printf("K refinement, K 3300: %u rejected, %u updates, K %d\n", (unsigned)p.k_rejects, (unsigned)p.k_updates,
+               (int)pll_k_e15(&p));
+        CHECK(p.k_rejects >= 1);
+        CHECK_EQ_INT(p.k_updates, 0);
     }
 
     // Phase low-pass: with 30 ns PPS noise the 10 MHz must keep close to the

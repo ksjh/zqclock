@@ -46,6 +46,16 @@
  * reach the frequency, the phase runs away again at once, and steps every
  * few seconds would only make the PPS output jump.
  *
+ * K refinement (experimental, off with kr_min_ppt = 0): each correction of
+ * at least kr_min_ppt changes the PWM by a known amount dp, and the next
+ * frequency measurement shows the change it caused, so
+ *     K_meas = (y_after - y_before) / dp,
+ * the secant of the EFC curve over that PWM span. K moves 1/kr_div of the
+ * way to K_meas; a measurement with the wrong sign or more than a factor 2
+ * off is discarded. Errors: slope noise (about 2.3 ppb on the difference
+ * with 30 ns PPS noise) and the OCXO's own drift between the two windows
+ * (26 s apart), both relative to the correction, hence the threshold.
+ *
  * A sample whose phase differs from the previous one by more than outlier_ps
  * is ignored; after outlier_max such samples in a row the new phase is
  * accepted (a real step, e.g. receiver restart). Without PPS the loop holds
@@ -77,6 +87,8 @@ typedef struct {
     uint16_t fll_settle_s;  // wait after a frequency correction (EFC filter)
     int32_t  fll_ok_ppt;    // residual frequency below which the phase is stepped
     uint8_t  fll_max_iter;  // corrections before stepping anyway
+    int32_t  kr_min_ppt;    // K refinement: least frequency correction to measure K from (0: off)
+    uint8_t  kr_div;        // K moves 1/kr_div of the way to each measurement
 } pll_config_t;
 
 typedef enum {
@@ -119,6 +131,12 @@ typedef struct {
     int64_t     fll_last;
     uint16_t    fll_settle;   // samples still to skip after a correction
     uint8_t     fll_iter;     // corrections in this acquisition
+    // K refinement
+    bool        kr_pending;   // a correction waits for the next frequency measurement
+    int32_t     kr_slope;     // frequency measured before it [ppt]
+    int64_t     kr_dp_e6;     // PWM change it caused, in 1e-6 steps
+    uint8_t     k_updates;    // K refinements since pll_start
+    uint8_t     k_rejects;    // K measurements rejected as implausible
 } pll_t;
 
 void pll_default_config(pll_config_t* cfg);
@@ -132,6 +150,7 @@ uint16_t    pll_tau(const pll_t* p);
 int64_t     pll_phase_ps(const pll_t* p);      // last accepted time error
 int32_t     pll_frequency_ppt(const pll_t* p); // integrator I: estimated free-running offset at pwm0 (+ = fast)
 uint16_t    pll_holdover_pwm(const pll_t* p);  // PWM for the integrator frequency alone (worth saving)
+int32_t     pll_k_e15(const pll_t* p);         // EFC slope in use, refined if kr_min_ppt is set (worth saving)
 // +1/-1 if the PWM range clipped a correction at its upper/lower end since
 // the loop was last locked: the OCXO cannot be pulled far enough (EFC
 // range, OCXO ageing or a fault). With a frequency offset beyond the range

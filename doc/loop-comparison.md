@@ -10,7 +10,8 @@ hardware yet.
 Reproduce: build the host tests (70 MHz) and run `build-test/loop_compare 8`
 (source `test/loop_compare.c`; eight seeds, 36 h per run, metrics from
 12 h; `loop_compare 8 lpf` and `loop_compare 8 early` for the sections on
-the low-pass and on acquisition).
+the low-pass and on acquisition; `build-test/k_refine 8` for the K
+refinement, `k_refine 8 100000` with a 100 ppb threshold).
 
 ## What is compared
 
@@ -95,9 +96,69 @@ the loop measures and corrects the frequency first and aligns once
 
 The remaining few hundred ns while warming up are the loop following the
 drift (phase error drift × T²). Starting the loop right after the coarse
-search (calibration option `coarse_only`, not used by the firmware yet)
+search (calibration option `coarse_only`, not used by the firmware)
 gets the loop running an hour earlier under strong warm-up drift; its K is
-then up to a third off, which the loop tolerates.
+then up to a third off, which the loop tolerates. The firmware keeps the
+full calibration: it runs only once per unit (no stored calibration, or
+Recal), while a coarse K would stay for good.
+
+## Refining K from the acquisition (experiment)
+
+Each frequency correction of the acquisition moves the PWM by a known
+amount and the next 16 s measurement shows what that did, which is a
+measurement of K (option `kr_min_ppt` in `src/core/pll.h`, off by
+default; experiment in `test/k_refine.c`). K moves half-way to each
+measurement of a correction of at least 50 ppb. Each case runs ten power
+cycles of 3 h, each starting with the K and PWM saved by the previous one;
+eight seeds. K errors are relative to the local slope at the warm operating
+point, given as mean / worst. "Curvature" is the change of the EFC slope
+across the PWM range (0.1: ±10 %).
+
+| EFC | Warm-up | K at start | K after 1 power-up | after 10 |
+|---|---|---|---|---|
+| straight | 300 ppb, 30 min | −33 % | −2.5 / −3.0 % | +1.5 / +2.1 % |
+| straight | 300 ppb, 30 min | +50 % | +15 / +16 % | +1.5 / +2.0 % |
+| straight | 300 ppb, 30 min | right | +0.7 / +1.1 % | +1.5 / +2.1 % |
+| straight | ±100 ppb, 30 min | −33 % | −13 / −17 % | +1.4 / +3.2 % |
+| straight | 300 ppb, 5 min | right | +4.2 / +4.6 % | −6.0 / −22 % |
+| straight | 2 ppb (warm restart) | any | unchanged | unchanged |
+| curvature 0.1 | 300 ppb, 30 min | right | −1.3 / −1.8 % | −2.8 / −3.4 % |
+| curvature 0.1 | −100 ppb, 30 min | right | +1.5 / +2.8 % | +2.8 / +4.6 % |
+| curvature 0.3 | 300 ppb, 30 min | right | −4.4 / −4.8 % | −10 / −11 % |
+| curvature 0.3 | 300 ppb, 5 min | −33 % | −28 / −29 % | −31 / −37 % |
+
+For comparison, the calibration's own K error against the same reference
+(worst of eight seeds): full calibration within 5 % in all cases, curvature
+0.3 included; coarse search only up to 33 % while warming up and −12 % with
+curvature 0.3 on a warm OCXO.
+
+What the experiment shows:
+
+- From a wrong K (−33 % or +50 %) the refinement gets within a few percent
+  after one to three cold starts. A K that is too high also costs less:
+  the largest time error after the alignment drops from 630 to 480 ns
+  (straight EFC) and from 2190 to 510 ns (curvature 0.3).
+- It measures the secant of the EFC curve over the PWM span of the
+  acquisition, which lies towards the cold-start end of the range, not the
+  local slope at the operating point. With a curved EFC it converges to the
+  slope there (−10 % with curvature 0.3 and a 300 ppb warm-up).
+- The OCXO's own drift between the two measurements (26 s apart) biases
+  each measurement by drift / correction: about +1.5 % with a 30 min
+  warm-up, up to −22 % in single cases with a 5 min warm-up. A 100 ppb
+  threshold keeps that within 10 %, but then a ±100 ppb warm-up refines
+  much more slowly (from +50 %, still up to 18 % off after ten power-ups).
+- Warm restarts (corrections below the threshold) leave K untouched.
+
+Since the full calibration already gets K within 5 %, the refinement mostly
+adds measurement and curvature errors to a good K; it would pay off only
+with a bad stored K (coarse calibration, or an operating point that has
+moved along a curved EFC through aging). It stays off.
+
+The same runs show a limitation that does not depend on K: with a fast
+warm-up (300 ppb decaying over 5 min, about 1 ppb/s at first) the frequency
+moves faster than the acquisition can follow, it gives up after six
+corrections, and the phase is stepped three times in the first 13 min
+with time errors up to 4 µs in between.
 
 ## 100 MHz build
 

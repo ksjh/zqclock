@@ -82,3 +82,8 @@ add_executable(loop_compare loop_compare.c ${CORE_DIR}/calibration.c ${CORE_DIR}
                ${CORE_DIR}/timescale.c ${CORE_DIR}/linfit.c)
 target_include_directories(loop_compare PRIVATE ${CORE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(loop_compare ocxo_sim m)
+
+# K refinement from the acquisition corrections (experiment, not a test)
+add_executable(k_refine k_refine.c ${CORE_DIR}/calibration.c ${CORE_DIR}/pll.c ${CORE_DIR}/linfit.c)
+target_include_directories(k_refine PRIVATE ${CORE_DIR}/.. ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(k_refine ocxo_sim m)

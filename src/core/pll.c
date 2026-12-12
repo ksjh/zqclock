@@ -24,6 +24,8 @@ void pll_default_config(pll_config_t* cfg)
     cfg->fll_settle_s  = 10;
     cfg->fll_ok_ppt    = 5000;      // 5 ppb: 200 s for the phase to leave the window again
     cfg->fll_max_iter  = 6;
+    cfg->kr_min_ppt    = 0;         // K refinement off (experimental)
+    cfg->kr_div        = 2;
 }
 
 static int64_t abs64(int64_t v) { return v < 0 ? -v : v; }
@@ -51,6 +53,9 @@ void pll_start(pll_t* p, const pll_config_t* cfg, int32_t k_e15, uint16_t pwm0)
 
 // PWM steps (in 1e-6) for a frequency change in 1e-6 ppt: (ppt * 1000 / k_e15)
 static int64_t pwm_offset_e6(const pll_t* p, int64_t freq_e6) { return div_round(freq_e6 * 1000, p->k_e15); }
+
+// PWM (in 1e-6 steps, before clipping and sigma-delta) for the integrator frequency
+static int64_t integ_pwm_e6(const pll_t* p) { return (int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -p->integ_e6); }
 
 // Sets p->pwm for a frequency correction, with sigma-delta for the fraction.
 // Returns -1/+1 if the PWM range clipped the command in that direction, else 0.
@@ -87,6 +92,22 @@ static void fll_reset(pll_t* p)
     p->fll_t      = 0;
     p->fll_settle = 0;
     p->fll_iter   = 0;
+    p->kr_pending = false;
+}
+
+// K from the frequency change a correction caused (see pll.h)
+static void k_measure(pll_t* p, int32_t slope)
+{
+    const int64_t dy  = (int64_t)slope - p->kr_slope;          // ppt
+    const int64_t km  = div_round(dy * 1000 * E6, p->kr_dp_e6); // 1e-15 per step
+    const int64_t k   = p->k_e15;
+    const bool    ok  = (km > 0) == (k > 0) && 2 * abs64(km) >= abs64(k) && abs64(km) <= 2 * abs64(k);
+    if (!ok) {
+        if (p->k_rejects < UINT8_MAX) p->k_rejects++;
+        return;
+    }
+    p->k_e15 = (int32_t)(k + div_round(km - k, p->cfg.kr_div ? p->cfg.kr_div : 1));
+    if (p->k_updates < UINT8_MAX) p->k_updates++;
 }
 
 // One sample outside the alignment window. Returns true when the frequency
@@ -116,6 +137,11 @@ static bool fll_sample(pll_t* p, int64_t phase_ps)
     if (!ok) {
         return false;
     }
+    const int64_t before_e6 = integ_pwm_e6(p); // PWM this window was measured at
+    if (p->kr_pending) {
+        p->kr_pending = false;
+        k_measure(p, slope);
+    }
     if (slope <= p->cfg.fll_ok_ppt && slope >= -p->cfg.fll_ok_ppt) {
         return true;
     }
@@ -125,13 +151,17 @@ static bool fll_sample(pll_t* p, int64_t phase_ps)
     p->fll_settle = p->cfg.fll_settle_s;
     // Beyond the PWM range: keep the integrator at the limit (no wind-up)
     // and stop correcting, the frequency cannot be reached
-    const int64_t steps_e6 = (int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -p->integ_e6);
+    const int64_t steps_e6 = integ_pwm_e6(p);
     const int64_t lim      = steps_e6 < (int64_t)p->cfg.pwm_min * E6   ? p->cfg.pwm_min
                              : steps_e6 > (int64_t)p->cfg.pwm_max * E6 ? p->cfg.pwm_max
                                                                        : -1;
     if (lim >= 0) {
         p->integ_e6 = -(lim - p->pwm0) * (int64_t)p->k_e15 * 1000; // command exactly at the limit
         p->fll_iter = p->cfg.fll_max_iter;
+    } else if (p->cfg.kr_min_ppt > 0 && abs64(slope) >= p->cfg.kr_min_ppt && steps_e6 != before_e6) {
+        p->kr_pending = true; // measure K with the next window
+        p->kr_slope   = slope;
+        p->kr_dp_e6   = steps_e6 - before_e6;
     }
     return false;
 }
@@ -269,9 +299,11 @@ int64_t pll_phase_ps(const pll_t* p) { return p->x; }
 
 int32_t pll_frequency_ppt(const pll_t* p) { return (int32_t)div_round(p->integ_e6, E6); }
 
+int32_t pll_k_e15(const pll_t* p) { return p->k_e15; }
+
 uint16_t pll_holdover_pwm(const pll_t* p)
 {
-    int64_t pwm = div_round((int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -p->integ_e6), E6);
+    int64_t pwm = div_round(integ_pwm_e6(p), E6);
     if (pwm < p->cfg.pwm_min) pwm = p->cfg.pwm_min;
     if (pwm > p->cfg.pwm_max) pwm = p->cfg.pwm_max;
     return (uint16_t)pwm;
