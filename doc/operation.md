@@ -185,6 +185,16 @@ which a new calibration only confirms (`E3`). It is not needed after a
 firmware update that keeps the settings, nor when switching between the
 70 MHz and 100 MHz builds.
 
+## Factory reset
+
+Advanced > `Reset` (turn to `Yes?`, click, then click again at `Sure?`)
+sets all settings to their defaults, the calibration and `PPS ofs`
+included, and restarts: the unit then behaves as after a fresh
+installation (see "First start"). If the display cannot be read, hold the
+encoder button while switching on and for 5 s more, until `Settings
+reset` appears (shown at the default contrast); releasing earlier cancels.
+Details in "Factory reset" in `doc/firmware.md`.
+
 ## If something does not work
 
 | Symptom | Likely cause |
@@ -196,4 +206,5 @@ firmware update that keeps the settings, nor when switching between the
 | Calibration error `E3` | the OCXO cannot reach 10 MHz within the EFC range |
 | `E5` repeatedly | the OCXO keeps drifting for more than an hour (faulty OCXO or supply, strong temperature changes) |
 | Uptime on the version screen restarts by itself | a restart: `RC` in sentence 93 tells why (`W` watchdog: a firmware fault, please report; `S` the 10 MHz was lost and came back) |
+| Display unreadable | contrast: adjust Main > `Contrst` with a strong light at an angle, or do the factory reset at power-up (button held for 5 s), which restores the default 80 % |
 | Loop keeps re-aligning, `HI`/`LO` | EFC range exhausted; see "EFC range" in `doc/firmware.md` |

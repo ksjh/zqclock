@@ -50,7 +50,9 @@ unit needs to lock and whether the acquisition copes.
 Do this once with a calibration stored (a normal start). If you have just
 flashed zqclock, the first start also includes the calibration from a
 cold OCXO, which is worth sending as well; the receiver's time to first
-fix is included in both.
+fix is included in both. To repeat that first start later, do a factory
+reset (Advanced > `Reset`) before switching the unit off for the 3 hours,
+and note `PPS ofs` first if it was set.
 
 ## 2. EFC curve (manual EFC)
 

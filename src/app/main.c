@@ -225,6 +225,56 @@ void app_set_manual_pwm(uint16_t pwm)
     manual_restart_fit();
 }
 
+void app_factory_reset(void)
+{
+    settings_defaults(&app.settings);
+    settings_write(); // now, not after the next edge: the restart follows
+    lcd_print(0, 0, "Settings", LCD_COLS);
+    lcd_print(0, 1, "reset", LCD_COLS);
+    NVIC_SystemReset();
+}
+
+// Factory reset at power-up, usable with an unreadable display: button
+// held while switching on, then for RESET_HOLD_MS more. The prompt is shown
+// at the default contrast. Releasing earlier continues normally.
+#define RESET_HOLD_MS 5000u
+
+static void power_up_reset_check(void)
+{
+    delay_ms(50); // debounce needs 20 ms of the 1 ms tick
+    if (!input_button_down()) {
+        return;
+    }
+    settings_t d;
+    settings_defaults(&d);
+    timebase_set_contrast(d.contrast);
+    const uint32_t t0 = system_ms();
+    while (input_button_down()) {
+        system_watchdog_kick();
+        const uint32_t held = system_ms() - t0;
+        if (held >= RESET_HOLD_MS) {
+            app.settings = d;
+            settings_write();
+            lcd_print(0, 0, "Settings", LCD_COLS);
+            lcd_print(0, 1, "reset", LCD_COLS);
+            while (input_button_down()) { // wait for the release
+                system_watchdog_kick();
+                delay_ms(20);
+            }
+            break;
+        }
+        const unsigned left = (unsigned)((RESET_HOLD_MS - held + 999u) / 1000u); // 1..5
+        char           r1[LCD_COLS + 1] = "hold 0s";
+        r1[5]                           = (char)('0' + (left > 9u ? 9u : left));
+        lcd_print(0, 0, "Reset?", LCD_COLS);
+        lcd_print(0, 1, r1, LCD_COLS);
+        delay_ms(100);
+    }
+    timebase_set_contrast(app.settings.contrast); // defaults after a reset, else the stored value
+    (void)input_button(); // the hold produced a long press: not for the menu
+    (void)input_rotation();
+}
+
 void app_recalibrate(void)
 {
     if (app.locked) {
@@ -545,6 +595,9 @@ int main(void)
     app.mode = MODE_WAIT_GPS;
     app.pwm  = app.settings.pwm0;
     timebase_init(app.pwm, app.settings.contrast);
+    power_up_reset_check(); // may replace app.settings by the defaults
+    app.pwm = app.settings.pwm0;
+    timebase_set_pwm(app.pwm);
     timebase_set_output_offset(pps_offset_ticks());
     timebase_set_pulse_default_ms(settings_pps_width_ms(app.settings.pps_format));
     gnss_init(app.settings.gps_baud);

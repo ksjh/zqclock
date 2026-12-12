@@ -231,7 +231,7 @@ def evaluate_run(rows, out):
                                                     first.get("CK") or "?", first.get("host_time_utc") or "?"))
     lost = sum(1 for a, b in zip(rows, rows[1:]) if int(b["C"]) - int(a["C"]) > 1)
     p("")
-    causes = {"P": "power-on", "W": "WATCHDOG (a firmware fault, please report)", "S": "restart after the 10 MHz returned",
+    causes = {"P": "power-on", "W": "WATCHDOG (a firmware fault, please report)", "S": "restart by the firmware (10 MHz returned, or factory reset)",
               "X": "reset pin or programmer", "L": "low-power", "U": "unknown"}
     rc = next((r.get("RC") for r in rows if r.get("RC")), None)
     p("C %d to %d (%s), %d rows, %d gaps in the log%s" % (

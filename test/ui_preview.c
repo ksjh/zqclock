@@ -9,6 +9,7 @@
 #include "hw/system.h"
 #include "hw/timebase.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static char         lcd[2][9];
@@ -66,6 +67,7 @@ uint32_t       app_locked_s(void) { return app.locked ? app.uptime_s - app.locke
 uint32_t       app_holdover_s(void) { return app.holdover ? app.uptime_s - app.holdover_since_s : 0; }
 void           app_settings_changed(void) {}
 void           app_recalibrate(void) {}
+void           app_factory_reset(void) { exit(0); }
 
 static void show(const char* label)
 {

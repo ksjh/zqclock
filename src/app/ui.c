@@ -54,13 +54,14 @@ typedef enum {
     I_LOOP,
     I_EFC,
     I_RECAL,
+    I_RESET,
     I_BACK,
 } item_t;
 
 static const char* const item_names[] = {
     [I_UTC] = "UTC ofs", [I_DATE] = "Date",    [I_CONTRAST] = "Contrst", [I_ADVANCED] = "Advanced",
     [I_EXIT] = "Exit",   [I_PPS_OFS] = "PPS ofs", [I_PPS_FMT] = "PPS out", [I_TAU] = "Tau max", [I_BAUD] = "GPS bd",
-    [I_STATUS] = "Status", [I_QERR] = "qErr", [I_REF] = "Ref", [I_GTX] = "GPS TX", [I_LOOP] = "Loop", [I_EFC] = "EFC", [I_RECAL] = "Recal", [I_BACK] = "Back",
+    [I_STATUS] = "Status", [I_QERR] = "qErr", [I_REF] = "Ref", [I_GTX] = "GPS TX", [I_LOOP] = "Loop", [I_EFC] = "EFC", [I_RECAL] = "Recal", [I_RESET] = "Reset", [I_BACK] = "Back",
 };
 
 // Name of menu item i, NULL past the last one (for documentation checks)
@@ -70,7 +71,7 @@ const char* ui_menu_item_name(int i)
 }
 
 static const item_t level_main[]     = { I_UTC, I_DATE, I_CONTRAST, I_ADVANCED, I_EXIT };
-static const item_t level_advanced[] = { I_PPS_OFS, I_PPS_FMT, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_LOOP, I_EFC, I_RECAL, I_BACK };
+static const item_t level_advanced[] = { I_PPS_OFS, I_PPS_FMT, I_TAU, I_BAUD, I_STATUS, I_QERR, I_REF, I_GTX, I_LOOP, I_EFC, I_RECAL, I_RESET, I_BACK };
 
 static const char* const date_names[6] = { "dd/mm/yy", "mm/dd/yy", "yy/mm/dd", "dd.mm.yy", "yy-mm-dd", "yyyymmdd" };
 static const uint16_t    tau_values[]  = { 60, 120, 300, 600, 1200, 2400, 3600 };
@@ -88,6 +89,7 @@ static int        menu_pos; // position within the menu level
 static bool       editing;
 static settings_t edit;    // working copy while editing
 static bool       recal_yes;
+static uint8_t    reset_step; // factory reset: 0 "No", 1 "Yes?", 2 "Sure?" (after a click on "Yes?")
 static bool       loop_manual; // working value of "Loop"
 static uint16_t   efc_edit;    // working value of "EFC" (applied live)
 static uint16_t   efc_before;  // restored if the edit is abandoned
@@ -578,6 +580,9 @@ static void edit_value(int d)
             app_set_manual_pwm(efc_edit);
             break;
         }
+        case I_RESET:
+            reset_step = reset_step ? 0 : 1; // turning always goes back to the first question
+            break;
         case I_RECAL:
             recal_yes = !recal_yes;
             break;
@@ -619,6 +624,7 @@ static void draw_menu(void)
         case I_LOOP:     snprintf(r1, sizeof(r1), "%s", (editing ? loop_manual : app.mode == MODE_MANUAL) ? "Manual" : "Auto"); break;
         case I_EFC:      snprintf(r1, sizeof(r1), "%u", editing ? efc_edit : app.pwm); break;
         case I_RECAL:    snprintf(r1, sizeof(r1), "%s", editing ? (recal_yes ? "Yes?" : "No") : ""); break;
+        case I_RESET:    snprintf(r1, sizeof(r1), "%s", editing ? (reset_step == 2 ? "Sure?" : reset_step ? "Yes?" : "No") : ""); break;
         case I_ADVANCED: snprintf(r1, sizeof(r1), ">"); break;
         default:         break;
     }
@@ -633,6 +639,12 @@ static void apply_edit(void)
     if (it == I_RECAL) {
         if (recal_yes) {
             app_recalibrate();
+        }
+        return;
+    }
+    if (it == I_RESET) {
+        if (reset_step == 2) {
+            app_factory_reset(); // does not return
         }
         return;
     }
@@ -696,6 +708,10 @@ static void handle_input(void)
     if (editing) {
         if (d) edit_value(d);
         if (b == INPUT_CLICK) {
+            if (current_item() == I_RESET && reset_step == 1) {
+                reset_step = 2; // second confirmation
+                return;
+            }
             apply_edit();
             editing = false;
         }
@@ -716,6 +732,7 @@ static void handle_input(void)
             editing     = true;
             edit        = app.settings;
             recal_yes   = false;
+            reset_step  = 0;
             loop_manual = app.mode == MODE_MANUAL;
             efc_edit = efc_before = app.pwm;
         }

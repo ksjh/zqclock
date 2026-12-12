@@ -134,6 +134,7 @@ discards an edit in progress.
 | Advanced | `Loop` | Auto, or Manual (loop open, see "Manual EFC"); not saved |
 | Advanced | `EFC` | EFC PWM, editable with Loop = Manual; not saved |
 | Advanced | `Recal` | Start a new calibration |
+| Advanced | `Reset` | Factory reset: all settings to defaults, calibration included, then a restart (`Yes?`, click, `Sure?`, click); see "Factory reset" |
 | Advanced | `Back` | Back to the main level |
 
 After a restart the loop is closed again (Loop and EFC are not saved).
@@ -153,9 +154,33 @@ erase blocks for 20–40 ms.
 After a watchdog reset the firmware starts as after power-up, with the
 stored calibration and the PWM value saved last; the PPS output is
 re-aligned. The cause of the last reset is reported as `RC` in sentence
-93 (`W` watchdog, `S` the firmware's own restart after the 10 MHz
-returned, `P` power-on, `X` reset pin or programmer). A watchdog reset
-means a firmware fault and is worth reporting.
+93 (`W` watchdog, `S` a restart by the firmware itself: after the 10 MHz
+returned, or after a factory reset from the menu; `P` power-on, `X` reset
+pin or programmer). A watchdog reset means a firmware fault and is worth
+reporting.
+
+## Factory reset
+
+Sets every setting to its default, the calibration included, so the unit
+starts like after a fresh installation: waiting for GPS, then the first
+calibration. `PPS ofs` is reset too, so note it down first if it was
+measured.
+
+- Menu: Advanced > `Reset`, turn to `Yes?`, click, then click again at
+  `Sure?` (turning goes back to `No`). The defaults are written at once,
+  then the firmware restarts (`RC=S`).
+- At power-up, for a display that cannot be read (e.g. a contrast set too
+  low or too high): hold the encoder button while switching on and keep
+  holding it. The display shows `Reset?` and a countdown, at the default
+  contrast; after 5 s the defaults are written (`Settings reset`) and the
+  start continues once the button is released. Releasing earlier
+  continues normally with the stored settings.
+- For development: erasing the two settings pages with the programmer has
+  the same effect (`st-flash erase 0x0800F800 2048`).
+
+The default contrast is 80 %. Readability differs from unit to unit; if
+it is poor, adjust Main > `Contrst` (a strong light at an angle helps to
+see the display while doing so).
 
 ## Status output on the host port
 
@@ -170,7 +195,7 @@ sentence is used instead:
 | 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70 or 100>` |
 | 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
 | 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>` |
-| 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>;RC=<cause of the last reset: P power-on, W watchdog, S software (restart after the 10 MHz returned), X reset pin, L low-power, U unknown>` |
+| 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>;RC=<cause of the last reset: P power-on, W watchdog, S software (restart after the 10 MHz returned, or factory reset), X reset pin, L low-power, U unknown>` |
 | 94 | every 10 s, with TIM-TP only | `QS=<sign 1/-1/0>;QE=<last qErr ps>;QC=<corrected samples>;QA=<pairing alarms>` |
 | 95 | every 10 s, while GSV/GSA are reported | `SG=<used>/<in view>;SR=..;SE=..;SC=..;SJ=..;SI=..` per constellation (RINEX letters, up to 99, only reported ones) |
 | 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |

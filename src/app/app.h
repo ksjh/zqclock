@@ -57,6 +57,9 @@ extern app_t app;
 // Requests from the UI
 void app_settings_changed(void); // apply and save
 void app_recalibrate(void);
+// All settings to defaults (calibration included), written at once, then a
+// restart: the unit starts like after a fresh installation
+void app_factory_reset(void) __attribute__((noreturn));
 // Manual EFC (runtime only, not saved): on stops the loop and keeps the
 // PWM; off restarts the loop (or the calibration if none is stored)
 void app_set_manual(bool on);

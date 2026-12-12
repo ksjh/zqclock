@@ -37,7 +37,7 @@ void system_watchdog_start(void);
 void system_watchdog_kick(void);
 
 // Cause of the last reset, read by system_watchdog_start (the flags are
-// then cleared): 'W' watchdog, 'S' software (restart after the 10 MHz returned),
+// then cleared): 'W' watchdog, 'S' software (restart after the 10 MHz returned, or factory reset),
 // 'P' power-on, 'X' reset pin (button, programmer), 'L' low-power, 'U' unknown
 char system_reset_cause(void);
 

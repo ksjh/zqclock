@@ -9,7 +9,7 @@
 static quad_t                 quad;
 static volatile int16_t       rotation;
 static volatile input_button_t event;
-static uint8_t                stable_pressed;
+static volatile uint8_t       stable_pressed;
 static uint16_t               same_count;
 static uint16_t               pressed_ms;
 static uint8_t                long_sent;
@@ -55,6 +55,8 @@ int input_rotation(void)
     __enable_irq();
     return r;
 }
+
+bool input_button_down(void) { return stable_pressed != 0; }
 
 input_button_t input_button(void)
 {
