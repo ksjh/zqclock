@@ -787,6 +787,12 @@ settings, so a recalibration is not needed.
     (FT) pin on the STM32F103, but clone MCUs may differ, so 3.3 V is the
     safe choice; a 50 Ω cable needs a termination at the input side.
   - The constant delay of this path is compensated with "PPS ofs".
+  - The internal receiver header supplies **5 V** (the 7805 rail, not
+    3.3 V) according to the schematic traced from photos in
+    inindev/gpsdo-fw:doc/bh3sap-v1.20-schematic.svg (pin 5 VCC, 4 GND, 3
+    module TX to PB11, 2 module RX from PB10, 1 PPS to PA8 and the rear
+    connector). A module plugged in there must accept 5 V or get its own
+    regulator; check the pins with a meter first.
 
 ## First test
 
