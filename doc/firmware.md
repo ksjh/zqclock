@@ -185,13 +185,13 @@ contrast can be set without seeing the display and without a factory
 reset, e.g. back to the default:
 
 ```sh
-python3 tools/zqclock_log.py /dev/ttyUSB0 --cmd SET,CT,80
+python3 tools/zqclock_log.py /dev/ttyUSB0 --baud auto --cmd SET,CT,80
 ```
 
 The reply is `OK`, and sentence 99 reports the new value (`CT=80`); the
 value is saved like a menu change. The host port runs at the receiver's
-baud rate (see "Host port and passthrough"): if that is not 9600, add
-`--baud` with it, e.g. `--baud 115200`.
+baud rate (see "Host port and passthrough"), which may be unknown when
+the display cannot be read; `--baud auto` finds it.
 
 ## Status output on the host port
 
@@ -345,7 +345,9 @@ two lines can wait, a third arriving before then is dropped (no reply),
 so a script waits for each reply before sending the next line.
 
 `tools/zqclock_log.py <port> --cmd LOOP,MANUAL` sends a command with the
-checksum and prints the reply; `--cmd RECAL --yes` confirms with the
+checksum and prints the reply (`--baud` sets the rate of the host port,
+default 9600; `--baud auto` tries the rates of the receiver search until
+the unit answers); `--cmd RECAL --yes` confirms with the
 token at once. `--sweep` runs an EFC sweep while logging (see
 `doc/characterisation.md`). `--save-settings unit.txt` writes all
 settings to a text file (`KEY=VALUE` as in sentence 99, with unit,

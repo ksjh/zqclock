@@ -55,6 +55,14 @@ LOOP,MANUAL / LOOP,AUTO / EFC,<0..65535> / RECAL / RESET / SET,<key>,<value>
 are answered with a token; with --yes the script confirms with it at once.
 The exit status is 0 if the command was carried out.
 
+--baud is the rate of the unit's host port, which runs at the receiver's
+rate (default 9600). --baud auto finds it: the script sends the
+identification query at each rate the firmware's receiver search uses
+(9600, 115200, 460800, 38400, 57600, 19200, 230400) until the unit
+answers, then goes on at that rate. A query at a wrong rate arrives as
+a few bytes of garbage, which the firmware may pass on to the receiver
+(with GPS TX on AUTO); receivers discard such bytes.
+
 --sweep logs as usual and meanwhile runs an EFC sweep: once the unit has
 been locked for --wait-locked seconds (default 7200, 0: at once) it opens
 the loop (LOOP,MANUAL), sets each PWM value for --dwell seconds (default
@@ -88,11 +96,11 @@ if they changed), <name>-events.txt (what happened when, UTC) and at the
 end <name>-report.txt (the evaluation). --sweep none skips the sweep,
 --hold 0 / --run 0 the other stages.
 
-Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600] [--query] [-o status.csv]
+Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600|auto] [--query] [-o status.csv]
        zqclock_log.py /dev/ttyUSB0 --cmd LOOP,MANUAL
        zqclock_log.py /dev/ttyUSB0 --cmd RECAL --yes
        zqclock_log.py /dev/ttyUSB0 --cmd SET,PF,IRIGH
-       zqclock_log.py /dev/ttyUSB0 --cmd SET,CT,80   (contrast, display unreadable)
+       zqclock_log.py /dev/ttyUSB0 --baud auto --cmd SET,CT,80   (contrast, display unreadable)
        zqclock_log.py /dev/ttyUSB0 --save-settings unit.txt
        zqclock_log.py /dev/ttyUSB0 --load-settings unit.txt
        zqclock_log.py /dev/ttyUSB0 --save-calibration board-a.cal
@@ -182,6 +190,23 @@ def read_sentences(port, wanted, timeout_s):
         values.setdefault(tid, {}).update(vals)
         if all(len(seen.get(t, ())) >= n for t, n in wanted.items()):
             return values
+    return None
+
+
+# Rates of the firmware's receiver search, in its order (src/core/baud_search.c)
+BAUD_ORDER = (9600, 115200, 460800, 38400, 57600, 19200, 230400)
+
+
+def find_baud(port, timeout_s: float = 1.0):
+    """Sets the port to the rate at which the unit answers the identification
+    query and returns it, or None if it answers at none of BAUD_ORDER."""
+    for rate in BAUD_ORDER:
+        port.baudrate = rate
+        port.reset_input_buffer()
+        port.write(id_query())
+        got = read_sentences(port, {90: 1}, timeout_s)
+        if got is not None and got[90].get("ID") == SIGNATURE:
+            return rate
     return None
 
 
@@ -954,7 +979,7 @@ def selftest() -> int:
           and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode()
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
     print("selftest", "OK" if ok else "FAILED", records)
-    return ((0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_sweep() | selftest_settings()
+    return ((0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_baud() | selftest_sweep() | selftest_settings()
             | selftest_calibration() | selftest_plan())
 
 
@@ -1086,6 +1111,21 @@ class FakeUnit:
 
     def reset_input_buffer(self):
         self.out = []
+
+
+def selftest_baud() -> int:
+    checks = {}
+    unit = FakeUnit()
+    unit.unit_baud = 57600
+    checks["found"] = find_baud(unit, 0.05) == 57600 and unit.baudrate == 57600
+    unit = FakeUnit()
+    checks["default first"] = find_baud(unit, 0.05) == 9600
+    unit = FakeUnit()
+    unit.unit_baud = 4800  # not a rate of the search
+    checks["none"] = find_baud(unit, 0.05) is None
+    bad = [k for k, v in checks.items() if not v]
+    print("selftest baud", "OK" if not bad else "FAILED: %s" % bad)
+    return 1 if bad else 0
 
 
 def selftest_settings() -> int:
@@ -1432,7 +1472,8 @@ def selftest_evaluate() -> int:
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("port", nargs="?")
-    ap.add_argument("--baud", type=int, default=9600)
+    ap.add_argument("--baud", default="9600", metavar="RATE",
+                    help='rate of the host port (default 9600), or "auto" to find it')
     ap.add_argument("--query", action="store_true", help="ask for the identification and settings at start")
     ap.add_argument("-o", "--output", default="-", help="CSV file (default: stdout)")
     ap.add_argument("--evaluate", nargs="+", metavar="CSV", help="evaluate logged CSV files")
@@ -1461,6 +1502,11 @@ def main() -> int:
         return evaluate(args.evaluate)
     if not args.port:
         ap.error("port required")
+    if args.baud != "auto":
+        try:
+            args.baud = int(args.baud)
+        except ValueError:
+            ap.error('--baud: a number or "auto"')
     plan, records, events = None, None, None
     if args.sweep or args.characterise:
         skip_sweep = args.characterise and args.sweep == "none"
@@ -1500,11 +1546,24 @@ def main() -> int:
 
     import serial  # pyserial
 
+    def open_port(timeout_s):
+        port = serial.Serial(args.port, 9600 if args.baud == "auto" else args.baud, timeout=timeout_s)
+        if args.baud == "auto":
+            port.timeout = 0.5
+            rate = find_baud(port)
+            if rate is None:
+                port.close()
+                print("no zqclock unit answers at any rate (%s)" % ", ".join(map(str, BAUD_ORDER)), file=sys.stderr)
+                sys.exit(1)
+            print("host port at %d baud" % rate, file=sys.stderr)
+            port.timeout = timeout_s
+        return port
+
     if args.cmd:
-        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+        with open_port(0.5) as port:
             return run_command(port, args.cmd, args.yes)
     if args.save_calibration:
-        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+        with open_port(0.5) as port:
             return save_calibration(port, args.save_calibration)
     if args.load_calibration:
         try:
@@ -1512,10 +1571,10 @@ def main() -> int:
                 parse_settings(f.read())
         except (OSError, ValueError) as e:
             ap.error("--load-calibration: %s" % e)
-        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+        with open_port(0.5) as port:
             return load_calibration(port, args.load_calibration, log=lambda s: print(s, file=sys.stderr))
     if args.save_settings:
-        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+        with open_port(0.5) as port:
             return save_settings(port, args.save_settings)
     if args.load_settings:
         try:
@@ -1523,7 +1582,7 @@ def main() -> int:
                 parse_settings(f.read())  # check the file before touching the unit
         except (OSError, ValueError) as e:
             ap.error("--load-settings: %s" % e)
-        with serial.Serial(args.port, args.baud, timeout=0.5) as port:
+        with open_port(0.5) as port:
             return load_settings(port, args.load_settings, log=lambda s: print(s, file=sys.stderr))
 
     out = sys.stdout if args.output == "-" else open(args.output, "a", newline="")
@@ -1531,7 +1590,7 @@ def main() -> int:
     if args.output == "-" or out.tell() == 0:
         writer.writeheader()
     monitor = Monitor()
-    with serial.Serial(args.port, args.baud, timeout=2) as port:
+    with open_port(2) as port:
         if args.query or plan:
             port.write(id_query())
             port.write(settings_query())
