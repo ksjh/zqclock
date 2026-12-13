@@ -504,8 +504,9 @@ nominal frequency outside the PWM range ends with error 3 instead.
 ## Manual EFC (loop open)
 
 For checking an OCXO, its EFC range, or for measurements of the free
-running oscillator (e.g. against GNSS at long tau, see the TimeLab
-discussion), the loop can be opened:
+running oscillator (e.g. its drift and stability against GNSS, see
+"3. Free-running OCXO" in `doc/characterisation.md`), the loop can be
+opened:
 
 - Menu "Loop" = Manual: the PLL stops, the PWM stays where it was, state
   `M`. The PPS output keeps running from the free-running OCXO.
