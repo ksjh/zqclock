@@ -152,6 +152,20 @@ phase, not the PPS output against GPS), on hardware with less PPS noise
 more than this model; it is not directly comparable with the figures
 here.
 
+These are, so far, the only published measurements of this hardware with
+a disciplining loop, and the noise per second is what the holdover
+estimate above needs. Their split of the 6.5 ns into 4.1 ns from the
+counter and 4.25 ns from the receiver is an estimate (with the OCXO
+locked, the counter's rounding changes slowly rather than at random each
+second, which makes such a split hard). A figure per second also cannot
+contain the receiver's slow errors (single-frequency ionosphere residual,
+multipath changing with the satellite geometry), which matter from about
+100 s on; the AT6558 data sheet gives "Timing Precision <30 ns (1σ)"
+without conditions, probably for the error as a whole. Those slow errors
+are not visible in any of the loops' own logs either, since each loop
+follows its receiver: they need the PPS compared against an independent
+reference.
+
 ## Acquisition with a large frequency offset
 
 The everyday case is a cold start with a stored calibration: the loop
