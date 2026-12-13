@@ -39,7 +39,8 @@ uint16_t settings_pps_width_ms(uint8_t pps_format)
 }
 
 const uint16_t settings_tau_values[7]  = { 60, 120, 300, 600, 1200, 2400, 3600 };
-const uint32_t settings_baud_values[5] = { 9600, 19200, 38400, 57600, 115200 };
+const uint32_t settings_baud_values[7] = { 9600, 19200, 38400, 57600, 115200, 230400, 460800 };
+#define BAUD_COUNT (sizeof(settings_baud_values) / sizeof(settings_baud_values[0]))
 
 // Whole text as a decimal number with optional sign, in [lo, hi]
 static bool text_int(const char* t, int32_t lo, int32_t hi, int32_t* v)
@@ -129,8 +130,8 @@ settings_set_t settings_set(settings_t* s, const char* key, const char* value)
         }
         case 6: { // GB: GPS baud, a menu value
             int i = 0;
-            while (i < 5 && !(text_int(value, 0, 999999, &v) && (uint32_t)v == settings_baud_values[i])) i++;
-            if (i == 5) return SETTINGS_SET_VALUE;
+            while (i < (int)BAUD_COUNT && !(text_int(value, 0, 999999, &v) && (uint32_t)v == settings_baud_values[i])) i++;
+            if (i == (int)BAUD_COUNT) return SETTINGS_SET_VALUE;
             s->gps_baud = settings_baud_values[i];
             break;
         }
@@ -190,9 +191,9 @@ bool settings_sanitize(settings_t* s)
     FIX(s->pps_offset_ps >= -SETTINGS_PPS_OFFSET_MAX_PS && s->pps_offset_ps <= SETTINGS_PPS_OFFSET_MAX_PS
             && s->pps_offset_ps % SETTINGS_PPS_OFFSET_STEP_PS == 0,
         pps_offset_ps);
-    FIX(s->gps_baud == 9600 || s->gps_baud == 19200 || s->gps_baud == 38400 || s->gps_baud == 57600
-            || s->gps_baud == 115200,
-        gps_baud);
+    bool baud_ok = false;
+    for (unsigned b = 0; b < BAUD_COUNT; b++) baud_ok = baud_ok || s->gps_baud == settings_baud_values[b];
+    FIX(baud_ok, gps_baud);
     FIX(s->tau_max_s >= 60 && s->tau_max_s <= 4000, tau_max_s);
     FIX(s->status_output <= 1, status_output);
     FIX(s->qerr_mode <= QERR_MODE_OFF, qerr_mode);

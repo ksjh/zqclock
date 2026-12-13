@@ -20,7 +20,7 @@ int main(void)
     t += BAUD_SEARCH_NO_DATA_MS;
     CHECK_EQ_INT(baud_search_poll(&b, t), 9600);
     CHECK_EQ_INT(baud_search_poll(&b, t + BAUD_SEARCH_DWELL_MS - 1), 0);
-    const uint32_t expect[] = { 115200, 57600, 19200, 38400, 9600, 115200 };
+    const uint32_t expect[] = { 115200, 460800, 57600, 19200, 230400, 38400, 9600, 115200 };
     for (unsigned i = 0; i < sizeof(expect) / sizeof(expect[0]); i++) {
         t += BAUD_SEARCH_DWELL_MS;
         CHECK_EQ_INT(baud_search_poll(&b, t), expect[i]);
@@ -55,7 +55,7 @@ int main(void)
     // A search that ends at the configured rate clears the adoption
     t += BAUD_SEARCH_NO_DATA_MS;
     CHECK_EQ_INT(baud_search_poll(&b, t), 9600); // every search starts after the configured rate
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 6; i++) { // 115200, 460800, 57600, 19200, 230400, 38400
         t += BAUD_SEARCH_DWELL_MS;
         baud_search_poll(&b, t);
     }
@@ -66,7 +66,7 @@ int main(void)
     // Configured 9600: it is not tried twice per round
     baud_search_init(&b, 9600, 0);
     t                    = BAUD_SEARCH_NO_DATA_MS;
-    const uint32_t r96[] = { 115200, 38400, 57600, 19200, 9600, 115200 };
+    const uint32_t r96[] = { 115200, 460800, 38400, 57600, 19200, 230400, 9600, 115200 };
     CHECK_EQ_INT(baud_search_poll(&b, t), r96[0]);
     for (unsigned i = 1; i < sizeof(r96) / sizeof(r96[0]); i++) {
         t += BAUD_SEARCH_DWELL_MS;
@@ -77,6 +77,18 @@ int main(void)
     baud_search_init(&b, 38400, 0xFFFFF000u);
     CHECK_EQ_INT(baud_search_poll(&b, 0xFFFFF000u + 5000u), 0);
     CHECK_EQ_INT(baud_search_poll(&b, 0xFFFFF000u + BAUD_SEARCH_NO_DATA_MS), 9600);
+
+    // Configured 460800 (Quectel default): first in every round, not twice
+    baud_search_init(&b, 460800, 0);
+    CHECK_EQ_INT(baud_search_poll(&b, BAUD_SEARCH_NO_DATA_MS), 9600);
+    {
+        const uint32_t r460[] = { 115200, 38400, 57600, 19200, 230400, 460800, 9600 };
+        uint32_t       t4     = BAUD_SEARCH_NO_DATA_MS;
+        for (size_t i = 0; i < sizeof(r460) / sizeof(r460[0]); i++) {
+            t4 += BAUD_SEARCH_DWELL_MS;
+            CHECK_EQ_INT(baud_search_poll(&b, t4), r460[i]);
+        }
+    }
 
     return TEST_RESULT();
 }

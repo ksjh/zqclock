@@ -293,7 +293,7 @@ sentence 99 reports it:
 | `PO` | Advanced > `PPS ofs` | -99999.9 to 99999.9 (ns, up to one decimal) |
 | `PF` | Advanced > `PPS out` | 10, 100, 200, 500 (ms) or `IRIGH` |
 | `TM` | Advanced > `Tau max` | 60, 120, 300, 600, 1200, 2400, 3600 (s) |
-| `GB` | Advanced > `GPS bd` | 9600, 19200, 38400, 57600, 115200 |
+| `GB` | Advanced > `GPS bd` | 9600, 19200, 38400, 57600, 115200, 230400, 460800 |
 | `SO` | Advanced > `Status` | 1 or 0 |
 | `QM` | Advanced > `qErr` | `AUTO` or `OFF` |
 | `RM` | Advanced > `Ref` | `GNSS` or `PPS` |
@@ -406,8 +406,9 @@ was the most common cause of "no time, no satellites" with the earlier
 alternative firmware. zqclock therefore looks for the receiver:
 
 - No valid NMEA sentence or UBX frame for 10 s at the rate in use starts a
-  search: the rates 9600, 115200, 38400, 57600, 19200 and the configured
-  one are tried for 3 s each, in rounds, until valid data arrive.
+  search: the rates 9600, 115200, 460800, 38400, 57600, 19200, 230400 and
+  the configured one are tried for 3 s each, in rounds, until valid data
+  arrive.
 - Found at the configured rate: nothing else happens.
 - Found at another rate: the firmware tells the receiver to switch back,
   at the rate it was found at, with the commands of the receivers it knows
@@ -418,6 +419,27 @@ alternative firmware. zqclock therefore looks for the receiver:
   the rate found is kept until the next restart or until the setting is
   changed. The host port follows it, "GPS bd" shows it with an asterisk,
   and sentence 96 reports `BS=2`.
+
+Rates above 115200 (230400, 460800) are there for receivers that start at
+them, such as Quectel's LC29H and LC290P (460800 by default):
+
+- Both ports receive and send by DMA, so no interrupt (nor a flash erase)
+  can make the UART lose a byte; what has to keep up is the main loop,
+  which empties a 1024-byte ring per port: 22 ms at 460800 baud. Its
+  longest stall is a flash erase (20–40 ms, every 21st settings write, in
+  a window in which receivers usually do not send). `GO` in sentence 96
+  counts ring overflows; it should stay 0.
+- The baud rate divider is off by -0.06 % (70 MHz build) or -0.45 %
+  (100 MHz) at 460800, well within what a UART tolerates.
+- The host port runs at the same rate: the USB-UART adapter has to support
+  it (CH340/CH343, CP2102, FT232R do).
+- zqclock knows no commands of these receivers: set `GPS bd` to the
+  receiver's rate (the search finds it anyway) and preferably `GPS TX` to
+  Listen, or set the receiver to a lower rate with its own tool. The
+  ATGM336H cannot be switched above 115200 (`$PCAS01` ends there), so
+  higher rates are not sent to it; u-blox receivers take any of them.
+- 921600 is not offered: the ring would last 11 ms, and the receivers
+  concerned do not need it.
 
 Changing "GPS bd" in the menu tells the receiver to switch (same commands,
 not in listen-only or PPS-only mode), then changes both ports. With the

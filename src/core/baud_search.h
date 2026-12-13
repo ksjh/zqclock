@@ -7,7 +7,8 @@
  *
  * At the rate in use, no valid sentence or UBX frame for NO_DATA_MS starts
  * a search: the other rates are tried for DWELL_MS each, in a fixed order
- * (configured, 9600, 115200, 38400, 57600, 19200), until valid data arrive.
+ * (configured, 9600, 115200, 460800, 38400, 57600, 19200, 230400), until
+ * valid data arrive.
  * Data at a rate other than the configured one ends the search with
  * BAUD_FOUND_OTHER: the caller then either tells the receiver to switch to
  * the configured rate (baud_search_restore, at most RESTORE_TRIES times)

@@ -72,7 +72,7 @@ const char* settings_date_name(uint8_t date_format);
 
 // The values the menu offers for Tau max and the GPS baud rate
 extern const uint16_t settings_tau_values[7];
-extern const uint32_t settings_baud_values[5];
+extern const uint32_t settings_baud_values[7];
 
 // Sets one user setting from its text as status sentence 99 reports it
 // (key and value, e.g. "TM", "600" or "PF", "IRIGH"; see status_nmea.h).

@@ -1,17 +1,19 @@
 #include "baud_search.h"
 
-#define CANDIDATES 6u
+#define ORDER_N    7u
+#define CANDIDATES (ORDER_N + 1u) // the configured rate, then the others
 
 // Candidate i: the configured rate first, then the others in this order,
 // the configured one skipped where it appears again
 static uint32_t candidate(const baud_search_t* b, uint8_t i)
 {
-    static const uint32_t order[5] = { 9600, 115200, 38400, 57600, 19200 };
+    // Defaults first: 9600 (ATGM336H, NEO-6M), 115200, 460800 (Quectel LC29H/LC290P)
+    static const uint32_t order[ORDER_N] = { 9600, 115200, 460800, 38400, 57600, 19200, 230400 };
     if (i == 0) {
         return b->configured;
     }
     uint8_t k = 0;
-    for (uint8_t j = 0; j < 5u; j++) {
+    for (uint8_t j = 0; j < ORDER_N; j++) {
         if (order[j] == b->configured) {
             continue;
         }
@@ -19,7 +21,7 @@ static uint32_t candidate(const baud_search_t* b, uint8_t i)
             return order[j];
         }
     }
-    return 0; // i beyond the list (configured rate not among the five)
+    return 0; // i beyond the list (configured rate not among them)
 }
 
 void baud_search_init(baud_search_t* b, uint32_t configured, uint32_t now_ms)
