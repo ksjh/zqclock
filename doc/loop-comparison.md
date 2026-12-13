@@ -160,8 +160,9 @@ locked, the counter's rounding changes slowly rather than at random each
 second, which makes such a split hard). A figure per second also cannot
 contain the receiver's slow errors (single-frequency ionosphere residual,
 multipath changing with the satellite geometry), which matter from about
-100 s on; the AT6558 data sheet gives "Timing Precision <30 ns (1σ)"
-without conditions, probably for the error as a whole. Those slow errors
+100 s on; the data sheets of the AT6558 and of the ATGM336H-5N module
+(mirrored at https://wiki.millerjs.org/atgm336h) give "Timing Precision
+<30 ns (1σ)" without conditions, probably for the error as a whole. Those slow errors
 are not visible in any of the loops' own logs either, since each loop
 follows its receiver: they need the PPS compared against an independent
 reference.

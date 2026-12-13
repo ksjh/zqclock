@@ -438,7 +438,8 @@ them, such as Quectel's LG290P (460800 by default, see below):
 - zqclock knows no commands of these receivers: set `GPS bd` to the
   receiver's rate (the search finds it anyway) and preferably `GPS TX` to
   Listen, or set the receiver to a lower rate with its own tool. The
-  ATGM336H cannot be switched above 115200 (`$PCAS01` ends there), so
+  ATGM336H cannot be switched above 115200 (its data sheet: 4800 to
+  115200; `$PCAS01` ends there), so
   higher rates are not sent to it; u-blox receivers take any of them.
 - 921600 is not offered: at that rate the ring would last 22 ms, less
   than a flash erase, and the receivers concerned do not need it.
@@ -612,7 +613,10 @@ inside a line restarts it, so other binary data in front of a sentence
 costs nothing either. The CASIC TIM-TP is not used: its quantisation
 error field is always 0 according to that test. zqclock sends no CASIC
 commands; the module is recognised from "AT6558" in its start-up banner
-(AT6558-5N and AT6558F-5N).
+(AT6558-5N and AT6558F-5N). The data sheets of the chip and of the
+module (ATGM336H-5N: 2.7–3.6 V, 4800 to 115200 baud, 9600 by default,
+PPS "Timing Precision <30 ns (1σ)" without conditions) are mirrored at
+https://wiki.millerjs.org/atgm336h.
 
 ## u-blox timing receivers (qErr)
 
