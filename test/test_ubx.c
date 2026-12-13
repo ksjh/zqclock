@@ -148,5 +148,67 @@ int main(void)
     feed(&d, frame, n);
     CHECK(!ubx_mon_ver_is_timing(&last_frame));
 
+    // CASIC frames (ATGM336H / AT6558): skipped whole, the sentence that
+    // follows directly (no line break in between) is kept
+    {
+        // CFG-MSG "TIM-TP off" as sent to the module (inindev/gpsdo-fw:doc/AT6558-commands.md)
+        static const uint8_t cfg_msg[] = { 0xBA, 0xCE, 0x04, 0x00, 0x06, 0x01, 0x02, 0x00,
+                                           0x00, 0x00, 0x06, 0x00, 0x06, 0x01 };
+        // TIM-TP, 24-byte payload with '\n', '\r', '$' and 0xB5 0x62 in it
+        uint8_t tim[2 + 2 + 2 + 24 + 4] = { 0xBA, 0xCE, 24, 0, 0x02, 0x00 };
+        static const uint8_t payload[24] = { 0x10, 0x27, 0x0A, 0x00, 0, 0, 0, 0, '$', 0x0A, 0x0D, 0xB5,
+                                             0x62, 0x40, 0x41, 0x0A, 0x90, 0x09, 0x10, 0x03, 0x07, 0x01, 0, 0 };
+        memcpy(tim + 6, payload, 24);
+        uint32_t ck = (0x00u << 24) + (0x02u << 16) + 24u; // id, class, length
+        for (int w = 0; w < 6; w++) {
+            ck += (uint32_t)payload[4 * w] | (uint32_t)payload[4 * w + 1] << 8 | (uint32_t)payload[4 * w + 2] << 16
+                  | (uint32_t)payload[4 * w + 3] << 24;
+        }
+        for (int b = 0; b < 4; b++) tim[30 + b] = (uint8_t)(ck >> (8 * b));
+
+        gnss_demux_t c;
+        gnss_demux_init(&c);
+        lines = frames = 0;
+        feed(&c, tim, sizeof(tim) - 1);
+        CHECK(!gnss_demux_idle(&c)); // no own sentence inside the frame
+        feed(&c, tim + sizeof(tim) - 1, 1);
+        CHECK(gnss_demux_idle(&c));
+        feed_str(&c, "$GNGGA,000000.000,,,,,0,00,25.5,,,,,,*7A\r\n");
+        CHECK_EQ_INT(lines, 1);
+        CHECK_EQ_STR(last_line, "$GNGGA,000000.000,,,,,0,00,25.5,,,,,,*7A");
+        CHECK_EQ_INT(frames, 0);
+        CHECK_EQ_INT(c.casic_frames, 1);
+        CHECK_EQ_INT(c.ubx_errors, 0);
+
+        // Behind the line end of a sentence, and twice in a row
+        feed(&c, cfg_msg, sizeof(cfg_msg));
+        feed(&c, tim, sizeof(tim));
+        feed_str(&c, "$GNRMC,000001.000,V,,,,,,,,,,N,V*2D\r\n");
+        CHECK_EQ_INT(lines, 2);
+        CHECK_EQ_STR(last_line, "$GNRMC,000001.000,V,,,,,,,,,,N,V*2D");
+        CHECK_EQ_INT(c.casic_frames, 3);
+
+        // Unknown binary bytes in front of a sentence: the line starts at '$'
+        static const uint8_t junk[] = { 0x01, 0x7F, 'x', 0x00 };
+        feed(&c, junk, sizeof(junk));
+        feed_str(&c, "$GNGGA,000000.000,,,,,0,00,25.5,,,,,,*7A\r\n");
+        CHECK_EQ_INT(lines, 3);
+        CHECK_EQ_STR(last_line, "$GNGGA,000000.000,,,,,0,00,25.5,,,,,,*7A");
+
+        // A length beyond CASIC_LENGTH_MAX is noise: the next line is still found
+        static const uint8_t not_casic[] = { 0xBA, 0xCE, 0xFF, 0xFF };
+        feed(&c, not_casic, sizeof(not_casic));
+        CHECK(gnss_demux_idle(&c));
+        feed_str(&c, "$GNGGA,000000.000,,,,,0,00,25.5,,,,,,*7A\r\n");
+        CHECK_EQ_INT(lines, 4);
+        // A lone 0xBA is dropped
+        static const uint8_t lone[] = { 0xBA, '$', 'G' };
+        feed(&c, lone, sizeof(lone));
+        feed_str(&c, "NGGA,000000.000,,,,,0,00,25.5,,,,,,*7A\r\n");
+        CHECK_EQ_INT(lines, 5);
+        CHECK_EQ_STR(last_line, "$GNGGA,000000.000,,,,,0,00,25.5,,,,,,*7A");
+        CHECK_EQ_INT(c.casic_frames, 3);
+    }
+
     return TEST_RESULT();
 }

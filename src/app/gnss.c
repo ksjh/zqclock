@@ -335,7 +335,7 @@ static void valid_data(void)
 static void detect_model(const char* text)
 {
     if (st.model != GNSS_MODEL_UNKNOWN) return;
-    if (strstr(text, "AT6558F-5N")) st.model = GNSS_MODEL_ATGM336H;
+    if (strstr(text, "AT6558")) st.model = GNSS_MODEL_ATGM336H; // AT6558-5N and AT6558F-5N
     else if (strstr(text, "HW UBX-G")) st.model = GNSS_MODEL_NEO6M;
     else if (strstr(text, "HW UBX 9")) st.model = GNSS_MODEL_NEOM9N;
     else if (strstr(text, "UBX")) st.model = GNSS_MODEL_UBLOX; // other u-blox, e.g. "HW UBX-M80xx"

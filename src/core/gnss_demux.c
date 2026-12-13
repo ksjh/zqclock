@@ -1,6 +1,6 @@
 #include "gnss_demux.h"
 
-enum { IDLE, IN_LINE, SYNC2, IN_UBX };
+enum { IDLE, IN_LINE, SYNC2, IN_UBX, CAS_SYNC2, CAS_LEN_LO, CAS_LEN_HI, IN_CASIC };
 
 void gnss_demux_init(gnss_demux_t* d)
 {
@@ -8,6 +8,8 @@ void gnss_demux_init(gnss_demux_t* d)
     d->len        = 0;
     d->overflow   = false;
     d->ubx_errors = 0;
+    d->casic_left   = 0;
+    d->casic_frames = 0;
 }
 
 bool gnss_demux_idle(const gnss_demux_t* d) { return d->state == IDLE; }
@@ -38,6 +40,37 @@ demux_event_t gnss_demux_byte(gnss_demux_t* d, uint8_t c)
                     return DEMUX_NONE;
             }
 
+        case CAS_SYNC2:
+            if (c == CASIC_SYNC2) {
+                d->state = CAS_LEN_LO;
+                return DEMUX_NONE;
+            }
+            d->state = IDLE; // lone 0xBA: drop it, treat c as a fresh byte
+            return gnss_demux_byte(d, c);
+
+        case CAS_LEN_LO:
+            d->casic_len_lo = c;
+            d->state        = CAS_LEN_HI;
+            return DEMUX_NONE;
+
+        case CAS_LEN_HI: {
+            const uint16_t len = (uint16_t)(d->casic_len_lo | (uint16_t)(c << 8));
+            if (len > CASIC_LENGTH_MAX) {
+                d->state = IDLE; // not a frame: resynchronise on what follows
+                return DEMUX_NONE;
+            }
+            d->casic_left = (uint16_t)(2u + len + 4u); // class, id, payload, checksum
+            d->state      = IN_CASIC;
+            return DEMUX_NONE;
+        }
+
+        case IN_CASIC:
+            if (--d->casic_left == 0) {
+                d->casic_frames++;
+                d->state = IDLE;
+            }
+            return DEMUX_NONE;
+
         case SYNC2:
             if (c == UBX_SYNC2) {
                 ubx_parser_start(&d->ubx);
@@ -50,6 +83,14 @@ demux_event_t gnss_demux_byte(gnss_demux_t* d, uint8_t c)
         case IN_LINE:
             if (c == UBX_SYNC1) {
                 d->state = SYNC2; // binary frame interrupts a broken line
+                return DEMUX_NONE;
+            }
+            if (c == CASIC_SYNC1) {
+                d->state = CAS_SYNC2;
+                return DEMUX_NONE;
+            }
+            if (c == '$') {
+                start_line(d, c); // a sentence starts here, whatever came before
                 return DEMUX_NONE;
             }
             if (c == '\n') {
@@ -73,6 +114,8 @@ demux_event_t gnss_demux_byte(gnss_demux_t* d, uint8_t c)
         default: // IDLE
             if (c == UBX_SYNC1) {
                 d->state = SYNC2;
+            } else if (c == CASIC_SYNC1) {
+                d->state = CAS_SYNC2;
             } else if (c != '\n' && c != '\r') {
                 start_line(d, c);
             }

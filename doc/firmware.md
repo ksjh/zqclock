@@ -16,7 +16,7 @@ src/core/   hardware-independent, host-tested (test/)
   quadrature    encoder decoding
   baud_search   finding the receiver's baud rate
   settings      CRC records in two flash pages
-  gnss_demux, ubx, qerr   NMEA/UBX stream split, UBX frames, TIM-TP
+  gnss_demux, ubx, qerr   NMEA/UBX/CASIC stream split, UBX frames, TIM-TP
                           sawtooth (qErr) correction
   sats_view     satellites used/in view per constellation and signal
   status_nmea, host_filter   ZQTXT status output, ID query from the host
@@ -376,7 +376,7 @@ per message, never per byte:
 
 - Receiver data come first: own sentences are only queued while at least
   96 bytes stay free in the 512-byte transmit ring.
-- A receiver message (NMEA sentence or UBX frame) is only started towards
+- A receiver message (NMEA sentence, UBX or CASIC frame) is only started towards
   the host with 96 bytes free; otherwise it is dropped as a whole. If the
   ring fills up within a long message anyway, the rest is dropped and the
   line is ended (CR LF) before the next message, so two messages never run
@@ -552,6 +552,22 @@ e.g. when one receiver feeds several devices through a serial splitter.
   the configuration in the receiver's non-volatile memory.
 - Host passthrough to the receiver (host port → receiver) is not affected
   by this setting.
+
+## ATGM336H (AT6558): binary CASIC frames
+
+The ATGM336H's chip, the AT6558, has a binary protocol (CASIC) besides
+NMEA. Some modules arrive configured to send a binary TIM-TP frame every
+second (two of two in inindev/gpsdo-fw:doc/AT6558-commands.md), and it is
+followed by the next NMEA sentence without a line break. `gnss_demux`
+recognises these frames (sync 0xBA 0xCE, length, class, id, payload,
+4-byte checksum) and skips them as a whole, so the sentence behind them is
+parsed, and payload bytes equal to a line feed make no false lines; they
+are still passed through to the host as messages of their own. A `$`
+inside a line restarts it, so other binary data in front of a sentence
+costs nothing either. The CASIC TIM-TP is not used: its quantisation
+error field is always 0 according to that test. zqclock sends no CASIC
+commands; the module is recognised from "AT6558" in its start-up banner
+(AT6558-5N and AT6558F-5N).
 
 ## u-blox timing receivers (qErr)
 
