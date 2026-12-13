@@ -13,7 +13,7 @@
  * PPS output aligned once when the 128 s average is 0.00 ppb and re-aligned
  * whenever it is 30000 ticks or more off for more than 10 s.
  *
- * "inindev PI" is the PI loop of inindev/gpsdo-fw (src/inindev.c, the
+ * "inindev PI" is the PI loop of inindev/gpsdo-fw:src/inindev.c (the
  * default there since December 2026), ported with its gear shifting
  * (tau 100 s, doubled after 3 tau with |phase| < 7 counts, up to 300 s),
  * its 100 s warm-up and the same PPS output handling as above. Its K is
