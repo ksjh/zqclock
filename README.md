@@ -79,7 +79,8 @@ PA3 RX, 3.3 V, not 5 V tolerant) and the lock outputs PA0/PA1 (not
 connected on a stock unit, which has no lock LEDs; the lock state is on
 the display and in the status output). Details:
 `doc/firmware.md`, sections "Required hardware modification" and
-"Hardware assumptions to check".
+"Hardware assumptions to check"; all Bluepill pins with their board
+connections and 5 V tolerance: section "Bluepill pin usage".
 
 ### OCXO wiring on later units
 

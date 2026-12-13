@@ -799,6 +799,71 @@ differences are used). A calibration does not depend on the clock (K is
 measured per PWM step), but switching between the builds keeps the
 settings, so a recalibration is not needed.
 
+## Bluepill pin usage
+
+All pins of the Bluepill (STM32F103C8, LQFP48), with what the BH3SAP
+base board connects to them and how zqclock configures them. The board
+connections are from the schematic traced from photos in
+inindev/gpsdo-fw:doc/bh3sap-v1.20-schematic.svg; "none traced" means no
+connection is shown there, not that one was ruled out with a meter. The
+5 V tolerance (FT) is from the STM32F103x8/xB datasheet (DS5319),
+table 5; clone MCUs may differ. The configuration is in `src/hw/gpio.c`
+and `src/hw/board.h`; the stock firmware's pin modes are in
+[`stock-firmware.md`](stock-firmware.md).
+
+| Pin | FT | Base board | zqclock |
+|---|---|---|---|
+| PA0 | no | none traced (not connected on a stock unit) | GPS lock output, active low, push-pull |
+| PA1 | no | none traced (not connected on a stock unit) | frequency lock output, active low, push-pull |
+| PA2 | no | none traced (host UART, to be added) | USART2 TX to the host, AF push-pull, DMA1 ch7 |
+| PA3 | no | none traced (host UART, to be added) | USART2 RX from the host, input with pull-up, DMA1 ch6 |
+| PA4 | no | none traced | not used |
+| PA5 | no | front panel P1: encoder push button | input with pull-up, active low |
+| PA6 | no | front panel P1: encoder A | input with pull-up, polled |
+| PA7 | no | front panel P1: encoder B | input with pull-up, polled |
+| PA8 | yes | GPS header pin 1 (module PPS) and the rear 1PPS connector, no buffer | PPS input, TIM1 CH1 capture, input with pull-down |
+| PA9 | yes | EFC: R1 560 Ω pull-up to +5 V (OCXO rail), filter R3/C13, R2/C12 (22 kΩ, 10 µF) to the OCXO EFC pin | EFC PWM, TIM1 CH2, AF open-drain |
+| PA10 | yes | front panel P1: LCD contrast (V0) through R8 (270 Ω reported) and C17 (10 µF) | contrast PWM, TIM1 CH3, AF push-pull |
+| PA11 | yes | Bluepill USB connector (D−) | not used; planned: TIM1 CH4 capture for PPS retiming (see "Planned extensions") |
+| PA12 | yes | Bluepill USB connector (D+, with the Bluepill's pull-up) | not used |
+| PA13 | yes | Bluepill SWD header (SWDIO) | SWD, left enabled |
+| PA14 | yes | Bluepill SWD header (SWCLK) | SWD, left enabled |
+| PA15 | yes | none traced | not used (JTAG disabled, so a plain GPIO) |
+| PB0 | no | none traced | not used; planned: IRIG-B output, TIM3 CH3 (see "Planned extensions") |
+| PB1 | no | none traced (to be brought out, see "Required hardware modification") | disciplined PPS output, TIM3 CH4 output compare, AF push-pull |
+| PB2 | yes | Bluepill BOOT1 jumper | not used |
+| PB3 | yes | front panel P1: LCD RW | push-pull output, held low (write only); freed from JTDO by disabling JTAG |
+| PB4 | yes | front panel P1: LCD D4 | push-pull output; freed from JNTRST by disabling JTAG |
+| PB5 | **no** | front panel P1: LCD D5 | push-pull output |
+| PB6 | yes | front panel P1: LCD D6 | push-pull output |
+| PB7 | yes | front panel P1: LCD D7 | push-pull output |
+| PB8 | yes | front panel P1: LCD EN | push-pull output |
+| PB9 | yes | front panel P1: LCD RS | push-pull output |
+| PB10 | yes | GPS header pin 2 (module RX) | USART3 TX to the receiver, AF push-pull, DMA1 ch2 |
+| PB11 | yes | GPS header pin 3 (module TX) | USART3 RX from the receiver, input with pull-up, DMA1 ch3 |
+| PB12–PB15 | yes | none traced | not used |
+| PC13 | no | Bluepill LED, lit when low | push-pull output, toggles with the PPS output edges |
+| PC14, PC15 | no | Bluepill 32.768 kHz crystal | not used (LSE off) |
+| PD0 (OSC_IN) | no | OCXO 10 MHz through R4 (270 Ω) and C10, wired to the crystal pad (see the README, "OCXO wiring on later units") | HSE bypass input |
+| PD1 (OSC_OUT) | no | crystal pad on the OSC_OUT side; must not carry the OCXO | not used |
+
+Pins marked "not used" are never configured and stay in their reset
+state, a floating input. Points that matter when the hardware is
+changed or other firmware is run:
+
+- PA2, PA3 and PB1 are not 5 V tolerant: a host UART adapter or a PPS
+  output buffer must use 3.3 V logic.
+- The LCD board is supplied from +5 V. zqclock holds RW (PB3) low, so
+  the LCD never drives the data lines. Firmware that reads the LCD
+  (busy flag) lets a 5 V LCD drive D4–D7, and PB5 (D5) is not 5 V
+  tolerant.
+- PA9 must stay open-drain to reach the full 0–5 V EFC range through
+  the 560 Ω pull-up; push-pull limits it to 0–3.3 V (see "EFC range").
+- Disabling JTAG keeps SWD: flashing and debugging over PA13/PA14 work
+  as before.
+- PC13–PC15 can only sink about 3 mA and must not source current
+  (datasheet): an added load there needs its own driver.
+
 ## Hardware assumptions to check
 
 - **Timer trigger connections**: TIM3 started by TIM1 via ITR0, TIM2
