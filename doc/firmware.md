@@ -572,6 +572,13 @@ external PPS. The external PPS should be 3.3 V logic; a 50 Ω cable needs a
 termination at the input side (see "External receiver" under "Hardware
 assumptions to check").
 
+The setting can also be changed after switching on, without a restart:
+nothing waits for a receiver, so the menu works from the start, and
+without receiver data the unit only stays at "waiting for GPS". Once
+`Ref` is "PPS", the next 10 consecutive captured PPS edges start the
+calibration. Over the host port: `tools/zqclock_log.py <port> --baud auto
+--cmd SET,RM,PPS`.
+
 - A captured PPS counts as valid without a fix; calibration, PLL,
   outlier rejection, holdover and lock history work as with GNSS. A
   missing PPS is holdover, as before.
