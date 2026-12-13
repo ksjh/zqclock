@@ -7,7 +7,7 @@
 // the configured one skipped where it appears again
 static uint32_t candidate(const baud_search_t* b, uint8_t i)
 {
-    // Defaults first: 9600 (ATGM336H, NEO-6M), 115200, 460800 (Quectel LC29H/LC290P)
+    // Defaults first: 9600 (ATGM336H, NEO-6M), 115200, 460800 (Quectel LG290P)
     static const uint32_t order[ORDER_N] = { 9600, 115200, 460800, 38400, 57600, 19200, 230400 };
     if (i == 0) {
         return b->configured;

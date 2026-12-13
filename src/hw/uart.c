@@ -2,7 +2,7 @@
 
 #include "board.h"
 
-#define RX_SIZE 1024u // 22 ms at 460800 baud: covers a flash erase stall of the main loop
+#define RX_SIZE 2048u // 44 ms at 460800 baud: more than a flash erase stall of the main loop (40 ms)
 #define TX_SIZE 512u
 
 typedef struct {

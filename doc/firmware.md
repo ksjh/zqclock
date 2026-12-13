@@ -421,14 +421,16 @@ alternative firmware. zqclock therefore looks for the receiver:
   and sentence 96 reports `BS=2`.
 
 Rates above 115200 (230400, 460800) are there for receivers that start at
-them, such as Quectel's LC29H and LC290P (460800 by default):
+them, such as Quectel's LG290P (460800 by default, see below):
 
 - Both ports receive and send by DMA, so no interrupt (nor a flash erase)
   can make the UART lose a byte; what has to keep up is the main loop,
-  which empties a 1024-byte ring per port: 22 ms at 460800 baud. Its
-  longest stall is a flash erase (20–40 ms, every 21st settings write, in
-  a window in which receivers usually do not send). `GO` in sentence 96
-  counts ring overflows; it should stay 0.
+  which empties a 2048-byte ring per port. Its longest stall is a flash
+  erase (20–40 ms, every 21st settings write, 600–750 ms after the PPS).
+  At 1 Hz output receivers are usually quiet then; a receiver sending
+  continuously (e.g. 10 Hz with many satellites, about 30 kB/s) fills the
+  ring in about 70 ms, at the full 460800 baud in 44 ms. `GO` in sentence
+  96 counts ring overflows; it should stay 0.
 - The baud rate divider is off by -0.06 % (70 MHz build) or -0.45 %
   (100 MHz) at 460800, well within what a UART tolerates.
 - The host port runs at the same rate: the USB-UART adapter has to support
@@ -438,8 +440,29 @@ them, such as Quectel's LC29H and LC290P (460800 by default):
   Listen, or set the receiver to a lower rate with its own tool. The
   ATGM336H cannot be switched above 115200 (`$PCAS01` ends there), so
   higher rates are not sent to it; u-blox receivers take any of them.
-- 921600 is not offered: the ring would last 11 ms, and the receivers
-  concerned do not need it.
+- 921600 is not offered: at that rate the ring would last 22 ms, less
+  than a flash erase, and the receivers concerned do not need it.
+
+Quectel LG290P (multi-band, six constellations; from its specification
+V1.4):
+
+- **Supply 3.0–3.6 V**, I/O at the same level: not to the internal
+  receiver header, which carries 5 V (see "Hardware assumptions to
+  check"), unless the module sits on a board with its own regulator.
+- **460800 baud** by default: set `GPS bd` to 460800 and `GPS TX` to
+  Listen (zqclock does not know its commands).
+- **10 Hz** output by default. zqclock works with it: sentences carry
+  fractions of a second, and every sentence of second T labels the next
+  PPS as T+1. The PPS itself is 1 Hz, so 1 Hz output gives the same
+  result with a tenth of the data on both ports; set it with Quectel's
+  configuration commands or tool if the host does not need more.
+- All its talkers are recognised for the satellite counts (`GP`, `GL`,
+  `GA`, `GB`/`BD`, `GQ`, `GI` for NavIC; `GN` for combined sentences).
+- PPS accuracy 5 ns (1σ) in the specification, measured with a signal
+  simulator at -130 dBm. The firmware measures the PPS in ticks of the
+  system clock (14.29 ns at 70 MHz, 10 ns at 100 MHz; 4.1 or 2.9 ns
+  RMS of quantisation), so the 100 MHz build gains relatively more here.
+  zqclock corrects a PPS quantisation error only from u-blox TIM-TP.
 
 Changing "GPS bd" in the menu tells the receiver to switch (same commands,
 not in listen-only or PPS-only mode), then changes both ports. With the
