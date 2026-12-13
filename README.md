@@ -30,11 +30,12 @@ which the firmware uses for its own status sentences.
   see `doc/firmware.md`).
 - **Listen-only receiver connection**, e.g. behind a serial splitter.
 - **Status output** on the host port as standard NMEA `$ZQTXT` sentences,
-  with an identification sentence, the settings, and queries for both; a
-  CSV logger with an evaluation of the logs, saving and restoring of the
-  settings and of the calibration in text files (e.g. when changing the
-  Bluepill), and an EFC sweep is included
-  (`tools/zqclock_log.py`).
+  with an identification sentence, the settings, the calibration, and
+  queries for them.
+- **Logger** (`tools/zqclock_log.py`): CSV log with an evaluation, saving
+  and restoring of the settings and of the calibration in text files
+  (e.g. when changing the Bluepill), an EFC sweep, and an automatic
+  characterisation of the OCXO (`doc/characterisation.md`).
 - **Commands on the host port** (`$ZQCMD`): every setting, loop
   open/closed, EFC value, recalibration, storing a calibration and factory
   reset (the last three with confirmation).

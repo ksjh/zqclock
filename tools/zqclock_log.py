@@ -79,6 +79,15 @@ stores it with the CAL command, confirms with the token by itself, and
 checks sentence 97 afterwards; a file of another calibration format (KF)
 is refused. The loop then starts over with the loaded calibration.
 
+--characterise runs the measurements of doc/characterisation.md in one go
+while logging to -o <name>.csv: the EFC sweep (after --wait-locked seconds
+locked), a free-running stretch at the PWM the loop left (--hold seconds,
+again after --wait-locked locked) and a locked run (--run seconds). It
+writes <name>-settings.txt and <name>-calibration.txt (and -end versions
+if they changed), <name>-events.txt (what happened when, UTC) and at the
+end <name>-report.txt (the evaluation). --sweep none skips the sweep,
+--hold 0 / --run 0 the other stages.
+
 Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600] [--query] [-o status.csv]
        zqclock_log.py /dev/ttyUSB0 --cmd LOOP,MANUAL
        zqclock_log.py /dev/ttyUSB0 --cmd RECAL --yes
@@ -89,6 +98,7 @@ Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600] [--query] [-o status.csv]
        zqclock_log.py /dev/ttyUSB0 --load-calibration board-a.cal
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep 2000:62000:10000
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep hold --dwell 86400
+       zqclock_log.py /dev/ttyUSB0 -o unit.csv --characterise
        zqclock_log.py --evaluate status.csv [more.csv ...]
        zqclock_log.py --selftest
 Requires pyserial for logging (not for --selftest).
@@ -271,18 +281,8 @@ def save_calibration(port, path) -> int:
     if cal.get("KS") != "V":
         print("the unit has no valid calibration (KS=%s)" % cal.get("KS"), file=sys.stderr)
         return 1
-    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    lines = ["# zqclock calibration (tools/zqclock_log.py --save-calibration)",
-             "# unit %s, firmware %s, %s MHz, saved %s" % (ident.get("UID", "?"), ident.get("FW", "?"),
-                                                          ident.get("CK", "?"), now),
-             "# The calibration belongs to the board (OCXO and EFC circuit), not to the",
-             "# MCU whose unit ID is given above: label the file with the board.",
-             "# restore with: tools/zqclock_log.py <port> --load-calibration <this file>",
-             "# KF=format, K=EFC slope ppt per PWM step, Z=PWM for nominal frequency,",
-             "# KT=EFC settling time s (as in status sentence 97, doc/firmware.md)"]
-    lines += ["%s=%s" % (k, cal.get(k, "")) for k in CAL_KEYS]
     with open(path, "w") as f:
-        f.write("\n".join(lines) + "\n")
+        f.write(format_calibration(ident, cal, utc_now()))
     print("saved the calibration of unit %s to %s" % (ident.get("UID"), path))
     return 0
 
@@ -467,7 +467,8 @@ class Sweep:
     REPLY_TIMEOUT = 5  # s without the reply: send again
     RETRIES = 3
 
-    def __init__(self, values, dwell, wait_locked, log=print):
+    def __init__(self, values, dwell, wait_locked, log=print, name="sweep"):
+        self.name = name
         self.values = list(values)
         self.dwell = dwell
         self.wait_locked = wait_locked
@@ -494,14 +495,14 @@ class Sweep:
         if self.index == len(self.values):
             return self._send("LOOP,AUTO", c)
         self.state = "done"
-        self.log("sweep done, loop closed")
+        self.log("%s done, loop closed" % self.name)
         return []
 
     def _next_dwell(self, c):
         self.state = "dwell"
         self.until = c + self.dwell
         v = self.values[self.index]
-        self.log("sweep step %d/%d: PWM %s for %d s" % (self.index + 1, len(self.values),
+        self.log("%s step %d/%d: PWM %s for %d s" % (self.name, self.index + 1, len(self.values),
                                                          "held" if v is None else v, self.dwell))
         return []
 
@@ -515,13 +516,13 @@ class Sweep:
         restarted = self.last_c is not None and c < self.last_c
         self.last_c = c
         if restarted and self.state != "wait":
-            self.log("sweep stopped: the unit restarted (C went back)")
+            self.log("%s stopped: the unit restarted (C went back)" % self.name)
             self.state = "failed"
             return []  # a restarted unit runs its loop anyway
         if self.state == "wait":
             locked = num(record.get("L"), int) or 0
             if self.wait_locked == 0 or (record.get("S") == "L" and locked >= self.wait_locked):
-                self.log("sweep start: loop opened")
+                self.log("%s start: loop opened" % self.name)
                 return self._send("LOOP,MANUAL", c)
             return []
         if self.state == "dwell":
@@ -551,14 +552,127 @@ class Sweep:
     def _fail(self, why, c):
         self.state = "failed"
         if self.pending and self.pending[0] == "LOOP,AUTO":
-            self.log("sweep stopped: %s; check that the loop is closed" % why)
+            self.log("%s stopped: %s; check that the loop is closed" % (self.name, why))
             return []
-        self.log("sweep stopped: %s; sending LOOP,AUTO (reply not checked)" % why)
+        self.log("%s stopped: %s; sending LOOP,AUTO (reply not checked)" % (self.name, why))
         return ["LOOP,AUTO"]
 
     def abort(self):
         """Commands to send when the logger stops during the sweep."""
         return ["LOOP,AUTO"] if self.state in ("cmd", "dwell") else []
+
+
+class LogFor:
+    """A plan stage that only logs, for `seconds` of the unit's second counter."""
+
+    def __init__(self, seconds, log=print, name="logging"):
+        self.seconds = seconds
+        self.log = log
+        self.name = name
+        self.state = "wait"
+        self.until = None
+        self.last_c = None
+
+    def step(self, record, replies):
+        c = num(record.get("C"), int)
+        if c is None:
+            return []
+        if self.last_c is not None and c < self.last_c:
+            self.log("%s: the unit restarted (C went back)" % self.name)
+            self.state = "failed"
+            return []
+        self.last_c = c
+        if self.until is None:
+            self.until = c + self.seconds
+            self.state = "dwell"
+            self.log("%s for %d s" % (self.name, self.seconds))
+        if c >= self.until:
+            self.state = "done"
+            self.log("%s done" % self.name)
+        return []
+
+    def abort(self):
+        return []
+
+
+class Plan:
+    """Stages run one after the other (Sweep, LogFor); same interface as a stage."""
+
+    def __init__(self, stages, log=print):
+        self.stages = list(stages)
+        self.log = log
+        self.index = 0
+        self.state = "wait" if self.stages else "done"
+
+    def step(self, record, replies):
+        if self.state in ("done", "failed"):
+            return []
+        stage = self.stages[self.index]
+        cmds = stage.step(record, replies)
+        if stage.state == "failed":
+            self.state = "failed"
+        elif stage.state == "done":
+            self.index += 1
+            if self.index == len(self.stages):
+                self.state = "done"
+        else:
+            self.state = "running"
+        return cmds
+
+    def abort(self):
+        return self.stages[self.index].abort() if self.state not in ("done", "failed") else []
+
+
+SETTINGS_KEYS = ["UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
+
+
+def format_calibration(ident, cal, saved_utc):
+    """The calibration file (see save_calibration)."""
+    lines = ["# zqclock calibration (tools/zqclock_log.py --save-calibration)",
+             "# unit %s, firmware %s, %s MHz, saved %s" % (ident.get("UID", "?"), ident.get("FW", "?"),
+                                                          ident.get("CK", "?"), saved_utc),
+             "# The calibration belongs to the board (OCXO and EFC circuit), not to the",
+             "# MCU whose unit ID is given above: label the file with the board.",
+             "# restore with: tools/zqclock_log.py <port> --load-calibration <this file>",
+             "# KF=format, K=EFC slope ppt per PWM step, Z=PWM for nominal frequency,",
+             "# KT=EFC settling time s (as in status sentence 97, doc/firmware.md)"]
+    lines += ["%s=%s" % (k, cal.get(k, "")) for k in CAL_KEYS]
+    return "\n".join(lines) + "\n"
+
+
+def utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Records:
+    """Settings and calibration files of a characterisation, from what the logger sees:
+    <base>-settings.txt and <base>-calibration.txt as soon as they are known (the
+    calibration once it is valid), and with final=True <base>-settings-end.txt and
+    <base>-calibration-end.txt if they differ (Z moves while locked, see doc/operation.md)."""
+
+    def __init__(self, base, log):
+        self.base = base
+        self.log = log
+        self.saved_settings = None
+        self.saved_cal = None
+
+    def update(self, monitor, final=False):
+        ident = {"UID": monitor.uid, "FW": monitor.ident.get("FW", ""), "CK": monitor.ident.get("CK", "")}
+        d = monitor.diag
+        settings = {k: d[k] for k in SETTINGS_KEYS if k in d}
+        end = "-end" if final and self.saved_settings is not None else ""
+        if len(settings) == len(SETTINGS_KEYS) and settings != self.saved_settings and (final or self.saved_settings is None):
+            with open(self.base + "-settings%s.txt" % end, "w") as f:
+                f.write(format_settings(ident, settings, utc_now()))
+            self.saved_settings = settings
+            self.log("settings saved to %s-settings%s.txt" % (self.base, end))
+        cal = {k: d.get(k, "") for k in CAL_KEYS}
+        end = "-end" if final and self.saved_cal is not None else ""
+        if d.get("KS") == "V" and all(cal.values()) and cal != self.saved_cal and (final or self.saved_cal is None):
+            with open(self.base + "-calibration%s.txt" % end, "w") as f:
+                f.write(format_calibration(ident, cal, utc_now()))
+            self.saved_cal = cal
+            self.log("calibration saved to %s-calibration%s.txt (K=%s, Z=%s)" % (self.base, end, cal["K"], cal["Z"]))
 
 
 # ---------------------------------------------------------------- evaluation
@@ -840,7 +954,7 @@ def selftest() -> int:
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
     print("selftest", "OK" if ok else "FAILED", records)
     return ((0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_sweep() | selftest_settings()
-            | selftest_calibration())
+            | selftest_calibration() | selftest_plan())
 
 
 class FakePort:
@@ -1074,6 +1188,83 @@ def selftest_calibration() -> int:
     return 1 if bad else 0
 
 
+def selftest_plan() -> int:
+    """A plan against a simulated unit that locks 30 s after the loop is closed."""
+    import os
+    import tempfile
+    checks = {}
+    notes = []
+    stages = [Sweep([1000, 2000], 10, 50, log=notes.append, name="EFC sweep"),
+              Sweep([None], 40, 50, log=notes.append, name="free running"),
+              LogFor(25, log=notes.append, name="locked run")]
+    plan = Plan(stages, log=notes.append)
+    state, locked_since, pwm, inbox, sent, trace = "L", -200, 30000, [], [], []
+    for c in range(1, 1000):
+        if state == "A" and c - locked_since >= 30:
+            state, locked_since = "L", c
+        record = {"C": str(c), "S": state, "L": str(c - locked_since if state == "L" else 0), "P": str(pwm)}
+        replies, inbox = inbox, []
+        for text in plan.step(record, replies):
+            sent.append((c, text))
+            if text == "LOOP,MANUAL":
+                state = "M"
+            elif text == "LOOP,AUTO":
+                state, locked_since = "A", c
+            elif text.startswith("EFC,"):
+                pwm = int(text[4:])
+            inbox.append({"CMD": text.split(",")[0], "OK": "1"})
+        trace.append((c, state, pwm))
+        if plan.state in ("done", "failed"):
+            break
+    texts = [t for _, t in sent]
+    checks["order"] = texts == ["LOOP,MANUAL", "EFC,1000", "EFC,2000", "LOOP,AUTO", "LOOP,MANUAL", "LOOP,AUTO"]
+    checks["done"] = plan.state == "done"
+    # The free-running stage waits for 50 s locked after the sweep closed the loop
+    auto1, manual2 = sent[3][0], sent[4][0]
+    checks["relock wait"] = manual2 - auto1 >= 30 + 50
+    checks["hold length"] = sent[5][0] - sent[4][0] >= 40
+    checks["locked run at the end"] = trace[-1][0] - sent[5][0] >= 25
+    checks["messages"] = any("free running start" in n for n in notes) and any("locked run done" in n for n in notes)
+
+    # Restart of the unit during the locked run: the plan fails
+    plan2 = Plan([LogFor(100, log=lambda s: None)])
+    for c in (1, 2, 3, 1):
+        plan2.step({"C": str(c)}, [])
+    checks["restart fails the plan"] = plan2.state == "failed"
+    checks["empty plan"] = Plan([]).state == "done"
+
+    # Settings and calibration files from what the monitor saw
+    class M:
+        uid = "3A7F21C4"
+        ident = {"FW": "1.0-dev", "CK": "70"}
+        diag = {"UO": "0", "DF": "yy-mm-dd", "CT": "80", "PO": "0.0", "PF": "100", "TM": "300", "GB": "9600",
+                "SO": "1", "QM": "AUTO", "RM": "GNSS", "GT": "AUTO", "KS": "N", "K": "", "Z": "", "KT": "", "KF": "1"}
+    with tempfile.TemporaryDirectory() as d:
+        base = os.path.join(d, "unit")
+        rec = Records(base, lambda s: None)
+        rec.update(M)
+        checks["settings at start"] = parse_settings(open(base + "-settings.txt").read())["TM"] == "300"
+        checks["no calibration yet"] = not os.path.exists(base + "-calibration.txt")
+        M.diag.update({"KS": "V", "K": "24.471", "Z": "36430", "KT": "40"})
+        M.diag["TM"] = "600"
+        rec.update(M)
+        checks["calibration once valid"] = parse_settings(open(base + "-calibration.txt").read())["K"] == "24.471"
+        checks["settings kept until the end"] = parse_settings(open(base + "-settings.txt").read())["TM"] == "300"
+        M.diag["Z"] = "36433"
+        rec.update(M, final=True)
+        checks["start files kept"] = (parse_settings(open(base + "-settings.txt").read())["TM"] == "300"
+                                      and parse_settings(open(base + "-calibration.txt").read())["Z"] == "36430")
+        checks["end files"] = (parse_settings(open(base + "-settings-end.txt").read())["TM"] == "600"
+                               and parse_settings(open(base + "-calibration-end.txt").read())["Z"] == "36433")
+        rec2 = Records(os.path.join(d, "same"), lambda s: None)
+        rec2.update(M)
+        rec2.update(M, final=True)
+        checks["no end files without change"] = not os.path.exists(os.path.join(d, "same-settings-end.txt"))
+    bad = [k for k, v in checks.items() if not v]
+    print("selftest plan", "OK" if not bad else "FAILED: %s" % bad)
+    return 1 if bad else 0
+
+
 def selftest_sweep() -> int:
     """Runs Sweep against a simulated unit that answers each command one second later."""
     checks = {}
@@ -1255,6 +1446,12 @@ def main() -> int:
     ap.add_argument("--dwell", type=int, default=300, metavar="S", help="seconds per sweep value (default 300)")
     ap.add_argument("--wait-locked", type=int, default=7200, metavar="S",
                     help="start the sweep after this long locked (default 7200; 0: at once)")
+    ap.add_argument("--characterise", action="store_true",
+                    help="EFC sweep, free-running stretch and locked run in one go (see doc/characterisation.md)")
+    ap.add_argument("--hold", type=int, default=86400, metavar="S",
+                    help="--characterise: free-running stretch (default 86400; 0: none)")
+    ap.add_argument("--run", type=int, default=86400, metavar="S",
+                    help="--characterise: locked run at the end (default 86400; 0: none); --sweep none skips the sweep")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
     if args.selftest:
@@ -1263,15 +1460,42 @@ def main() -> int:
         return evaluate(args.evaluate)
     if not args.port:
         ap.error("port required")
-    sweep = None
-    if args.sweep:
+    plan, records, events = None, None, None
+    if args.sweep or args.characterise:
+        skip_sweep = args.characterise and args.sweep == "none"
         try:
-            values = parse_sweep(args.sweep)
+            values = [] if skip_sweep else parse_sweep(args.sweep or "2000:62000:10000")
         except ValueError as e:
             ap.error("--sweep: %s" % e)
-        if args.dwell < 1 or args.wait_locked < 0:
-            ap.error("--dwell must be positive, --wait-locked not negative")
-        sweep = Sweep(values, args.dwell, args.wait_locked, log=lambda s: print(s, file=sys.stderr))
+        if args.sweep == "none" and not args.characterise:
+            ap.error('--sweep none only with --characterise')
+        if args.dwell < 1 or args.wait_locked < 0 or args.hold < 0 or args.run < 0:
+            ap.error("--dwell must be positive, --wait-locked, --hold and --run not negative")
+        log = lambda s: print(s, file=sys.stderr)
+        if args.characterise:
+            if args.output == "-" or not args.output.endswith(".csv"):
+                ap.error("--characterise needs -o <name>.csv (the other files are named after it)")
+            base = args.output[:-4]
+            events = open(base + "-events.txt", "a")
+
+            def log(s):
+                line = "%s %s" % (utc_now(), s)
+                print(line, file=sys.stderr)
+                events.write(line + "\n")
+                events.flush()
+
+            stages = [] if skip_sweep else [Sweep(values, args.dwell, args.wait_locked, log=log, name="EFC sweep")]
+            if args.hold:
+                stages.append(Sweep([None], args.hold, args.wait_locked, log=log, name="free running"))
+            if args.run:
+                stages.append(LogFor(args.run, log=log, name="locked run"))
+            records = Records(base, log)
+            log("characterisation started: sweep %s (%d s each), free running %d s, locked run %d s, "
+                "each after %d s locked" % (args.sweep or "2000:62000:10000", args.dwell, args.hold, args.run,
+                                             args.wait_locked))
+        else:
+            stages = [Sweep(values, args.dwell, args.wait_locked, log=log)]
+        plan = Plan(stages, log=log)
 
     import serial  # pyserial
 
@@ -1307,9 +1531,10 @@ def main() -> int:
         writer.writeheader()
     monitor = Monitor()
     with serial.Serial(args.port, args.baud, timeout=2) as port:
-        if args.query or sweep:
+        if args.query or plan:
             port.write(id_query())
             port.write(settings_query())
+            port.write(calibration_query())
         try:
             while True:
                 raw = port.readline()
@@ -1320,21 +1545,32 @@ def main() -> int:
                     continue
                 writer.writerow(record)
                 out.flush()
-                if sweep:
+                if records:
+                    records.update(monitor)
+                if plan:
                     replies, monitor.replies = monitor.replies, []
-                    for text in sweep.step(record, replies):
+                    for text in plan.step(record, replies):
                         port.write(command(text))
-                    if sweep.state in ("done", "failed"):
-                        return 0 if sweep.state == "done" else 1
+                    if plan.state in ("done", "failed"):
+                        break
                 else:
                     monitor.replies = []
         except KeyboardInterrupt:
-            if sweep:
-                for text in sweep.abort():
+            if plan:
+                for text in plan.abort():
                     print("interrupted: sending %s" % text, file=sys.stderr)
                     port.write(command(text))
                     port.flush()
+            if events:
+                events.write("%s interrupted\n" % utc_now())
             raise
+    if records:
+        records.update(monitor, final=True)
+        out.close()
+        with open(records.base + "-report.txt", "w") as f:
+            evaluate([args.output], out=f)
+        plan.log("characterisation %s; report in %s-report.txt" % (plan.state, records.base))
+    return 0 if plan.state == "done" else 1
 
 
 if __name__ == "__main__":
