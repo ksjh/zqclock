@@ -755,7 +755,10 @@ settings, so a recalibration is not needed.
 - **LCD**: 8x2 assumed (the original firmware never wrote more than 8
   characters per line).
 - **Flash**: settings in the last two 1 KB pages (0x0800F800). Erasing
-  stalls the CPU for ~20–40 ms; writes happen right after a PPS output edge.
+  stalls the CPU, interrupts included, for ~20–40 ms; writes happen
+  600–750 ms after an on-time edge, when all pulse edges of that second
+  have been armed (up to IRIG-H's 800 ms marker) and the next PPS capture
+  is far away.
   The millisecond clock loses that time (harmless: second counts between
   PPS edges tolerate +-500 ms).
 - **External receiver**: with an external receiver (adapter board) the

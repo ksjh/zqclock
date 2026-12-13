@@ -77,8 +77,13 @@ static void settings_write(void)
     flash_program(base + w.offset, record, SETTINGS_RECORD_SIZE);
 }
 
-// Flash erase stalls everything for ~20 ms: write right after an output
-// edge, when the next one is nearly a second away
+// Flash erase stalls everything, interrupts included, for ~20-40 ms: write
+// in a window after an on-time edge in which no output edge has to be
+// armed (see timebase.h). Before, the write followed the arming of the
+// on-time edge at once, which delayed the falling edge of 10 ms pulses.
+#define SAVE_WINDOW_FROM_MS 600u
+#define SAVE_WINDOW_TO_MS   750u
+
 static void request_save(void)
 {
     save_requested  = true;
@@ -87,10 +92,15 @@ static void request_save(void)
 
 static void save_if_due(void)
 {
-    if (save_requested && timebase_edge_count() != save_after_edge) {
+    if (!save_requested || timebase_edge_count() == save_after_edge) {
+        return;
+    }
+    const uint32_t since = system_ms() - timebase_edge_ms(); // one 32-bit read
+    if (since >= SAVE_WINDOW_FROM_MS && since < SAVE_WINDOW_TO_MS) {
         save_requested = false;
         settings_write();
     }
+    // Otherwise the window of this or a later second (the main loop was busy)
 }
 
 // PPS ofs: whole ticks go to the output compare, the rest below one tick

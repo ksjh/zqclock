@@ -19,8 +19,11 @@
  * ticks behind TIM1 (trigger delay); this constant is part of that offset.
  *
  * Interrupt priorities: TIM2 (arming) 0, TIM1 (capture) 1, SysTick 3.
- * Flash erase stalls the CPU for ~20 ms, so settings are only written
- * right after an output edge (timebase_edge_count changed).
+ * Flash erase stalls the CPU, interrupts included, for ~20-40 ms, so
+ * settings are only written 600-750 ms after an on-time edge was armed
+ * (timebase_edge_ms), when every pulse of that second has been armed
+ * (the last, IRIG-H's 800 ms marker, at ~798 ms) and the next PPS capture
+ * is ~400 ms away.
  */
 #ifndef TIMEBASE_H
 #define TIMEBASE_H
@@ -45,6 +48,8 @@ void timebase_set_output_offset(int32_t ticks);
 // Increments when an on-time (rising) output edge has been armed (it
 // occurs within ~1 ms)
 uint32_t timebase_edge_count(void);
+// system_ms() when the latest on-time edge was armed (~1-2 ms before it)
+uint32_t timebase_edge_ms(void);
 
 // Pulse width for the on-time edge whose timebase_edge_count() value will be
 // `edge` (e.g. the current count + 1), for pulse-width codes such as IRIG-H.

@@ -18,6 +18,7 @@ static ts_pattern_t      pattern;       // edges per second
 static volatile int32_t  pending_step;  // not yet applied to the boundaries
 static volatile int32_t  output_offset; // ticks from boundary to output edge
 static volatile uint32_t edge_count;
+static volatile uint32_t edge_ms;
 static ts_next_t         armed;         // edge being armed by TIM2 CH1
 static volatile uint32_t width_edge;    // on-time edge the width below belongs to
 static volatile uint16_t width_ms;      // its pulse width
@@ -146,6 +147,7 @@ void TIM2_IRQHandler(void)
 
     if (armed.first) {
         edge_count++;
+        edge_ms = system_ms();
         board_led(edge_count & 1u);
         // Width of this second's pulse: as requested for exactly this edge,
         // otherwise the plain PPS pulse. Read before its falling edge is
@@ -218,6 +220,8 @@ void timebase_set_contrast(uint8_t percent) { TIM1->CCR3 = contrast_ccr(percent)
 void timebase_set_output_offset(int32_t ticks) { output_offset = ticks; }
 
 uint32_t timebase_edge_count(void) { return edge_count; }
+
+uint32_t timebase_edge_ms(void) { return edge_ms; }
 
 void timebase_set_pulse_default_ms(uint16_t ms) { default_ms = ms; }
 
