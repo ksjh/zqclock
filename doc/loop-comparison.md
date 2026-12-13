@@ -1,11 +1,11 @@
-# zqclock PI loop vs. the heuristics of the earlier firmware
+# zqclock PI loop vs. other firmware for this GPSDO
 
 A simulation comparison (December 2026): zqclock's calibration and PI loop
 against the three correction algorithms of the earlier alternative
 firmware (fredzo's fork as in `ksjh/gpsdo-fw`: "Eric-H", its default, plus
-"Fredzo" and "Dankar"), driving the same simulated OCXO with the same
-random seeds. **Simulation only**; nothing here has been measured on
-hardware yet.
+"Fredzo" and "Dankar") and against the PI loop of `inindev/gpsdo-fw`,
+driving the same simulated OCXO with the same random seeds. **Simulation
+only**; nothing here has been measured on hardware yet.
 
 Reproduce: build the host tests (70 MHz) and run `build-test/loop_compare 8`
 (source `test/loop_compare.c`; eight seeds, 36 h per run, metrics from
@@ -27,6 +27,16 @@ refinement, `k_refine 8 100000` with a 100 ppb threshold).
   factor 10. Its PPS output is aligned once when the 128 s average reads
   0.00 ppb, and re-aligned when it is 30000 ticks or more off for more than
   10 s.
+- **inindev PI**, ported from `inindev/gpsdo-fw:src/inindev.c` (its
+  default since December 2026): a PI loop on the phase summed from the
+  per-second count errors, gains from K as in zqclock (damping 0.7),
+  τ 100 s doubled after 3τ with the phase within 100 ns up to 300 s
+  (each doubling restarts the phase at zero), PWM fraction carried over,
+  100 s warm-up, the PPS output handling of the earlier firmware above
+  (aligned once when the 128 s average reads 0.00 ppb). Its K is a stored
+  calibration with the same 3 % error as zqclock's warm restart in every
+  scenario; its own calibration (21 min) is not modelled, and neither is
+  the fixed K it uses before one exists.
 - **Simulated OCXO** (`test/sim/ocxo_sim.c`): EFC slope 1e-11 per PWM step,
   white FM 1e-11 (ADEV ≈ 1e-11 at 1 s free-running), aging 1e-9/day,
   first-order EFC filter, GPS PPS with 30 ns white noise, capture quantised
@@ -45,6 +55,7 @@ the PPS output against GPS (true, without PPS noise).
 | Eric-H (default of the earlier firmware) | 1.0e-11 | 6.5e-12 | 1.9e-11 | 2.1e-11 | 6.5e-12 | 36 ppt | 373 / 722 ns |
 | Fredzo | 6.3e-11 | 2.0e-10 | 5.6e-10 | 7.1e-10 | 2.7e-10 | 1207 ppt | 9.6 / 27 µs |
 | Dankar | 4.5e-11 | 1.2e-10 | 3.5e-10 | 4.7e-10 | 1.9e-10 | 793 ppt | 6.9 / 21 µs |
+| inindev PI | 4.7e-11 | 4.0e-11 | 1.4e-11 | 3.3e-12 | 3.0e-13 | 13 ppt | 57 / 108 ns |
 
 The other scenarios (first start with unknown PWM, u-blox timing receiver
 with saw-tooth, cold start with warm-up drift, 1 h GPS outage, noisier
@@ -74,6 +85,63 @@ OCXO, steeper EFC) show the same pattern:
   stored calibration: the calibration's warm-up gate (1 ppb per minute)
   times out after 60 min and starts over, so the loop runs only after about
   78 min; Eric-H starts after 70 s, but its PPS output ends up 40–80 µs off.
+
+## inindev's PI loop
+
+Eight seeds per scenario, metrics from 12 h ("0.1 ppb": time after which
+the 100 s frequency stays within 1e-10, worst seed):
+
+| Scenario | Control | ADEV 1 s | 1000 s | 10000 s | 0.1 ppb | PPS time error RMS / max |
+|---|---|---|---|---|---|---|
+| First start (PWM 172 ppb off) | zqclock | 1.0e-11 | 3.5e-12 | 3.2e-13 | 0.2 h | 3.5 / 10 ns |
+| | inindev | 4.7e-11 | 3.3e-12 | 3.0e-13 | 0.7 h | 2962 / 6666 ns |
+| Warm restart | zqclock | 1.0e-11 | 3.4e-12 | 3.1e-13 | 0.1 h | 3.5 / 10 ns |
+| | inindev | 4.7e-11 | 3.3e-12 | 3.0e-13 | 0.5 h | 57 / 108 ns |
+| u-blox timing receiver | zqclock (qErr) | 1.0e-11 | 7.8e-13 | 7.0e-14 | 0.0 h | 2.9 / 4.7 ns |
+| | inindev | 1.5e-11 | 8.7e-13 | 6.7e-14 | 0.1 h | 9.4 / 33 ns |
+| Cold start, 300 ppb warm-up drift | zqclock | 1.0e-11 | 3.5e-12 | 3.2e-13 | 2.4 h | 3.5 / 10 ns |
+| | inindev | 4.7e-11 | 3.3e-12 | 3.0e-13 | 2.6 h | 5040 / 5081 ns |
+| GPS outage 1 h | zqclock | 1.0e-11 | 1.2e-11 | 1.8e-12 | 21.1 h | 9.9 / 97 ns |
+| | inindev | 4.7e-11 | 1.1e-11 | 1.1e-11 | 21.5 h | 260 / 981 ns |
+| Noisier OCXO | zqclock | 3.0e-11 | 3.7e-12 | 3.5e-13 | 0.2 h | 5.4 / 12 ns |
+| | inindev | 5.5e-11 | 3.5e-12 | 3.4e-13 | 0.5 h | 40 / 83 ns |
+| Steeper EFC (4e-11 per step) | zqclock | 1.1e-11 | 3.4e-12 | 3.1e-13 | 0.1 h | 3.5 / 10 ns |
+| | inindev | 4.8e-11 | 3.3e-12 | 3.0e-13 | 0.5 h | 42 / 80 ns |
+
+- **10 MHz from about 100 s on: the same as zqclock**, within the spread
+  of the seeds. Both are PI loops with gains from the measured K and the
+  same final τ, and both carry the PWM fraction over.
+- **1–10 s: 4–5× noisier**, the same as zqclock's loop before the phase
+  low-pass (table above): the proportional term passes the PPS noise to
+  the EFC. With the quieter u-blox PPS (5 ns) the difference shrinks to
+  1.5×.
+- **The PPS output keeps an offset** after a start that needed pulling in:
+  the output is aligned once, when the 128 s average reads 0.00 ppb,
+  while the loop is still pulling in; the loop then brings the phase back
+  to its own zero (the end of the warm-up) and takes the output along.
+  What remains is below the re-alignment threshold of 30000 ticks
+  (428 µs), so it stays: tens of ns after a warm restart, µs after a
+  start far off frequency. This is the PPS handling of the earlier
+  firmware, not the loop: a manual "Force sync" once locked would leave
+  only the loop's own phase wander. zqclock aligns its output from the
+  loop's phase measurement and steps it only while acquiring.
+- **Holdover starts from the last PWM**, which includes the proportional
+  term's reaction to the last second's PPS noise, 2ζ·x/τ (independent of
+  K): with 30 ns PPS noise up to about 1.4e-10, hence the time error of
+  almost 1 µs after 1 h without PPS and the higher ADEV at 10000 s.
+  zqclock holds the integrator's estimate instead. With inindev's
+  measured 6.5 ns of PPS noise per second the same effect is about 3e-11,
+  i.e. about 110 ns per hour of holdover.
+- **Settling** to 0.1 ppb takes longer (0.5 h instead of 0.1 h when warm);
+  its gear shift spends at least 15 min at τ = 100 and 200 s before it
+  reaches 300 s, and each shift restarts the phase at zero.
+
+inindev reports, measured on one unit with an ATGM336H, a phase band of
+86 ns over 5 h at τ = 300 s. That is the loop's own phase (the counter
+phase, not the PPS output against GPS), on hardware with less PPS noise
+(6.5 ns per second including the counter) but a real OCXO that wanders
+more than this model; it is not directly comparable with the figures
+here.
 
 ## Acquisition with a large frequency offset
 
@@ -195,7 +263,8 @@ depends on the real OCXO and receiver; `Tau max` is a menu setting.
   exponential warm-up, but no temperature effects, no flicker noise and no
   EFC hysteresis. Real OCXOs differ; the heuristics' fixed step sizes
   depend on the real EFC slope, the PI loop on its measured K.
-- The earlier firmware is modelled from its source, without interrupt
-  latencies.
+- The earlier firmware and inindev's loop are modelled from their source,
+  without interrupt latencies. inindev's loop gets a K with 3 % error in
+  every scenario (see "What is compared").
 - The figures are means over eight seeds (maxima for the time error); they
   show the relations, not values to expect on a given unit.

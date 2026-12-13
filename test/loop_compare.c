@@ -13,6 +13,13 @@
  * PPS output aligned once when the 128 s average is 0.00 ppb and re-aligned
  * whenever it is 30000 ticks or more off for more than 10 s.
  *
+ * "inindev PI" is the PI loop of inindev/gpsdo-fw (src/inindev.c, the
+ * default there since December 2026), ported with its gear shifting
+ * (tau 100 s, doubled after 3 tau with |phase| < 7 counts, up to 300 s),
+ * its 100 s warm-up and the same PPS output handling as above. Its K is
+ * the stored calibration's: the true slope +3 %, as for zqclock's warm
+ * restart (its own 21 min calibration is not modelled).
+ *
  * Not a pass/fail test: prints a table. Metrics after the settling window:
  *   settle    first time after which the 100 s frequency of the 10 MHz
  *             stays within 1e-9 (1 ppb) resp. 1e-10 until the end
@@ -48,11 +55,12 @@ typedef enum {
     CTRL_PI_EARLY,
     CTRL_ERIC_H,
     CTRL_FREDZO,
-    CTRL_DANKAR
+    CTRL_DANKAR,
+    CTRL_ININDEV
 } ctrl_t;
 static const char* const ctrl_name[] = { "zqclock PI", "zqclock PI+qErr", "PI without phase low-pass (before)",
                                          "PI, tau max 1000 s", "PI, loop after coarse search (exp.)",
-                                         "fork Eric-H", "fork Fredzo", "fork Dankar" };
+                                         "fork Eric-H", "fork Fredzo", "fork Dankar", "inindev PI" };
 #define IS_PI(c) ((c) <= CTRL_PI_EARLY)
 
 static int lpf_div_override = -1; // for the low-pass sweep
@@ -78,7 +86,65 @@ typedef struct {
     int64_t  prev_ph;
     bool     synced_once;
     uint32_t shift_count;
+    uint32_t warmup_s;
+    // inindev loop (inindev/gpsdo-fw:src/inindev.c)
+    double   k;        // fractional frequency per PWM step, from the calibration
+    int32_t  x_counts; // phase since the last (re)start, in counts
+    double   integ;    // integrator, PWM steps
+    double   rem;      // rounding remainder carried to the next second
+    uint32_t tau;      // 0 while not running
+    uint32_t settle;
+    uint32_t last_up;
 } fork_t;
+
+// One second of the inindev loop with the per-second count error
+static void inindev_step(fork_t* f, int32_t err)
+{
+    const uint32_t target = 300; // correction factor (time constant) default
+    if (f->tau == 0) {
+        f->x_counts = 0;
+        f->integ    = f->pwm;
+        f->rem      = 0;
+        f->tau      = 100;
+        f->settle   = 0;
+        f->last_up  = f->uptime;
+    } else if (f->uptime - f->last_up > 3) {
+        const uint32_t gap = f->uptime - f->last_up;
+        f->x_counts        = 0;
+        f->settle          = 0;
+        if (gap > f->tau) f->tau = 100;
+    }
+    f->last_up = f->uptime;
+    if (f->tau > target) f->tau = target;
+
+    f->x_counts += err;
+    const double x  = f->x_counts / 70000000.0;
+    const double kp = 2.0 * 0.7 / (f->k * f->tau);
+    const double ki = 1.0 / (f->k * f->tau * (double)f->tau);
+    const double before = f->integ;
+    f->integ -= ki * x;
+    double u = f->integ - kp * x;
+    if ((u > 65535.0 && f->integ > before) || (u < 0 && f->integ < before)) {
+        f->integ = before;
+        u        = f->integ - kp * x;
+    }
+    if (u > 65535.0) u = 65535.0;
+    if (u < 0) u = 0;
+    const double wanted = u + f->rem;
+    int32_t      pwm    = (int32_t)(wanted + 0.5);
+    if (pwm > 65535) pwm = 65535;
+    if (pwm < 0) pwm = 0;
+    f->rem = wanted - pwm;
+    f->pwm = pwm;
+
+    f->settle++;
+    if (f->tau < target && f->settle >= 3u * f->tau && abs(f->x_counts) < 7) {
+        f->integ -= kp * x; // fold the P term in
+        f->x_counts = 0;
+        f->tau      = f->tau * 2 > target ? target : f->tau * 2;
+        f->settle   = 0;
+    }
+}
 
 static int32_t square_adjustment(int32_t error, int32_t factor, int32_t inc)
 {
@@ -130,8 +196,10 @@ static int64_t fork_pps(fork_t* f, bool valid, int64_t ph)
 
         int32_t err = (int32_t)llround((ph - f->prev_ph) / TICK_PS); // count - 70e6
         if (err > 2000 || err < -2000) err = 0;
-        if (f->uptime > 70) { // warm-up
-            if (f->algo == CTRL_ERIC_H) {
+        if (f->uptime > f->warmup_s) {
+            if (f->algo == CTRL_ININDEV) {
+                inindev_step(f, err);
+            } else if (f->algo == CTRL_ERIC_H) {
                 const int32_t ppb = fork_ppb100(f);
                 if (abs(ppb) > 0 && ppb != 0xFFFF) {
                     int32_t adj = -ppb / f->factor, interval = 1;
@@ -233,9 +301,12 @@ static result_t run(const scenario_t* sc, ctrl_t ctrl, uint64_t seed)
             z.pwm         = sc->start_pwm;
         }
     } else {
-        f.algo   = ctrl;
-        f.factor = ctrl == CTRL_ERIC_H ? 300 : 10;
-        f.pwm    = sc->start_pwm;
+        f.algo     = ctrl;
+        f.factor   = ctrl == CTRL_ERIC_H ? 300 : 10;
+        f.pwm      = sc->start_pwm;
+        f.warmup_s = ctrl == CTRL_ININDEV ? 100 : 70;
+        f.k        = ocxo_sim_slope(&sc->p, sc->p.pwm0) * 1.03; // stored calibration, as zqclock's warm restart
+        if (ctrl == CTRL_ININDEV) r.loop_start_s = 101;
     }
 
     double   steps = 0; // sum of phase steps [s], to recover the 10 MHz phase
@@ -467,15 +538,16 @@ int main(int argc, char** argv)
         return 0;
     }
 
-    const ctrl_t all[]  = { CTRL_PI, CTRL_PI_NOLPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR };
-    const ctrl_t qerr[] = { CTRL_PI, CTRL_PI_QERR, CTRL_PI_NOLPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR };
+    const ctrl_t all[]  = { CTRL_PI, CTRL_PI_NOLPF, CTRL_PI_T1000, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR, CTRL_ININDEV };
+    const ctrl_t qerr[] = { CTRL_PI,     CTRL_PI_QERR, CTRL_PI_NOLPF, CTRL_PI_T1000,
+                            CTRL_ERIC_H, CTRL_FREDZO,  CTRL_DANKAR,   CTRL_ININDEV };
     printf("# zqclock PI loop vs. heuristics of the earlier firmware (%d seeds, %d h, metrics from %d h)\n", seeds,
            RUN_S / 3600, EVAL_S / 3600);
     for (int i = 0; i < n; i++) {
         if (sc[i].has_qerr) {
-            print_scenario(&sc[i], qerr, 7, seeds);
+            print_scenario(&sc[i], qerr, 8, seeds);
         } else {
-            print_scenario(&sc[i], all, 6, seeds);
+            print_scenario(&sc[i], all, 7, seeds);
         }
     }
     return 0;

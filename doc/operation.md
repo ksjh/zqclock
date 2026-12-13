@@ -189,6 +189,19 @@ firmware update that keeps the settings, nor when switching between the
 70 MHz and 100 MHz builds. Over the host port: `$ZQCMD,RECAL`, see
 "Commands on the host port" in `doc/firmware.md`.
 
+How exact the calibration has to be: the loop computes its gains from K,
+so a K that is off by a fraction e changes the loop's gain by about that
+fraction, and its time constant and damping by about e/2. A few percent do
+not show in any figure; in the simulations the loop also locks from a K a
+third too small or half too large (`doc/loop-comparison.md`, section on
+refining K). The calibration does not report an uncertainty for K: it
+measures twice at one PWM value, and if the two disagree by more than a
+fortieth of the measured response, or the EFC has not settled, it repeats
+with longer windows or settling times and finally reports `E6` or `E7`
+instead of storing a doubtful K. In the simulations its K was within 5 %
+in all cases. For a precise K, curvature included, use the EFC sweep
+(`doc/characterisation.md`, section 2).
+
 ## Changing the Bluepill
 
 Settings and calibration are stored in the Bluepill's flash, but the
