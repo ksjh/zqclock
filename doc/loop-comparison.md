@@ -59,32 +59,41 @@ the PPS output against GPS (true, without PPS noise).
 
 The other scenarios (first start with unknown PWM, u-blox timing receiver
 with saw-tooth, cold start with warm-up drift, 1 h GPS outage, noisier
-OCXO, steeper EFC) show the same pattern:
+OCXO, steeper EFC) show the same pattern. "PI loop" below means zqclock's
+loop; where a point also holds for inindev's PI loop, it says so, and its
+differences are in "inindev's PI loop" below.
 
-- **From about 100 s on the PI loop is clearly better**: 6× lower ADEV at
-  1000 s and 20× at 10000 s than Eric-H, and the PPS output stays within a
-  few ns of GPS instead of drifting by several hundred ns (Eric-H steers
-  only the frequency, the phase is free). Fredzo and Dankar react to every
-  one-tick count error and are 1–2 orders of magnitude worse throughout.
-- **At 1–10 s** the PI loop now matches Eric-H and the free-running OCXO.
+- **From about 100 s on zqclock's PI loop is clearly better than the
+  heuristics**: 6× lower ADEV at 1000 s and 20× at 10000 s than Eric-H,
+  and the PPS output stays within a few ns of GPS instead of drifting by
+  several hundred ns (Eric-H steers only the frequency, the phase is
+  free). Fredzo and Dankar react to every one-tick count error and are 1–2
+  orders of magnitude worse throughout. inindev's PI loop gives the same
+  10 MHz stability from 100 s on; its PPS output keeps an offset from its
+  one-time alignment (tens of ns here).
+- **At 1–10 s** zqclock's PI loop now matches Eric-H and the free-running OCXO.
   Before the phase low-pass it was about 5× worse: its proportional term
   passed the PPS noise straight to the EFC (2ζ x/T: 30 ns noise at
   T = 300 s is 1.4e-10 per second). The low-pass (time constant T/10, see
-  `src/core/pll.h`) removes that. The PPS time error stays the same within
+  `src/core/pll.h`) removes that; inindev's loop has no such low-pass and
+  is where zqclock's was before. The PPS time error stays the same within
   1 % (sweep over the low-pass time constant, eight seeds, all scenarios:
   e.g. 3.44 ns RMS without, 3.48 ns with T/10; with the u-blox receiver
   2.95 and 2.92 ns).
-- **Steeper EFC** (4e-11 per step): the PI loop is unaffected (it uses the
-  measured K); Eric-H's fixed step sizes get 4× larger and its 100 s
+- **Steeper EFC** (4e-11 per step): both PI loops are unaffected (they use
+  the measured K); Eric-H's fixed step sizes get 4× larger and its 100 s
   stability degrades to 9e-11.
-- **u-blox timing receiver** (5 ns PPS noise, saw-tooth): the PI loop
-  reaches 3.5e-12 at 100 s and 7e-14 at 10000 s; the low-pass already
+- **u-blox timing receiver** (5 ns PPS noise, saw-tooth): zqclock's PI loop
+  reaches 3.5e-12 at 100 s and 7e-14 at 10000 s (inindev's 6.6e-12 and
+  7e-14); the low-pass already
   smooths a 73 s saw-tooth, so qErr correction adds little here (it
   matters for slow saw-tooth, see the qErr section of `doc/firmware.md`).
 - **Cold start** with 300 ppb warm-up drift decaying over 30 min and no
   stored calibration: the calibration's warm-up gate (1 ppb per minute)
-  times out after 60 min and starts over, so the loop runs only after about
-  78 min; Eric-H starts after 70 s, but its PPS output ends up 40–80 µs off.
+  times out after 60 min and starts over, so zqclock's loop runs only after
+  about 78 min; Eric-H starts after 70 s, but its PPS output ends up
+  40–80 µs off (inindev's loop also starts at once, after its 100 s
+  warm-up; its PPS output ends up 5 µs off).
 
 ## inindev's PI loop
 
