@@ -180,7 +180,18 @@ calibration. `PPS ofs` is reset too: save the settings first
 
 The default contrast is 80 %. Readability differs from unit to unit; if
 it is poor, adjust Main > `Contrst` (a strong light at an angle helps to
-see the display while doing so).
+see the display while doing so). With the host port connected, the
+contrast can be set without seeing the display and without a factory
+reset, e.g. back to the default:
+
+```sh
+python3 tools/zqclock_log.py /dev/ttyUSB0 --cmd SET,CT,80
+```
+
+The reply is `OK`, and sentence 99 reports the new value (`CT=80`); the
+value is saved like a menu change. The host port runs at the receiver's
+baud rate (see "Host port and passthrough"): if that is not 9600, add
+`--baud` with it, e.g. `--baud 115200`.
 
 ## Status output on the host port
 

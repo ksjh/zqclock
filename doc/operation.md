@@ -249,5 +249,5 @@ save settings and calibration first (see "Changing the Bluepill").
 | Calibration error `E3` | the OCXO cannot reach 10 MHz within the EFC range |
 | `E5` repeatedly | the OCXO keeps drifting for more than an hour (faulty OCXO or supply, strong temperature changes) |
 | Uptime on the version screen restarts by itself | a restart: `RC` in sentence 93 tells why (`W` watchdog: a firmware fault, please report; `S` the 10 MHz was lost and came back) |
-| Display unreadable | contrast: adjust Main > `Contrst` with a strong light at an angle, or do the factory reset at power-up (button held for 5 s), which restores the default 80 % |
+| Display unreadable | contrast: with the host port connected, `python3 tools/zqclock_log.py <port> --cmd SET,CT,80` sets the default 80 % and keeps all other settings (add `--baud` if the receiver does not run at 9600); otherwise adjust Main > `Contrst` with a strong light at an angle, or do the factory reset at power-up (button held for 5 s), which also restores 80 % but resets everything else |
 | Loop keeps re-aligning, `HI`/`LO` | EFC range exhausted; see "EFC range" in `doc/firmware.md` |

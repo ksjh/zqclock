@@ -92,6 +92,7 @@ Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600] [--query] [-o status.csv]
        zqclock_log.py /dev/ttyUSB0 --cmd LOOP,MANUAL
        zqclock_log.py /dev/ttyUSB0 --cmd RECAL --yes
        zqclock_log.py /dev/ttyUSB0 --cmd SET,PF,IRIGH
+       zqclock_log.py /dev/ttyUSB0 --cmd SET,CT,80   (contrast, display unreadable)
        zqclock_log.py /dev/ttyUSB0 --save-settings unit.txt
        zqclock_log.py /dev/ttyUSB0 --load-settings unit.txt
        zqclock_log.py /dev/ttyUSB0 --save-calibration board-a.cal
