@@ -1,7 +1,10 @@
 # Stock firmware: pin modes and clock
 
 What the firmware the BH3SAP GPSDO ships with configures, as far as it
-matters for zqclock. Taken from a flash dump of one unit (December 2026):
+matters for zqclock. zqclock contains no code from the stock firmware:
+the analysis served only to learn how the hardware is set up (pins,
+clock), and this document describes that in our own words, without
+disassembly. Taken from a flash dump of one unit (December 2026):
 
 - 64 KiB dump, 23 284 bytes used, SHA-256
   `e3ebb2ae81461157746a986186f976b29ae9c8683a8654beeb9f8d5fae893495`

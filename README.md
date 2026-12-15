@@ -164,5 +164,8 @@ real hardware.
 ## License
 
 GNU General Public License v3.0, see [`LICENSE.md`](LICENSE.md).
+zqclock contains no code from the stock firmware; what was learned from
+it about the hardware set-up is described in
+[`doc/stock-firmware.md`](doc/stock-firmware.md).
 Third-party files in `lib/` (Arm CMSIS, ST device headers and start-up
 code) are Apache-2.0 licensed, see [`lib/README.md`](lib/README.md).
