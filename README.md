@@ -94,7 +94,8 @@ documented by fredzo:
 |---|---|
 | ![Wrong pin](doc/gpsdo-wrong-pin.jpg) | ![Fixed pin](doc/gpsdo-fix-pin.jpg) |
 
-Without a usable 10 MHz the firmware shows `NO 10MHz / OCXO?`.
+Without a usable 10 MHz the firmware shows `NO 10MHz / OCXO?` (at power-up
+after `Wait / 10MHz` for up to 10 s, the time a cold OCXO may need to start).
 
 ## Flashing
 

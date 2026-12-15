@@ -54,7 +54,9 @@ the PPS-only mode; there, checking the PPS source is up to the user.
 
 ## First start (no calibration stored)
 
-1. **Power-up:** the time screen appears; `NO 10MHz / OCXO?` means the
+1. **Power-up:** the time screen appears. A cold OCXO may need a moment
+   to start: `Wait / 10MHz` until its 10 MHz is there (then a restart,
+   about 1 s later); `NO 10MHz / OCXO?` after 10 s without it means the
    OCXO's 10 MHz does not reach the MCU. The unit has no status LEDs of
    its own: the display and the status output are the indicators. (The
    Bluepill board's LED, PC13, toggles with every PPS output edge, 0.5 Hz,
@@ -242,6 +244,7 @@ save settings and calibration first (see "Changing the Bluepill").
 
 | Symptom | Likely cause |
 |---|---|
+| `Wait / 10MHz` for a few seconds after switching on | normal with a cold OCXO: it does not oscillate yet; the unit restarts by itself once the 10 MHz is there |
 | `NO 10MHz / OCXO?` | no 10 MHz at OSC_IN: OCXO supply, wiring (README, "OCXO wiring") |
 | Stays at `NoFix` | antenna, receiver, or a baud rate mismatch (the firmware searches by itself; see "Receiver baud rate" in `doc/firmware.md`) |
 | `No PPS` with a fix | PPS not reaching PA8 (receiver without PPS output, wrong level) |

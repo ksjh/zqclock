@@ -33,8 +33,11 @@ test/       host tests and the OCXO/GPS simulation model
 Step by step for users, with waiting times and when the outputs can be
 used: `doc/operation.md`. In short:
 
-1. Boot: 10 MHz present? Otherwise "NO 10MHz / OCXO?" (the MCU then stays
-   on its internal RC oscillator, which is enough for this message).
+1. Boot: 10 MHz present? Otherwise "Wait / 10MHz" for up to 10 s, then
+   "NO 10MHz / OCXO?" (the MCU stays on its internal RC oscillator, which
+   is enough for these messages). A cold OCXO may need a moment before it
+   oscillates; once its 10 MHz has been there for 1 s, the firmware
+   restarts and goes on normally.
    If the 10 MHz fails later, the clock security system switches the MCU to
    the internal oscillator: PPS output and capture stop, the lock outputs
    go inactive, the EFC voltage and contrast stay as they were, and the

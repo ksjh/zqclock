@@ -789,22 +789,29 @@ static void handle_host_line(const char* line)
 // ---------------------------------------------------------------- main
 
 #define HSE_STABLE_MS 1000u // 10 MHz back for this long: restart cleanly
+#define HSE_START_MS  10000u // at power-up, "Wait / 10MHz" this long before the error
 
 // No 10 MHz (at start-up or lost while running): outputs off, show the error
 // and wait for the OCXO; once its clock is back and stable, restart, as
 // timers and baud rates were set up for the PLL clock.
-static void no_clock_loop(void)
+static void no_clock_loop(bool at_startup)
 {
     timebase_halt();
     board_gps_lock(0);
     board_freq_lock(0);
-    app.mode = MODE_NO_CLOCK;
+    app.mode       = MODE_NO_CLOCK;
+    app.clock_wait = at_startup;
     ui_init();
     uint32_t hse_ok_ms = 0;
+    uint32_t waited_ms = 0;
     for (;;) {
         system_watchdog_kick();
         ui_update();
         delay_ms(100);
+        waited_ms += 100u;
+        if (waited_ms >= HSE_START_MS) {
+            app.clock_wait = false;
+        }
         if (system_hse_probe()) {
             hse_ok_ms += 100u;
             if (hse_ok_ms >= HSE_STABLE_MS) {
@@ -831,7 +838,7 @@ int main(void)
     app.uid = settings_crc32((const uint8_t*)MCU_UID_ADDRESS, 12);
     settings_read();
     if (!clock_ok) {
-        no_clock_loop(); // timers not started yet: halting them is harmless
+        no_clock_loop(true); // timers not started yet: halting them is harmless
     }
 
     app.mode = MODE_WAIT_GPS;
@@ -854,7 +861,7 @@ int main(void)
     for (;;) {
         system_watchdog_kick();
         if (system_clock_lost()) {
-            no_clock_loop();
+            no_clock_loop(false);
         }
         gnss_poll();
         process_pps();

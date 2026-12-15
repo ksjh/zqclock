@@ -748,8 +748,8 @@ static void handle_input(void)
 void ui_update(void)
 {
     if (app.mode == MODE_NO_CLOCK) {
-        lcd_print(0, 0, "NO 10MHz", LCD_COLS);
-        lcd_print(0, 1, "OCXO?", LCD_COLS);
+        lcd_print(0, 0, app.clock_wait ? "Wait" : "NO 10MHz", LCD_COLS);
+        lcd_print(0, 1, app.clock_wait ? "10MHz" : "OCXO?", LCD_COLS);
         return;
     }
     handle_input();

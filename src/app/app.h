@@ -23,6 +23,8 @@ typedef enum {
 
 typedef struct {
     app_mode_t    mode;
+    bool          clock_wait;     // MODE_NO_CLOCK in the first seconds after power-up:
+                                  // a cold OCXO may not oscillate yet
     settings_t    settings;
     calib_t       cal;
     calib_error_t last_cal_error; // of the last failed calibration

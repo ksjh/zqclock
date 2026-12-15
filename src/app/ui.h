@@ -16,7 +16,8 @@
  *   H(oldover) with its duration; "Cal" + stage (C/W/F) + minutes during
  *   calibration; "NoFix", "No PPS", "GPS ok" (or "PPS ok") while waiting.
  * Without the OCXO's 10 MHz the MCU stays on its internal RC oscillator
- *   and shows "NO 10MHz / OCXO?".
+ *   and shows "NO 10MHz / OCXO?" ("Wait / 10MHz" for the first 10 s after
+ *   power-up, while a cold OCXO starts).
  *
  * Click opens the menu: turn to select, click to edit, turn to change,
  * click to apply and save. Main level: UTC offset, date format, contrast,
