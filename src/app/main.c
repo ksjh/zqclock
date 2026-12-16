@@ -348,7 +348,8 @@ uint32_t app_locked_s(void) { return app.locked ? app.uptime_s - app.locked_sinc
 
 uint32_t app_holdover_s(void) { return app.holdover ? app.uptime_s - app.holdover_since_s : 0; }
 
-static void update_lock_history(void)
+// Returns true in the second the loop locks
+static bool update_lock_history(void)
 {
     const pll_state_t st     = pll_state(&app.pll);
     const bool        locked = (st == PLL_LOCKED);
@@ -361,8 +362,10 @@ static void update_lock_history(void)
     if (hold && !app.holdover) {
         app.holdover_since_s = app.uptime_s;
     }
+    const bool lock_started = locked && !app.locked;
     app.locked   = locked;
     app.holdover = hold;
+    return lock_started;
 }
 
 // Whether a captured PPS may discipline the oscillator
@@ -417,9 +420,13 @@ static void feed(bool valid, int64_t phase_ps)
                 qerr_gap(gnss_qerr()); // the phase difference across the step is meaningless
             }
             set_pwm(out.pwm);
-            update_lock_history();
-            // Keep the learned frequency for the next start
-            if (pll_state(&app.pll) == PLL_LOCKED && app.uptime_s - last_pwm0_save_s >= PWM0_SAVE_PERIOD_S) {
+            const bool lock_started = update_lock_history();
+            // Keep the learned frequency for the next start: when the loop
+            // locks, and after every PWM0_SAVE_PERIOD_S of continuous lock
+            // (a lock always starts with a save, so the time since the last
+            // save lies within the current lock). Not otherwise: outside a
+            // lock the integrator may be far off.
+            if (lock_started || (app.locked && app.uptime_s - last_pwm0_save_s >= PWM0_SAVE_PERIOD_S)) {
                 last_pwm0_save_s  = app.uptime_s;
                 app.settings.pwm0 = pll_holdover_pwm(&app.pll);
                 request_save();

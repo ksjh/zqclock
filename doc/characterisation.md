@@ -64,7 +64,7 @@ above):
 | `<name>-events.txt` | what the procedure did when (UTC), e.g. when the sweep started |
 | `<name>-settings.txt` | the settings at the start (`--load-settings` restores them) |
 | `<name>-calibration.txt` | the calibration, once one is valid (`--load-calibration` restores it) |
-| `<name>-settings-end.txt`, `<name>-calibration-end.txt` | the same at the end, only if they changed (the PWM for nominal frequency `Z` is updated every 6 h while locked) |
+| `<name>-settings-end.txt`, `<name>-calibration-end.txt` | the same at the end, only if they changed (the PWM for nominal frequency `Z` is saved when the loop locks and after every 6 h of continuous lock) |
 | `<name>-report.txt` | the evaluation of the CSV file (see "Looking at a log") |
 
 **Interrupting:** Ctrl-C ends the procedure; if the loop is open at that

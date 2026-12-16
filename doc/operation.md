@@ -160,8 +160,9 @@ See "PPS output offset" in `doc/firmware.md`.
   PPS jumps. At most one step per 300 s.
 - **Holdover:** the display shows `H` with its duration. The OCXO keeps
   the last frequency; the time error then grows with its drift and aging.
-- **Saved state:** while locked, the PWM value for nominal frequency is
-  saved every 6 h, so the next start begins close to it. Settings are
+- **Saved state:** the PWM value for nominal frequency is saved when the
+  loop locks and again after every 6 h of continuous lock, so the next
+  start begins close to it; outside a lock it is not saved. Settings are
   saved when changed in the menu or with `SET` over the host port.
   Nothing needs to be saved by hand
   before switching off.
