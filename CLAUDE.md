@@ -13,6 +13,7 @@ for mhz in 70 100; do
   cmake --build build-test-$mhz && ctest --test-dir build-test-$mhz
 done
 python3 tools/zqclock_log.py --selftest
+python3 tools/zqclock_flash_settings.py --selftest
 python3 tools/check_docs.py build-test-70
 ```
 

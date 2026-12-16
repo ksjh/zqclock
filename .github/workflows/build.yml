@@ -18,6 +18,7 @@ jobs:
           ctest --test-dir build-test-$mhz --output-on-failure
         done
         python3 tools/zqclock_log.py --selftest
+        python3 tools/zqclock_flash_settings.py --selftest
 
     - name: Check that the documentation matches the firmware
       run: python3 tools/check_docs.py build-test-70

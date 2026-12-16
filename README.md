@@ -36,6 +36,10 @@ which the firmware uses for its own status sentences.
   and restoring of the settings and of the calibration in text files
   (e.g. when changing the Bluepill), an EFC sweep, and an automatic
   characterisation of the OCXO (`doc/characterisation.md`).
+- **Settings in flash** (`tools/zqclock_flash_settings.py`): lists every
+  settings record in a dump of the two settings pages, with what changed
+  from one save to the next and which record is in use; no host port
+  needed, an ST-Link is enough.
 - **Commands on the host port** (`$ZQCMD`): every setting, loop
   open/closed, EFC value, recalibration, storing a calibration and factory
   reset (the last three with confirmation).
@@ -109,6 +113,15 @@ OpenOCD or `st-flash`.
    ![SWD connection (photo: fredzo)](doc/st-link-connection.jpg)
 3. Flash `zqclock.bin` (from the releases or your own build) to address
    0x08000000, e.g. `st-flash write zqclock.bin 0x8000000`.
+
+The settings and the calibration live in the last two flash pages; an
+update with `st-flash write` keeps them, a full-chip erase does not. To
+see what is stored, read the two pages and list them:
+
+```sh
+st-flash read settings.bin 0x0800F800 2048
+python3 tools/zqclock_flash_settings.py settings.bin
+```
 
 On first start the firmware waits for a GPS fix and then calibrates the
 OCXO (about 7 min with a warm OCXO; with a cold one about an hour in the

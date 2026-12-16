@@ -56,6 +56,16 @@ add_core_test(quadrature ${CORE_DIR}/quadrature.c)
 
 add_core_test(settings ${CORE_DIR}/settings.c)
 
+# tools/zqclock_flash_settings.py must decode the records settings_encode writes
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_executable(settings_fixture settings_fixture.c ${CORE_DIR}/settings.c)
+    target_include_directories(settings_fixture PRIVATE ${CORE_DIR}/..)
+    add_test(NAME settings_dump
+             COMMAND sh -c "$<TARGET_FILE:settings_fixture> dump.bin expected.txt && ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/zqclock_flash_settings.py --brief dump.bin > got.txt && diff expected.txt got.txt"
+             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+endif()
+
 add_core_test(status ${CORE_DIR}/status_nmea.c ${CORE_DIR}/host_filter.c ${CORE_DIR}/nmea.c ${CORE_DIR}/fmt.c ${CORE_DIR}/settings.c)
 add_core_test(host_cmd ${CORE_DIR}/host_cmd.c ${CORE_DIR}/nmea.c)
 
