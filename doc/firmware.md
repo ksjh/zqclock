@@ -900,7 +900,8 @@ changed or other firmware is run:
 - **TIM1 to TIM3 offset**: TIM3 starts a few cycles after TIM1. This and
   the input synchroniser delay appear as a constant PPS output offset,
   which the "PPS ofs" setting compensates.
-- **Encoder direction**: `BOARD_ENCODER_REVERSE` in `src/hw/board.h`.
+- **Encoder direction**: turning right (clockwise) increases, checked on a
+  stock unit; `BOARD_ENCODER_REVERSE` in `src/hw/board.h` flips it.
   One detent = one full quadrature cycle (as in the original firmware).
   A, B and the button use the internal pull-ups, as in the stock firmware.
 - **EFC pull-up**: PA9 is open-drain and relies on the board's pull-up to

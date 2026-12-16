@@ -30,8 +30,10 @@
 #define BOARD_HCLK_HZ  ((uint32_t)ZQ_SYSCLK_HZ)
 #define BOARD_APB1_HZ  (BOARD_HCLK_HZ / 2u)
 
-// Encoder direction depends on the part and wiring; flip if turning is reversed
-#define BOARD_ENCODER_REVERSE 0
+// Encoder direction: with 1, turning right (clockwise) increases values and
+// moves to the next screen; checked on a stock BH3SAP unit (December 2026).
+// Flip if a unit with another encoder part turns the wrong way
+#define BOARD_ENCODER_REVERSE 1
 
 static inline void pin_set(GPIO_TypeDef* port, unsigned pin) { port->BSRR = 1u << pin; }
 static inline void pin_clear(GPIO_TypeDef* port, unsigned pin) { port->BRR = 1u << pin; }
