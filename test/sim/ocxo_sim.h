@@ -40,6 +40,18 @@ typedef struct {
     double  glitch_s;
     int32_t gps_step_at_s;   // GPS PPS permanently shifted by gps_step_s from then on (-1 = none)
     double  gps_step_s;
+
+    // Poor reception (all 0 = off): the receiver keeps reporting a fix while
+    // its time solution wanders and jumps, and it loses the fix at times.
+    // Uses its own random stream, so the other effects stay the same.
+    double rx_wander_sigma_s;  // random-walk step of the time error per second
+    double rx_wander_leak;     // per second, bounds the wander (rms sigma / sqrt(2 leak))
+    double rx_jump_rate;       // probability per second that a jump episode starts
+    double rx_jump_max_s;      // its offset: uniform in +-rx_jump_max_s
+    double rx_jump_len_s;      // its mean length (uniform 0.5 .. 1.5 times)
+    int32_t rx_jump_at_s;      // one episode of +rx_jump_max_s for exactly rx_jump_len_s from then (0 = none)
+    double rx_outage_rate;     // probability per second that an outage (no PPS) starts
+    double rx_outage_len_s;    // its mean length (uniform 0.5 .. 1.5 times)
 } ocxo_sim_params_t;
 
 typedef struct {
@@ -51,10 +63,20 @@ typedef struct {
     double            y_rw;  // random-walk FM state
     double            last_saw_s; // saw-tooth error of the last pulse
     uint64_t          rng;
+    uint64_t          rx_rng;   // poor-reception stream
+    double            rx_wander;
+    double            rx_jump;
+    int32_t           rx_jump_left;
+    int32_t           rx_outage_left;
 } ocxo_sim_t;
 
 // Isotemp-like defaults: k = 1e-11/LSB (655 ppb full range), 30 ns PPS noise
 void ocxo_sim_default_params(ocxo_sim_params_t* p);
+
+// Adds poor reception as seen indoors with a navigation receiver: wander of
+// about 100 ns rms, jumps of up to +-1.5 us for 1 to 10 min about every
+// 2 h, outages of 5 to 15 min about every 4 h
+void ocxo_sim_poor_reception(ocxo_sim_params_t* p);
 
 void ocxo_sim_init(ocxo_sim_t* s, const ocxo_sim_params_t* p, uint64_t seed, uint16_t initial_pwm);
 

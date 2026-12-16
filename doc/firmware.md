@@ -50,9 +50,12 @@ used: `doc/operation.md`. In short:
    for a drift below 1 ppb/min, up to 60 min, so a cold OCXO takes longer).
    Errors are shown on the calibration screen as `E<n>`
    (1 no PPS, 2 no response, 3 out of range, 4 no convergence,
-   5 warm-up timeout, 6 noisy, 7 EFC not settling); it then retries.
+   5 warm-up timeout, 6 noisy, 7 EFC not settling, 8 PPS jumping); it
+   then retries. Measurement windows in which the PPS jumps are measured
+   again, and a result outside the EFC range is never stored.
 4. PLL: state A (acquire), T (tracking), L (locked) plus the time error;
-   H (holdover) plus its duration, since the last time error is stale. The frequency lock output (PA1) is active in L
+   H (holdover: no PPS, or a locked loop holding on a doubtful PPS for up
+   to 10 min) plus its duration, since the last time error is stale. The frequency lock output (PA1) is active in L
    (an internal pin, not connected on a stock unit; see the table under
    "Required hardware modification").
    The loop sees the time error through a low-pass with a tenth of its
@@ -218,7 +221,7 @@ sentence is used instead:
 | 99 | start-up, every 60 s (at second 30 of the minute), after a change, on query; two parts (`$ZQTXT,02,01,99,...`, `$ZQTXT,02,02,99,...`) | part 1: `UO=<UTC offset h>;DF=<date format as in the menu>;CT=<contrast %>;PO=<PPS offset ns, one decimal, positive: later>;PF=<PPS output: 10, 100, 200, 500 (ms) or IRIGH>`; part 2: `TM=<Tau max s>;GB=<GPS baud rate>;SO=<status output 1/0>;QM=<qErr AUTO or OFF>;RM=<reference GNSS or PPS>;GT=<GPS TX AUTO or LISTEN>` |
 
 States: W wait for GPS, C calibrating, A acquire, T tracking, L locked,
-H holdover, M manual EFC (loop open; F is then the measured offset at
+H holdover (also while a locked loop holds on a doubtful PPS), M manual EFC (loop open; F is then the measured offset at
 the PWM set, 0 until measured, and T is 0). X is the measured time error of the outputs against the
 GPS PPS shifted by `PPS ofs` (positive: ahead), i.e. what the loop holds at 0, with one decimal: the qErr
 correction brings the scatter below 1 ns, and rounding to whole ns would

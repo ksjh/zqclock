@@ -82,6 +82,35 @@ static void check_failure(const char* name, const ocxo_sim_params_t* p, uint16_t
     CHECK_EQ_INT(r.error, expected);
 }
 
+// Poor reception: every run must either end with a good result or fail;
+// a wrong result must never be stored. Returns the number of good results.
+static int check_poor_reception(const char* name, const ocxo_sim_params_t* p, uint16_t start_pwm, int n)
+{
+    int done = 0, failed = 0, errs[16] = { 0 };
+    double worst_k = 0, worst_off = 0;
+    for (int seed = 1; seed <= n; seed++) {
+        const run_t r = run(p, (uint64_t)seed, start_pwm);
+        if (r.status == CALIB_DONE) {
+            done++;
+            if (fabs(r.k_err) > fabs(worst_k)) worst_k = r.k_err;
+            if (fabs(r.offset_ppb) > fabs(worst_off)) worst_off = r.offset_ppb;
+            CHECK(fabs(r.k_err) < 0.25);
+            CHECK(fabs(r.offset_ppb) < 20);
+        } else {
+            CHECK(r.status == CALIB_FAILED);
+            failed++;
+            if (r.error < 16) errs[r.error]++;
+        }
+    }
+    printf("%-22s %2d/%2d done (K err worst %+5.1f%%, offset worst %+6.2f ppb), %d failed:", name, done, n,
+           100 * worst_k, worst_off, failed);
+    for (int e = 1; e < 16; e++) {
+        if (errs[e]) printf(" E%d x%d", e, errs[e]);
+    }
+    printf("\n");
+    return done;
+}
+
 int main(void)
 {
     ocxo_sim_params_t p;
@@ -238,6 +267,21 @@ int main(void)
         cfg.pwm_max = 60000;
         CHECK(!calib_plausible(&cfg, 12345, 999, 20));
         CHECK(!calib_plausible(&cfg, 12345, 60001, 20));
+    }
+
+    {
+        // Poor reception (wander, jumps, outages), with and without jumps
+        ocxo_sim_default_params(&p);
+        ocxo_sim_poor_reception(&p);
+        const int done = check_poor_reception("poor reception", &p, 32768, 40);
+        CHECK(done >= 10); // still usable most of the time
+        p.rx_jump_rate = 0;
+        check_poor_reception("wander and outages", &p, 32768, 20);
+        // A single 1 us glitch in a coarse window is measured again, not used
+        ocxo_sim_default_params(&p);
+        p.glitch_at_s = 40;
+        p.glitch_s    = 1e-6;
+        check_scenario("single 1 us glitch", &p, 32768, 10, 0.1, 2.0);
     }
 
     return TEST_RESULT();

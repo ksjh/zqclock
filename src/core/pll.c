@@ -26,6 +26,11 @@ void pll_default_config(pll_config_t* cfg)
     cfg->fll_max_iter  = 6;
     cfg->kr_min_ppt    = 0;         // K refinement off (experimental)
     cfg->kr_div        = 2;
+    cfg->lock_avg_s         = 3600;
+    cfg->lock_avg_min_s     = 600;
+    cfg->lock_avg_max_age_s = 6u * 3600u;
+    cfg->lock_avg_tol_ppt   = 100; // 0.1 ppb
+    cfg->suspect_s          = 600;
 }
 
 static int64_t abs64(int64_t v) { return v < 0 ? -v : v; }
@@ -56,6 +61,25 @@ static int64_t pwm_offset_e6(const pll_t* p, int64_t freq_e6) { return div_round
 
 // PWM (in 1e-6 steps, before clipping and sigma-delta) for the integrator frequency
 static int64_t integ_pwm_e6(const pll_t* p) { return (int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -p->integ_e6); }
+
+// Whether the locked average may stand in for the integrator
+static bool lock_avg_usable(const pll_t* p)
+{
+    return p->lock_avg_n >= p->cfg.lock_avg_min_s && p->since_locked_s <= p->cfg.lock_avg_max_age_s;
+}
+
+// The locked average without the lag of a linear drift (see pll.h)
+static int64_t lock_freq_e6(const pll_t* p) { return 2 * p->lock_avg_e6 - p->lock_avg2_e6; }
+
+// Frequency to hold without a usable reference: the integrator, unless the
+// locked average is usable and the integrator has moved away from it by more
+// than lock_avg_tol_ppt (it followed a doubtful reference)
+static int64_t holdover_freq_e6(const pll_t* p)
+{
+    if (!lock_avg_usable(p)) return p->integ_e6;
+    const int64_t avg = lock_freq_e6(p);
+    return abs64(p->integ_e6 - avg) > (int64_t)p->cfg.lock_avg_tol_ppt * E6 ? avg : p->integ_e6;
+}
 
 // Sets p->pwm for a frequency correction, with sigma-delta for the fraction.
 // Returns -1/+1 if the PWM range clipped the command in that direction, else 0.
@@ -172,10 +196,62 @@ static pll_output_t output(const pll_t* p, int64_t step)
     return out;
 }
 
+// Enters the hold on a doubtful reference (see pll.h), after a sample with
+// phase_ps
+static pll_output_t suspect_enter(pll_t* p, int64_t phase_ps)
+{
+    const int64_t a = abs64(phase_ps) > 2 * p->cfg.unlock_ps ? 2 * p->cfg.unlock_ps : abs64(phase_ps);
+    if (a > p->abs_x_filt) {
+        p->abs_x_filt = a; // a jump: do not count it as recovered with the next sample
+    }
+    p->suspect_left = p->cfg.suspect_s;
+    p->suspects++;
+    p->integ_e6 = lock_freq_e6(p);
+    p->state    = PLL_HOLDOVER;
+    set_frequency(p, -p->integ_e6);
+    return output(p, 0);
+}
+
+// One valid sample while holding on a doubtful reference. Returns true when
+// the hold ends without the reference recovering: the sample is then
+// processed as usual.
+static bool suspect_sample(pll_t* p, int64_t phase_ps, pll_output_t* out)
+{
+    const int64_t a = abs64(phase_ps) > 2 * p->cfg.unlock_ps ? 2 * p->cfg.unlock_ps : abs64(phase_ps);
+    p->abs_x_filt += (a - p->abs_x_filt) / 16;
+    p->x = phase_ps;
+    if (p->abs_x_filt < p->cfg.lock_ps) {
+        // The reference is back where the held frequency expects it: locked
+        // again, the integrator has not moved
+        p->suspect_left = 0;
+        p->state        = PLL_LOCKED;
+        p->last_x       = phase_ps;
+        p->has_last     = true;
+        p->outliers     = 0;
+        p->x_lpf_valid  = false;
+        set_frequency(p, -p->integ_e6);
+        *out = output(p, 0);
+        return false;
+    }
+    if (--p->suspect_left > 0) {
+        set_frequency(p, -p->integ_e6);
+        *out = output(p, 0);
+        return false;
+    }
+    // Still off after suspect_s: the OCXO changed, follow it
+    p->state       = PLL_TRACK;
+    p->has_last    = false;
+    p->x_lpf_valid = false;
+    return true;
+}
+
 pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
 {
     if (p->since_step_s < UINT32_MAX) {
         p->since_step_s++;
+    }
+    if (p->since_locked_s < UINT32_MAX) {
+        p->since_locked_s++;
     }
     if (!pps_valid) {
         // Hold the integrator frequency; the P term refers to an old phase
@@ -184,14 +260,24 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
         if (p->missing < UINT8_MAX) {
             p->missing++;
         }
-        if (p->missing >= p->cfg.holdover_s) {
+        if (p->missing >= p->cfg.holdover_s && p->state != PLL_HOLDOVER) {
             p->state = PLL_HOLDOVER;
+            // Hold the locked average, not what the last minutes made of the integrator
+            if (p->suspect_left == 0) {
+                p->integ_e6 = holdover_freq_e6(p);
+            }
         }
         set_frequency(p, -p->integ_e6);
         return output(p, 0);
     }
+    p->missing = 0;
+    if (p->suspect_left > 0) {
+        pll_output_t out;
+        if (!suspect_sample(p, phase_ps, &out)) {
+            return out;
+        }
+    }
     const bool after_holdover = (p->state == PLL_HOLDOVER);
-    p->missing                = 0;
 
     // Outliers: compare with the previous accepted sample. After holdover the
     // phase may have wandered, so there is no reference.
@@ -209,6 +295,11 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
     // only meant for errors up to align_ps (this also bounds the products
     // below).
     if (abs64(phase_ps) > p->cfg.align_ps) {
+        // A locked loop does not step for a reference that suddenly moved
+        // by a microsecond: hold first (see pll.h)
+        if (p->state == PLL_LOCKED && p->cfg.suspect_s > 0 && lock_avg_usable(p)) {
+            return suspect_enter(p, phase_ps);
+        }
         p->has_last = false;
         p->state    = PLL_ACQUIRE;
         set_tau(p, p->cfg.tau_min_s);
@@ -267,6 +358,11 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
     // Lock detection and gear shifting; |x| filtered over about 16 s
     p->abs_x_filt += (abs64(phase_ps) - p->abs_x_filt) / 16;
     p->tau_age_s++;
+    if (p->state == PLL_LOCKED && p->abs_x_filt > p->cfg.gear_down_ps && p->cfg.suspect_s > 0
+        && lock_avg_usable(p)) {
+        // Undo this second's integration: the hold starts from the locked average anyway
+        return suspect_enter(p, phase_ps);
+    }
     if (p->abs_x_filt > p->cfg.unlock_ps) {
         if (p->tau != p->cfg.tau_min_s) {
             set_tau(p, p->cfg.tau_min_s);
@@ -286,6 +382,17 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
             p->efc_limit = 0;
         }
     }
+    if (p->state == PLL_LOCKED && p->abs_x_filt < p->cfg.lock_ps) {
+        // Locked average: running mean up to lock_avg_s samples, then exponential.
+        // Not while the time error is between lock_ps and gear_down_ps: the
+        // loop then follows something, possibly a drifting reference
+        if (p->lock_avg_n < p->cfg.lock_avg_s) {
+            p->lock_avg_n++;
+        }
+        p->lock_avg_e6 += div_round(p->integ_e6 - p->lock_avg_e6, (int64_t)p->lock_avg_n);
+        p->lock_avg2_e6 += div_round(p->lock_avg_e6 - p->lock_avg2_e6, (int64_t)p->lock_avg_n);
+        p->since_locked_s = 0;
+    }
     return output(p, 0);
 }
 
@@ -303,7 +410,8 @@ int32_t pll_k_e15(const pll_t* p) { return p->k_e15; }
 
 uint16_t pll_holdover_pwm(const pll_t* p)
 {
-    int64_t pwm = div_round(integ_pwm_e6(p), E6);
+    const int64_t freq_e6 = holdover_freq_e6(p);
+    int64_t       pwm     = div_round((int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -freq_e6), E6);
     if (pwm < p->cfg.pwm_min) pwm = p->cfg.pwm_min;
     if (pwm > p->cfg.pwm_max) pwm = p->cfg.pwm_max;
     return (uint16_t)pwm;

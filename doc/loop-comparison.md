@@ -11,7 +11,8 @@ Reproduce: build the host tests (70 MHz) and run `build-test/loop_compare 8`
 (source `test/loop_compare.c`; eight seeds, 36 h per run, metrics from
 12 h; `loop_compare 8 lpf` and `loop_compare 8 early` for the sections on
 the low-pass and on acquisition; `build-test/k_refine 8` for the K
-refinement, `k_refine 8 100000` with a 100 ppb threshold).
+refinement, `k_refine 8 100000` with a 100 ppb threshold; `test_pll` and
+`test_calibration` for the poor-reception figures).
 
 ## What is compared
 
@@ -138,7 +139,8 @@ the 100 s frequency stays within 1e-10, worst seed):
   term's reaction to the last second's PPS noise, 2ζ·x/τ (independent of
   K): with 30 ns PPS noise up to about 1.4e-10, hence the time error of
   almost 1 µs after 1 h without PPS and the higher ADEV at 10000 s.
-  zqclock holds the integrator's estimate instead. With inindev's
+  zqclock holds the integrator's estimate instead (or the average of the
+  last hour of lock, see "Poor reception" below). With inindev's
   measured 6.5 ns of PPS noise per second the same effect is about 3e-11,
   i.e. about 110 ns per hour of holdover.
 - **Settling** to 0.1 ppb takes longer (0.5 h instead of 0.1 h when warm);
@@ -166,6 +168,72 @@ multipath changing with the satellite geometry), which matter from about
 are not visible in any of the loops' own logs either, since each loop
 follows its receiver: they need the PPS compared against an independent
 reference.
+
+## Poor reception
+
+A receiver indoors (navigation receiver, few satellites, multipath) keeps
+reporting a fix while its time solution wanders and jumps; on a stock unit
+with an ATGM336H the loop lost its lock about once an hour that way, and
+the indoor calibration stored a PWM value for nominal frequency clamped at
+the end of the range. Model (`ocxo_sim_poor_reception` in
+`test/sim/ocxo_sim.c`): wander of about 90 ns rms with a 10 min
+correlation time, jumps of up to ±1.5 µs for 1–10 min about every 2 h,
+outages of 5–15 min about every 4 h, on top of the 30 ns PPS noise.
+
+Since December 2026 zqclock handles this in three places:
+
+- **Calibration:** a measurement window in which the PPS jumps (second
+  difference of consecutive samples above 500 ns, or above ten times their
+  mean for a noisier receiver) is measured again; after 10 such windows
+  the calibration fails (`E8`). A result outside the EFC range, or a final
+  correction further than 2 D from the measured points, is never stored.
+  In `test_calibration` (40 seeds of poor reception) every calibration
+  ended with a correct result (offset within 3 ppb). In a one-off
+  comparison with the earlier code (100 seeds, not part of the tests) the
+  calibration before these checks occasionally stored a result 20 ppb
+  off, and with 1 µs of PPS noise it stored two wrong results among three
+  that completed; the new one refused all 100.
+- **Hold on a doubtful reference:** a locked loop whose time error rises
+  above 200 ns, or jumps beyond 1 µs, holds the locked frequency for up to
+  10 min instead of following; if the PPS comes back meanwhile, it is
+  locked again without having moved.
+- **Holdover from the locked average** when the loop's estimate has moved
+  more than 0.1 ppb away from it (`src/core/pll.h`).
+
+Eight seeds, 36 h, metrics from 12 h, warm restart (the first start gives
+the same figures):
+
+| Control | ADEV 1 s | 100 s | 1000 s | 10000 s | PPS time error RMS / max | phase steps (8 × 24 h) |
+|---|---|---|---|---|---|---|
+| zqclock PI | 1.9e-11 | 2.2e-10 | 1.5e-10 | 2.5e-11 | 112 / 1489 ns | 10 |
+| zqclock PI before the hold and the locked average | 5.8e-11 | 8.0e-10 | 2.5e-10 | 4.0e-11 | 241 / 1604 ns | 89 |
+| Eric-H | 1.1e-11 | 2.8e-10 | 2.2e-10 | 3.4e-11 | 743 / 2913 ns | 0 |
+| inindev PI | 6.2e-11 | 4.8e-10 | 4.0e-10 | 5.2e-11 | 607 / 2854 ns | 0 |
+
+The hold halves the PPS time error, cuts the phase steps of the PPS output
+from 89 to 10 (all eight runs of 24 h together) and improves the 10 MHz
+by 1.6–3.6× from 1 s to 10000 s. What remains comes from jumps that start while the loop is not
+locked (after an outage) and from the wander below 200 ns, which no loop
+can tell from a real change. The earlier firmware and inindev's loop do
+not step, but their PPS output drifts further.
+
+In all scenarios with a normal receiver (the tables above) the results are
+the same as before, to the last digit: the hold and the locked average do
+not trigger there. Holdover after a 1 h outage (`test_pll`, 20 seeds,
+random-walk FM 5.5e-13/s), maximum time error mean / worst:
+
+| Before the outage | Locked average | Before |
+|---|---|---|
+| normal reception | 72 / 162 ns | 72 / 162 ns |
+| receiver 150 ns off for 10 min | 312 / 515 ns | 770 / 900 ns |
+| receiver 150 ns off for 30 min | 150 / 202 ns | 150 / 202 ns |
+
+A 150 ns error stays below the hold threshold, so the loop follows it;
+after 10 min its estimate is still pulled off, and the locked average
+helps; after 30 min the transient has passed and the estimate is right
+again. Always using the hour's average instead was worse in plain
+holdover (90 / 209 ns): with random-walk FM the last estimate is the
+fresher one.
 
 ## Acquisition with a large frequency offset
 

@@ -53,6 +53,7 @@ typedef enum {
     CTRL_PI_NOLPF,
     CTRL_PI_T1000,
     CTRL_PI_EARLY,
+    CTRL_PI_NOHOLD,
     CTRL_ERIC_H,
     CTRL_FREDZO,
     CTRL_DANKAR,
@@ -60,8 +61,8 @@ typedef enum {
 } ctrl_t;
 static const char* const ctrl_name[] = { "zqclock PI", "zqclock PI+qErr", "PI without phase low-pass (before)",
                                          "PI, tau max 1000 s", "PI, loop after coarse search (exp.)",
-                                         "fork Eric-H", "fork Fredzo", "fork Dankar", "inindev PI" };
-#define IS_PI(c) ((c) <= CTRL_PI_EARLY)
+                                         "PI without hold on a doubtful reference (before)", "fork Eric-H", "fork Fredzo", "fork Dankar", "inindev PI" };
+#define IS_PI(c) ((c) <= CTRL_PI_NOHOLD)
 
 static int lpf_div_override = -1; // for the low-pass sweep
 
@@ -250,6 +251,12 @@ static void pll_cfg(ctrl_t c, pll_config_t* pc)
     pll_default_config(pc);
     if (c == CTRL_PI_T1000) pc->tau_max_s = 1000;
     if (c == CTRL_PI_NOLPF) pc->phase_lpf_div = 0;
+    if (c == CTRL_PI_NOHOLD) {
+        // The loop before the locked average and the hold on a doubtful
+        // reference (the calibration's jump check is still in use)
+        pc->suspect_s      = 0;
+        pc->lock_avg_min_s = UINT16_MAX;
+    }
     if (lpf_div_override >= 0) pc->phase_lpf_div = (uint8_t)lpf_div_override;
 }
 
@@ -443,7 +450,7 @@ static void print_scenario(const scenario_t* sc, const ctrl_t* ctrls, int nctrl,
 int main(int argc, char** argv)
 {
     const int seeds = argc > 1 ? atoi(argv[1]) : 4;
-    scenario_t sc[8];
+    scenario_t sc[10];
     int        n = 0;
 
     ocxo_sim_params_t base;
@@ -480,6 +487,15 @@ int main(int argc, char** argv)
     sc[n]             = sc[1];
     sc[n].name        = "Steeper EFC: K = 4e-11/step (e.g. open-drain 0-5 V), warm";
     sc[n].p.k_per_lsb = 4e-11;
+    n++;
+    const int poor = n; // poor reception: compared with the loop before the hold
+    sc[n]      = sc[1];
+    sc[n].name = "Poor reception (indoors): wander 90 ns rms, +-1.5 us for 1-10 min every 2 h, outages, warm";
+    ocxo_sim_poor_reception(&sc[n].p);
+    n++;
+    sc[n]      = sc[0];
+    sc[n].name = "Poor reception (indoors), first start";
+    ocxo_sim_poor_reception(&sc[n].p);
     n++;
 
     if (argc > 2 && strcmp(argv[2], "lpf") == 0) {
@@ -543,8 +559,11 @@ int main(int argc, char** argv)
                             CTRL_ERIC_H, CTRL_FREDZO,  CTRL_DANKAR,   CTRL_ININDEV };
     printf("# zqclock PI loop vs. heuristics of the earlier firmware (%d seeds, %d h, metrics from %d h)\n", seeds,
            RUN_S / 3600, EVAL_S / 3600);
+    const ctrl_t poor_ctrls[] = { CTRL_PI, CTRL_PI_NOHOLD, CTRL_ERIC_H, CTRL_FREDZO, CTRL_DANKAR, CTRL_ININDEV };
     for (int i = 0; i < n; i++) {
-        if (sc[i].has_qerr) {
+        if (i >= poor) {
+            print_scenario(&sc[i], poor_ctrls, 6, seeds);
+        } else if (sc[i].has_qerr) {
             print_scenario(&sc[i], qerr, 8, seeds);
         } else {
             print_scenario(&sc[i], all, 7, seeds);

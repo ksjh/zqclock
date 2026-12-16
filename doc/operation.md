@@ -45,8 +45,9 @@ before an external PPS is connected.
 | Situation | Effect |
 |---|---|
 | Waiting for GPS | 10 consecutive valid seconds are needed to go on; any invalid second restarts the count |
-| During calibration | Up to 10 s without a valid PPS are bridged; more ends the calibration with `E1`, and it starts again from waiting for GPS |
+| During calibration | Up to 10 s without a valid PPS are bridged; more ends the calibration with `E1`, and it starts again from waiting for GPS. A measurement window in which the PPS jumps (the receiver's time solution moves by several hundred ns from one second to the next) is discarded and measured again; after 10 such windows the calibration ends with `E8`. A result outside the EFC range is never stored (`E3`) |
 | Loop running | After 5 s without a valid PPS: holdover (`H`), the frequency is held. When the PPS returns, the loop continues if the time error is below 1 µs, otherwise it re-aligns (see below) |
+| Locked, the PPS moves away | If the time error rises above 200 ns (filtered over about 16 s) or jumps beyond 1 µs while locked, the loop does not follow at once but holds the frequency of the lock (`H`) for up to 10 min. If the PPS comes back meanwhile, the receiver was at fault and the unit is locked again without having moved; otherwise it follows. A real step of the reference is therefore followed 10 min later |
 
 The PPS must mark the top of the UTC second (the default of every
 receiver). A receiver that keeps pulsing without a fix is only followed in
@@ -157,9 +158,14 @@ See "PPS output offset" in `doc/firmware.md`.
 
 - **Phase steps** of the PPS output happen only when the time error
   exceeds 1 µs: at start-up, after a long holdover, or when the receiver's
-  PPS jumps. At most one step per 300 s.
-- **Holdover:** the display shows `H` with its duration. The OCXO keeps
-  the last frequency; the time error then grows with its drift and aging.
+  PPS jumps and stays there for more than 10 min. At most one step per
+  300 s.
+- **Holdover:** the display shows `H` with its duration, without a PPS
+  and while a locked unit holds on a doubtful PPS (see the table above).
+  The OCXO keeps the loop's frequency estimate, or the average of the last
+  hour of lock if the estimate has moved away from it by more than
+  0.1 ppb (a receiver that drifted before it was lost); the time error
+  then grows with the OCXO's drift and aging.
 - **Saved state:** the PWM value for nominal frequency is saved when the
   loop locks and again after every 6 h of continuous lock, so the next
   start begins close to it; outside a lock it is not saved. Settings are
@@ -252,6 +258,7 @@ save settings and calibration first (see "Changing the Bluepill").
 | Calibration error `E2` | the EFC has no effect: PA9 pull-up missing (see "Hardware assumptions to check") |
 | Calibration error `E3` | the OCXO cannot reach 10 MHz within the EFC range |
 | `E5` repeatedly | the OCXO keeps drifting for more than an hour (faulty OCXO or supply, strong temperature changes) |
+| `E8` repeatedly | the receiver's time jumps although it reports a fix (poor sky view, multipath indoors); move the antenna |
 | Uptime on the version screen restarts by itself | a restart: `RC` in sentence 93 tells why (`W` watchdog: a firmware fault, please report; `S` the 10 MHz was lost and came back) |
 | Display unreadable | contrast: with the host port connected, `python3 tools/zqclock_log.py <port> --baud auto --cmd SET,CT,80` sets the default 80 % and keeps all other settings (`--baud auto` finds the rate of the host port); otherwise adjust Main > `Contrst` with a strong light at an angle, or do the factory reset at power-up (button held for 5 s), which also restores 80 % but resets everything else |
 | Loop keeps re-aligning, `HI`/`LO` | EFC range exhausted; see "EFC range" in `doc/firmware.md` |

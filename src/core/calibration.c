@@ -28,6 +28,8 @@ void calib_default_config(calib_config_t* cfg)
     cfg->consistency_ratio   = 20; // |y1 - y3| <= D/20 with D = 2 * fine_step, i.e. fine_step/10
     cfg->settle_ratio        = 20; // E <= fine_step/20
     cfg->max_missing_s       = 10;
+    cfg->max_jumps           = 10;
+    cfg->jump_ps             = 500000; // 500 ns: 7 sigma of the second difference with 30 ns PPS noise
     cfg->coarse_ok_ppt       = 100000; // 100 ppb
     cfg->coarse_min_dy_ppt   = 50000;  // 50 ppb: coarse K to ~13 % with 8 s windows and 30 ns PPS noise
     cfg->drift_max_ppt       = 1000;   // 1 ppb per drift window (60 s)
@@ -58,6 +60,8 @@ static uint16_t clamp_pwm(const calib_config_t* cfg, int64_t p)
 // PWM change that moves the frequency by -y_ppt for sensitivity k_e15
 static int64_t pwm_correction(int32_t y_ppt, int64_t k_e15) { return div_round(-(int64_t)y_ppt * 1000, k_e15); }
 
+static bool in_range(const calib_config_t* cfg, int64_t p) { return p >= cfg->pwm_min && p <= cfg->pwm_max; }
+
 static calib_status_t fail(calib_t* c, calib_error_t err)
 {
     c->state = ST_FAILED;
@@ -72,12 +76,13 @@ static void begin_window(calib_t* c, uint16_t pwm, uint16_t settle, uint16_t tau
     c->tau          = tau;
     c->window_s     = 0;
     c->window_valid = 0;
+    c->prev_n       = 0;
     linfit_reset(&c->fit);
     linfit_reset(&c->half[0]);
     linfit_reset(&c->half[1]);
 }
 
-typedef enum { WIN_BUSY, WIN_DONE, WIN_FAILED } window_status_t;
+typedef enum { WIN_BUSY, WIN_DONE, WIN_FAILED, WIN_JUMPS } window_status_t;
 
 // One second of the current window. WIN_DONE sets *y_ppt.
 static window_status_t window_update(calib_t* c, bool pps_valid, int64_t phase_ps, int32_t* y_ppt)
@@ -92,9 +97,28 @@ static window_status_t window_update(calib_t* c, bool pps_valid, int64_t phase_p
         return WIN_BUSY;
     }
     if (pps_valid) {
+        // Reference jump: the per-second increment changed by more than
+        // jump_ps. Measure this window again from the start.
+        if (c->prev_n == 2) {
+            const int64_t d2        = abs64((phase_ps - c->prev_x[1]) - (c->prev_x[1] - c->prev_x[0]));
+            const int64_t threshold = 10 * c->d2_mean > c->cfg.jump_ps ? 10 * c->d2_mean : c->cfg.jump_ps;
+            if (d2 > threshold) {
+                if (++c->jumps > c->cfg.max_jumps) {
+                    return WIN_JUMPS;
+                }
+                begin_window(c, c->pwm, 0, c->tau);
+                return WIN_BUSY;
+            }
+            c->d2_mean += (d2 - c->d2_mean) / 64;
+        }
+        c->prev_x[0] = c->prev_x[1];
+        c->prev_x[1] = phase_ps;
+        if (c->prev_n < 2) c->prev_n++;
         linfit_add(&c->fit, c->window_s, phase_ps);
         linfit_add(&c->half[2u * c->window_s >= c->tau], c->window_s, phase_ps);
         c->window_valid++;
+    } else {
+        c->prev_n = 0; // the second difference needs consecutive seconds
     }
     if (++c->window_s < c->tau) {
         return WIN_BUSY;
@@ -169,8 +193,12 @@ static calib_status_t coarse_point_b(calib_t* c, int32_t y)
     if (abs64(c->yb) < c->cfg.coarse_ok_ppt) {
         if (c->cfg.coarse_only) {
             // Last secant step for PWM0, K from the coarse secant
+            const int64_t p0 = (int64_t)c->pb + pwm_correction(c->yb, c->k_coarse_e15);
+            if (!in_range(&c->cfg, p0)) {
+                return fail(c, CALIB_ERR_OUT_OF_RANGE);
+            }
             c->result.k_e15 = (int32_t)c->k_coarse_e15;
-            c->result.pwm0  = clamp_pwm(&c->cfg, (int64_t)c->pb + pwm_correction(c->yb, c->k_coarse_e15));
+            c->result.pwm0  = (uint16_t)p0;
             c->result.tau_s    = c->cfg.coarse_tau_s;
             c->result.settle_s = c->cfg.settle_s;
             c->state        = ST_DONE;
@@ -226,8 +254,14 @@ static calib_status_t warmup_window(calib_t* c, int32_t y)
     c->drift_has_prev = true;
 
     if (c->drift_ok >= 2) {
-        // Re-centre on the current offset with the coarse K, then measure K
-        c->pwm0 = clamp_pwm(&c->cfg, (int64_t)c->pwm0 + pwm_correction(y, c->k_coarse_e15));
+        // Re-centre on the current offset with the coarse K, then measure K.
+        // Outside the range the frequency cannot be reached (or the
+        // measurement was wrong): no clamped value as a starting point.
+        const int64_t p0 = (int64_t)c->pwm0 + pwm_correction(y, c->k_coarse_e15);
+        if (!in_range(&c->cfg, p0)) {
+            return fail(c, CALIB_ERR_OUT_OF_RANGE);
+        }
+        c->pwm0 = (uint16_t)p0;
         return start_fine(c);
     }
     if (c->warmup_s >= c->cfg.warmup_timeout_s) {
@@ -263,7 +297,14 @@ static calib_status_t fine_evaluate(calib_t* c)
     const bool plausible = (k > 0) == (c->k_coarse_e15 > 0) && 2 * abs64(k) >= abs64(c->k_coarse_e15)
                         && abs64(k) <= 2 * abs64(c->k_coarse_e15);
 
-    if (!consistent || !plausible) {
+    // Frequency at PWM0 is the mean of both sides; the correction with the
+    // new K should stay near the measured points (PWM0 +- D): further out it
+    // is an extrapolation of a doubtful measurement
+    const int32_t y_center = (int32_t)div_round(y1 + y3 + 2 * y2, 4);
+    const int64_t corr     = pwm_correction(y_center, k ? k : c->k_coarse_e15);
+    const bool    near     = abs64(corr) <= 2 * (int64_t)c->delta;
+
+    if (!consistent || !plausible || !near) {
         if (2u * c->fine_tau > c->cfg.fine_tau_max_s) {
             return fail(c, CALIB_ERR_NOISY);
         }
@@ -272,10 +313,12 @@ static calib_status_t fine_evaluate(calib_t* c)
         return CALIB_RUNNING;
     }
 
-    // Frequency at PWM0 is the mean of both sides; correct PWM0 with the new K
-    const int32_t y_center = (int32_t)div_round(y1 + y3 + 2 * y2, 4);
+    const int64_t p0 = (int64_t)c->pwm0 + corr;
+    if (!in_range(&c->cfg, p0)) {
+        return fail(c, CALIB_ERR_OUT_OF_RANGE);
+    }
     c->result.k_e15        = (int32_t)k;
-    c->result.pwm0         = clamp_pwm(&c->cfg, (int64_t)c->pwm0 + pwm_correction(y_center, k));
+    c->result.pwm0         = (uint16_t)p0;
     c->result.tau_s        = c->fine_tau;
     c->result.settle_s     = c->fine_settle;
     c->pwm                 = c->result.pwm0;
@@ -289,6 +332,7 @@ void calib_start(calib_t* c, const calib_config_t* cfg, uint16_t start_pwm)
     c->cfg   = *cfg;
     c->pa    = clamp_pwm(cfg, start_pwm);
     c->step  = cfg->coarse_initial_step;
+    c->d2_mean = cfg->jump_ps / 10; // until measured: the fixed threshold
     c->state = ST_COARSE_A;
     // The OCXO may have run at a different value before: settle first
     begin_window(c, c->pa, cfg->settle_s, cfg->coarse_tau_s);
@@ -306,6 +350,8 @@ calib_status_t calib_update(calib_t* c, bool pps_valid, int64_t phase_ps)
             return CALIB_RUNNING;
         case WIN_FAILED:
             return fail(c, CALIB_ERR_NO_PPS);
+        case WIN_JUMPS:
+            return fail(c, CALIB_ERR_REFERENCE);
         case WIN_DONE:
             break;
     }

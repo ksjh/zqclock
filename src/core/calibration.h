@@ -25,6 +25,24 @@
  * Frequencies come from least-squares fits of the phase (core/linfit), so
  * the caller only supplies one phase sample per second.
  *
+ * Reference jumps: a receiver can keep reporting a fix while its time
+ * solution jumps by a microsecond (poor sky view, multipath). One such jump
+ * in an 8 s coarse window distorts the frequency by about 200 ppb. Each
+ * window therefore checks the second difference of consecutive samples
+ * (the change of the per-second phase increment, which a constant frequency
+ * does not affect): above the threshold the window is discarded and
+ * measured again at the same PWM. The threshold is jump_ps (500 ns, 7 sigma
+ * with 30 ns PPS noise) or ten times the mean |second difference| of the
+ * accepted samples, whichever is larger (about 8 sigma for white phase
+ * noise), so a receiver with more noise is not mistaken for a jumping one.
+ * More than max_jumps such windows end the calibration with
+ * CALIB_ERR_REFERENCE.
+ *
+ * Results are never clamped to the PWM range: a correction that ends
+ * outside it, or a final correction further than 2 D from the measured
+ * points (an extrapolation that only a noisy measurement produces), is
+ * not stored but repeated or reported as an error.
+ *
  * Usage, once per PPS:
  *     calib_update(&c, pps_valid, phase_ps);   // may change the PWM value
  *     set_pwm(calib_pwm(&c));
@@ -64,6 +82,8 @@ typedef struct {
     uint8_t  consistency_ratio;
     uint8_t  settle_ratio;
     uint8_t  max_missing_s;       // consecutive seconds without PPS before aborting
+    uint8_t  max_jumps;           // windows discarded for reference jumps before aborting
+    int64_t  jump_ps;             // largest second difference of consecutive samples
     int32_t  coarse_ok_ppt;       // coarse stage ends below this offset
     int32_t  coarse_min_dy_ppt;   // minimum response to accept a secant step
     int32_t  drift_max_ppt;       // max frequency change between drift windows
@@ -96,6 +116,7 @@ typedef enum {
     CALIB_ERR_WARMUP_TIMEOUT, // drift did not settle
     CALIB_ERR_NOISY,          // fine stage inconsistent even at fine_tau_max
     CALIB_ERR_NOT_SETTLED,    // EFC response still settling at settle_max (check EFC filter)
+    CALIB_ERR_REFERENCE,      // the PPS jumped too often (receiver's time solution unreliable)
 } calib_error_t;
 
 typedef struct {
@@ -122,6 +143,10 @@ typedef struct {
     linfit_t fit;
     linfit_t half[2];    // first and second half of the window
     int32_t  half_diff;  // second minus first half, valid when the window is done
+    int64_t  prev_x[2];  // last two consecutive samples of the window (jump check)
+    uint8_t  prev_n;     // how many of them are valid
+    uint8_t  jumps;      // windows discarded for reference jumps
+    int64_t  d2_mean;    // mean |second difference| of accepted samples, ps (running, 1/64)
 
     // Coarse stage: secant points a and b
     uint16_t pa, pb, step;

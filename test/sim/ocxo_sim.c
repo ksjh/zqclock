@@ -24,6 +24,17 @@ void ocxo_sim_default_params(ocxo_sim_params_t* p)
     p->gps_step_at_s   = -1;
 }
 
+void ocxo_sim_poor_reception(ocxo_sim_params_t* p)
+{
+    p->rx_wander_sigma_s = 5e-9;
+    p->rx_wander_leak    = 1.0 / 600;  // rms 5 ns / sqrt(2/600) = 87 ns, correlation time 10 min
+    p->rx_jump_rate      = 1.0 / 7200;
+    p->rx_jump_max_s     = 1.5e-6;
+    p->rx_jump_len_s     = 330;
+    p->rx_outage_rate    = 1.0 / 14400;
+    p->rx_outage_len_s   = 600;
+}
+
 // splitmix64 for seeding, xorshift64* for the stream
 static uint64_t next_u64(uint64_t* s)
 {
@@ -47,6 +58,10 @@ void ocxo_sim_init(ocxo_sim_t* s, const ocxo_sim_params_t* p, uint64_t seed, uin
         s->rng = 1;
     }
     s->saw_phase = uniform(&s->rng);
+    s->rx_rng    = seed * 0xD1B54A32D192ED03ULL + 0x8CB92BA72F3D8DD7ULL;
+    if (s->rx_rng == 0) {
+        s->rx_rng = 1;
+    }
 }
 
 #define MID 32768.0
@@ -96,12 +111,41 @@ bool ocxo_sim_tick(ocxo_sim_t* s, uint16_t pwm, int64_t* phase_ps)
     }
 
     const int32_t sec = (int32_t)lround(s->t);
-    if (p->dropout_start_s >= 0 && sec > p->dropout_start_s && sec <= p->dropout_start_s + p->dropout_len_s) {
+    // Poor reception: wander, jump episodes, outages
+    if (p->rx_wander_sigma_s > 0) {
+        s->rx_wander += p->rx_wander_sigma_s * gauss(&s->rx_rng) - p->rx_wander_leak * s->rx_wander;
+    }
+    if (s->rx_jump_left > 0) {
+        s->rx_jump_left--;
+    }
+    if (p->rx_jump_at_s > 0 && sec == p->rx_jump_at_s) {
+        s->rx_jump      = p->rx_jump_max_s;
+        s->rx_jump_left = (int32_t)p->rx_jump_len_s;
+    } else if (p->rx_jump_rate > 0) {
+        if (s->rx_jump_left > 0) {
+            // episode running
+        } else if (uniform(&s->rx_rng) < p->rx_jump_rate) {
+            s->rx_jump      = p->rx_jump_max_s * (2 * uniform(&s->rx_rng) - 1);
+            s->rx_jump_left = (int32_t)(p->rx_jump_len_s * (0.5 + uniform(&s->rx_rng)));
+        }
+    }
+    bool outage = false;
+    if (p->rx_outage_rate > 0) {
+        if (s->rx_outage_left > 0) {
+            s->rx_outage_left--;
+            outage = true;
+        } else if (uniform(&s->rx_rng) < p->rx_outage_rate) {
+            s->rx_outage_left = (int32_t)(p->rx_outage_len_s * (0.5 + uniform(&s->rx_rng)));
+            outage            = true;
+        }
+    }
+    if (outage
+        || (p->dropout_start_s >= 0 && sec > p->dropout_start_s && sec <= p->dropout_start_s + p->dropout_len_s)) {
         return false;
     }
 
     // GPS PPS errors: white PM plus receiver granularity (sawtooth)
-    double meas = s->x + p->pps_sigma_s * gauss(&s->rng);
+    double meas = s->x + p->pps_sigma_s * gauss(&s->rng) + s->rx_wander + (s->rx_jump_left > 0 ? s->rx_jump : 0);
     if (sec == p->glitch_at_s) {
         meas += p->glitch_s;
     }

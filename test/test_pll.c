@@ -206,17 +206,59 @@ int main(void)
     CHECK_EQ_INT(r.steps, 1);
     CHECK(r.max_true_ns < 10);
 
-    // GPS PPS shifts permanently by 20 us: re-aligned after outlier_max
-    // samples and one frequency measurement window (fll_window_s, the
+    // GPS PPS shifts permanently by 20 us: the locked loop first holds the
+    // locked average for suspect_s (a receiver jump would come back), then
+    // re-aligns after one frequency measurement window (fll_window_s, the
     // frequency was right, so no correction). The error is evaluated from
-    // 100 s after the shift, about 80 s after the step, still in tau_min.
+    // 100 s after the end of the hold, about 80 s after the step.
     ocxo_sim_default_params(&sp);
     sp.gps_step_at_s = 10000;
     sp.gps_step_s    = 20e-6;
-    r                = run_loop(&sp, &cfg, 1, 1.0, 20000, 10100);
+    r                = run_loop(&sp, &cfg, 1, 1.0, 20000, 10000 + cfg.suspect_s + 100);
     print_run("GPS step 20 us", &r);
     CHECK_EQ_INT(r.steps, 2);
     CHECK(r.max_true_ns < 15);
+    // Without the hold: re-aligned after outlier_max samples and one window
+    {
+        pll_config_t c2 = cfg;
+        c2.suspect_s    = 0;
+        r               = run_loop(&sp, &c2, 1, 1.0, 20000, 10100);
+        print_run("GPS step 20 us, no hold", &r);
+        CHECK_EQ_INT(r.steps, 2);
+        CHECK(r.max_true_ns < 15);
+    }
+    // The receiver's time solution is off by 2 us for 5 min and comes back
+    // (poor reception): the locked loop holds, does not step, and the time
+    // error against GPS stays small. Without the hold it steps twice.
+    ocxo_sim_default_params(&sp);
+    sp.rx_jump_at_s  = 10000;
+    sp.rx_jump_max_s = 2e-6;
+    sp.rx_jump_len_s = 300;
+    r                = run_loop(&sp, &cfg, 1, 1.0, 14000, 8000);
+    print_run("receiver off 2 us 5 min", &r);
+    CHECK_EQ_INT(r.steps, 1);
+    CHECK(r.max_true_ns < 20);
+    {
+        pll_config_t c2 = cfg;
+        c2.suspect_s    = 0;
+        r               = run_loop(&sp, &c2, 1, 1.0, 14000, 8000);
+        print_run("  the same without the hold", &r);
+        CHECK(r.steps >= 2);
+    }
+    // The same 300 ns off for 10 min (a slow error the outlier check cannot
+    // see): held, the time error stays small
+    sp.rx_jump_max_s = 300e-9;
+    sp.rx_jump_len_s = 600;
+    r                = run_loop(&sp, &cfg, 1, 1.0, 14000, 8000);
+    print_run("receiver off 300 ns 10 min", &r);
+    CHECK_EQ_INT(r.steps, 1);
+    CHECK(r.max_true_ns < 40);
+    {
+        pll_config_t c2 = cfg;
+        c2.suspect_s    = 0;
+        r               = run_loop(&sp, &c2, 1, 1.0, 14000, 8000);
+        print_run("  the same without the hold", &r);
+    }
 
     // 0.4 s receiver step 100 s after start-up, i.e. inside the alignment
     // hold-off: the loop must hold its frequency (no overflow, UBSan would abort)
@@ -258,6 +300,40 @@ int main(void)
 
     // Final time constant: OCXO with white FM 1e-11 and random-walk FM
     // (ADEV about 1e-11 at 1 s and rising to ~1e-11 again at 1000 s)
+    // Holdover from the locked average or from the integrator's last value
+    // (the loop before): 1 h without PPS at 20000 s, 20 seeds, random-walk
+    // FM 5.5e-13/s; plain, and after the receiver was 150 ns off for 10 or
+    // 30 min just before (below the hold threshold, so the loop followed it)
+    printf("\nholdover 1 h, max time error against GPS (mean / worst of 20 seeds):\n");
+    for (int variant = 0; variant < 3; variant++) {
+        const int bad_s[3] = { 0, 600, 1800 };
+        printf("  %-38s", variant == 0 ? "plain" : variant == 1 ? "after 150 ns off for 10 min" : "after 150 ns off for 30 min");
+        for (int with = 1; with >= 0; with--) {
+            pll_config_t c2 = cfg;
+            if (!with) {
+                c2.suspect_s      = 0;
+                c2.lock_avg_min_s = UINT16_MAX;
+            }
+            double sum = 0, worst = 0;
+            for (uint64_t seed = 1; seed <= 20; seed++) {
+                ocxo_sim_default_params(&sp);
+                sp.rwfm_sigma      = 5.5e-13;
+                sp.dropout_start_s = 20000;
+                sp.dropout_len_s   = 3600;
+                if (bad_s[variant]) {
+                    sp.rx_jump_at_s  = 20000 - bad_s[variant];
+                    sp.rx_jump_max_s = 150e-9;
+                    sp.rx_jump_len_s = bad_s[variant];
+                }
+                r = run_loop(&sp, &c2, seed, 1.0, 20000 + 3600 + 3600, 20000);
+                sum += r.max_true_ns / 20;
+                if (r.max_true_ns > worst) worst = r.max_true_ns;
+            }
+            printf("  %s %4.0f / %4.0f ns", with ? "locked average" : "before", sum, worst);
+        }
+        printf("\n");
+    }
+
     printf("\ntau_max sweep (white FM 1e-11, RWFM 5.5e-13/s, PPS 30 ns, 12 h after lock):\n");
     printf("%8s %10s %10s %10s %12s %12s\n", "tau_max", "mean [ns]", "sd [ns]", "max [ns]", "ADEV(100s)", "ADEV(1000s)");
     const uint16_t taus[] = { 150, 300, 600, 1200, 2400 };

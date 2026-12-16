@@ -60,6 +60,36 @@
  * is ignored; after outlier_max such samples in a row the new phase is
  * accepted (a real step, e.g. receiver restart). Without PPS the loop holds
  * the integrator frequency; after holdover_s seconds it reports holdover.
+ *
+ * Locked average: while locked with the filtered |x| below lock_ps, the
+ * integrator frequency is averaged (a running mean, then exponential with
+ * time constant lock_avg_s). An average lags a drifting OCXO by drift *
+ * lock_avg_s (4e-11 for 1e-9/day over an hour), so it is averaged once more
+ * and the difference removes the lag of a linear drift: 2 A1 - A2 (double
+ * exponential smoothing). It is usable once lock_avg_min_s locked seconds
+ * went into it and the last of them is at most lock_avg_max_age_s old.
+ *
+ * A reference that degraded before it disappeared (a receiver whose time
+ * solution drifts while it still reports a fix) pulls the integrator
+ * along: e of time error for t seconds moves it by about e t / T^2, 1.7 ppb
+ * for 500 ns over 5 min at T = 300 s. Holdover therefore starts from the
+ * locked average when the integrator is more than lock_avg_tol_ppt (0.1
+ * ppb) away from it, and from the integrator otherwise: the integrator is
+ * the fresher estimate (an hour's average is worse with random-walk FM),
+ * and within 0.1 ppb the difference does not matter. In the simulation
+ * (test_pll, 1 h holdover, 20 seeds) this leaves plain holdover unchanged
+ * and halves the time error after 10 min of a receiver 150 ns off.
+ * pll_holdover_pwm (the value worth saving) uses the same choice.
+ *
+ * Doubtful reference (suspect_s > 0): when the locked loop sees the
+ * filtered |x| rise above gear_down_ps, or a phase beyond align_ps, it does
+ * not follow but holds the locked average (reported as holdover, no phase
+ * step) for up to suspect_s seconds. If the filtered |x| falls below lock_ps
+ * meanwhile, the reference was at fault and the loop is locked again
+ * without having moved. Otherwise the OCXO really changed and the loop
+ * follows as usual, starting from the locked average. The cost: a real
+ * frequency change of y is followed suspect_s later, with up to y *
+ * suspect_s more time error (600 ns for 1 ppb).
  */
 #ifndef PLL_H
 #define PLL_H
@@ -89,13 +119,18 @@ typedef struct {
     uint8_t  fll_max_iter;  // corrections before stepping anyway
     int32_t  kr_min_ppt;    // K refinement: least frequency correction to measure K from (0: off)
     uint8_t  kr_div;        // K moves 1/kr_div of the way to each measurement
+    uint16_t lock_avg_s;    // time constant of the locked average
+    uint16_t lock_avg_min_s;      // locked seconds before the average is used
+    uint32_t lock_avg_max_age_s;  // the average is used up to this long after the last locked second
+    int32_t  lock_avg_tol_ppt;    // holdover uses the average only if the integrator is further off
+    uint16_t suspect_s;     // longest hold on a doubtful reference (0: off)
 } pll_config_t;
 
 typedef enum {
     PLL_ACQUIRE,  // tau_min, phase error large or just aligned
     PLL_TRACK,    // gearing up
     PLL_LOCKED,   // tau_max and |x| below lock_ps
-    PLL_HOLDOVER, // no PPS for holdover_s seconds
+    PLL_HOLDOVER, // no PPS for holdover_s seconds, or holding on a doubtful reference
 } pll_state_t;
 
 typedef struct {
@@ -137,6 +172,13 @@ typedef struct {
     int64_t     kr_dp_e6;     // PWM change it caused, in 1e-6 steps
     uint8_t     k_updates;    // K refinements since pll_start
     uint8_t     k_rejects;    // K measurements rejected as implausible
+    // Locked average and doubtful reference
+    int64_t     lock_avg_e6;  // averaged integrator frequency while locked, 1e-6 ppt
+    int64_t     lock_avg2_e6; // the same averaged again (for the drift correction)
+    uint32_t    lock_avg_n;   // locked samples in it (up to lock_avg_s)
+    uint32_t    since_locked_s; // seconds since the last locked sample
+    uint16_t    suspect_left; // seconds of the hold on a doubtful reference still to go
+    uint32_t    suspects;     // holds on a doubtful reference (diagnostics)
 } pll_t;
 
 void pll_default_config(pll_config_t* cfg);
@@ -149,7 +191,7 @@ pll_state_t pll_state(const pll_t* p);
 uint16_t    pll_tau(const pll_t* p);
 int64_t     pll_phase_ps(const pll_t* p);      // last accepted time error
 int32_t     pll_frequency_ppt(const pll_t* p); // integrator I: estimated free-running offset at pwm0 (+ = fast)
-uint16_t    pll_holdover_pwm(const pll_t* p);  // PWM for the integrator frequency alone (worth saving)
+uint16_t    pll_holdover_pwm(const pll_t* p);  // PWM for the holdover frequency (worth saving)
 int32_t     pll_k_e15(const pll_t* p);         // EFC slope in use, refined if kr_min_ppt is set (worth saving)
 // +1/-1 if the PWM range clipped a correction at its upper/lower end since
 // the loop was last locked: the OCXO cannot be pulled far enough (EFC
