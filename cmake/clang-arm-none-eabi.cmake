@@ -39,7 +39,9 @@ set(TARGET_FLAGS "--target=thumbv7m-none-eabi -mcpu=cortex-m3 -mfloat-abi=soft -
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} ${TARGET_FLAGS} -isystem ${ZQ_NEWLIB_INCLUDE}")
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wall -Wextra -Wpedantic -Werror -fdata-sections -ffunction-sections")
 set(CMAKE_C_FLAGS_DEBUG "-O0 -g3")
-set(CMAKE_C_FLAGS_RELEASE "-Os -g0")
+# -Oz is clang's size level; its -Os still inlines and unrolls a lot and
+# gives about 7 KB more than -Oz here (GCC's -Os corresponds to clang's -Oz)
+set(CMAKE_C_FLAGS_RELEASE "-Oz -g0")
 set(CMAKE_ASM_FLAGS "${TARGET_FLAGS} -x assembler-with-cpp")
 
 # Linked by arm-none-eabi-gcc, which adds newlib-nano, libgcc and the C
