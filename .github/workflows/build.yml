@@ -44,6 +44,8 @@ jobs:
         pip install platformio
         pio run -e zqclock -e zqclock-100mhz
         ls -l .pio/build/*/*.bin
+        # the two system clocks must give different images
+        ! cmp -s .pio/build/zqclock/zqclock.bin .pio/build/zqclock-100mhz/zqclock-100mhz.bin
 
   firmware:
     runs-on: ubuntu-latest
