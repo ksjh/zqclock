@@ -3,8 +3,9 @@
 What happens after the firmware is flashed and each time the unit is
 switched on, what the GPS and PPS have to deliver, how long to wait, and
 when the outputs can be used. The reference for the screens, menu and
-status sentences is `doc/firmware.md`; measuring a unit's OCXO for the
-project is described in `doc/characterisation.md`.
+status sentences is `doc/firmware.md`, how the control loop works is in
+`doc/loop.md`; measuring a unit's OCXO for the project is described in
+`doc/characterisation.md`.
 
 > The firmware has not yet been verified on real hardware. The waiting
 > times below come from the simulation (`test/`) with a model OCXO; real

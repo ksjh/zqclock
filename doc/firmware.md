@@ -64,7 +64,7 @@ used: `doc/operation.md`. In short:
    output (at start-up, after holdover or a receiver jump) it measures the
    frequency over 16 s and corrects it first, so that an OCXO still warming
    up is pulled in with one alignment instead of a series of them (see
-   `src/core/pll.h` and `doc/loop-comparison.md`).
+   `doc/loop.md`, `src/core/pll.h` and `doc/loop-comparison.md`).
 
 ### Display and controls
 

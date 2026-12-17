@@ -15,7 +15,8 @@ which the firmware uses for its own status sentences.
 - **PI phase-locked loop** (type 2, damping 0.707) with a time constant that
   grows from 60 s to 300 s, a low-pass on the phase that keeps the GPS PPS
   noise off the EFC, holdover, outlier rejection and anti-windup, instead
-  of heuristic frequency steps ([simulation comparison](doc/loop-comparison.md)).
+  of heuristic frequency steps ([how the loop works](doc/loop.md),
+  [simulation comparison](doc/loop-comparison.md)).
 - **Automatic OCXO calibration** of the EFC sensitivity and the centre
   PWM value, so different OCXO models (Isotemp, Bowei, …) work without
   configuration; can be repeated from the menu.
@@ -61,7 +62,8 @@ How to operate the unit is described in [`doc/operation.md`](doc/operation.md);
 how to measure a unit's OCXO and send the logs, so that the firmware can be
 checked against more OCXO types, in [`doc/characterisation.md`](doc/characterisation.md).
 The full description, the status protocol and the hardware assumptions are
-in [`doc/firmware.md`](doc/firmware.md); what the stock firmware configures
+in [`doc/firmware.md`](doc/firmware.md), the control loop with its
+parameters and their reasons in [`doc/loop.md`](doc/loop.md); what the stock firmware configures
 (pin modes, timer, clock) is in [`doc/stock-firmware.md`](doc/stock-firmware.md).
 
 ## Hardware
