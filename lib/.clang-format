@@ -1,0 +1,3 @@
+# Vendor files (CMSIS, ST startup code) keep their own layout
+DisableFormat: true
+SortIncludes: Never

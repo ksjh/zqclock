@@ -23,6 +23,17 @@ jobs:
     - name: Check that the documentation matches the firmware
       run: python3 tools/check_docs.py build-test-70
 
+  format:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Check the C formatting (clang-format 23, see CLAUDE.md)
+      run: |
+        pip install 'clang-format==23.1.*'
+        clang-format --version
+        git ls-files 'src/*.c' 'src/*.h' 'test/*.c' 'test/*.h' | xargs clang-format --dry-run --Werror
+
   firmware:
     runs-on: ubuntu-latest
     steps:

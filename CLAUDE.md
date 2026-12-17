@@ -21,6 +21,30 @@ Firmware changes are built with `-Wall -Wextra -Werror -Wpedantic` and
 must stay free of warnings. Every change to `src/core` comes with host
 tests; tests must pass for both system clocks.
 
+## Code style
+
+C code in `src/` and `test/` is formatted with clang-format 23
+(`pip install 'clang-format==23.1.*'`; other major versions format
+differently) in plain LLVM style (`.clang-format`); `lib/` is vendor code
+and not formatted. CI checks it:
+
+```sh
+git ls-files 'src/*.c' 'src/*.h' 'test/*.c' 'test/*.h' | xargs clang-format --dry-run --Werror
+```
+
+The hook in `.claude/settings.json` formats each C file Claude Code edits.
+
+- Comments go on their own line above the code; trailing comments only on
+  struct and union members and enum values.
+- Units are converted with the constants of `src/core/units.h`
+  (`500 * PS_PER_NS`, `5 * PPT_PER_PPB`), never with bare numbers and a
+  unit comment. `E3`, `E6` are only the scale of fixed-point quantities.
+- A fixed-point quantity carries its base unit and scale in its name:
+  `integ_ppt_e6` is ppt in steps of 1e-6 ppt, `lat_deg_e7` degrees in
+  steps of 1e-7.
+- Commits that only rename or reformat go into `.git-blame-ignore-revs`
+  (locally: `git config blame.ignoreRevsFile .git-blame-ignore-revs`).
+
 ## Keeping the documentation in step
 
 The documentation is spread over Markdown files, header comments and the

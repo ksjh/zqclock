@@ -1,0 +1,9 @@
+# Commits that only rename, reformat or move comments (issue #1). GitHub's
+# blame view skips them; locally: git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# Rename fixed-point quantities so their names carry the base unit
+11922a905775a0c96d57e740e92e8e1c53b600ff
+# Reformat src/ and test/ with clang-format (LLVM style)
+157d8236d995262df629b443e25d1d47b0caeb7d
+# Move trailing comments to their own line above the code
+61aabefa5cea92c1c88c365d9abcba7ef63e414a
