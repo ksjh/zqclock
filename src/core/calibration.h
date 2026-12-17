@@ -55,6 +55,7 @@
 #define CALIBRATION_H
 
 #include "linfit.h"
+#include "units.h"
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -67,7 +68,7 @@
 
 // Largest |K| accepted from outside, 1e-15 per PWM step (1 ppb per step,
 // i.e. 65 ppm over the PWM range: far beyond any OCXO's EFC range)
-#define CALIB_K_MAX_PPT_E3 1000000
+#define CALIB_K_MAX_PPT_E3 (1 * PPT_PER_PPB * E3)
 
 typedef struct {
     uint16_t pwm_min, pwm_max;

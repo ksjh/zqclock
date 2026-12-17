@@ -19,6 +19,7 @@
 #include "core/linfit.h"
 #include "core/status_nmea.h"
 #include "core/timescale.h"
+#include "core/units.h"
 #include "gnss.h"
 #include "hw/board.h"
 #include "hw/flash.h"
@@ -184,7 +185,7 @@ static void start_pll(void)
 
 #define MANUAL_WINDOW_S 600u     // fit window; restarted when full
 #define MANUAL_MIN_S    30u      // samples before a frequency is shown
-#define MANUAL_JUMP_PS  1000000LL // phase jump that restarts the fit (1 us)
+#define MANUAL_JUMP_PS  (1LL * PS_PER_US) // phase jump that restarts the fit
 
 static linfit_t manual_fit;
 static int32_t  manual_t;        // seconds into the fit window

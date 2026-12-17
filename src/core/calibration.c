@@ -29,11 +29,11 @@ void calib_default_config(calib_config_t* cfg)
     cfg->settle_ratio        = 20; // E <= fine_step/20
     cfg->max_missing_s       = 10;
     cfg->max_jumps           = 10;
-    cfg->jump_ps             = 500000; // 500 ns: 7 sigma of the second difference with 30 ns PPS noise
-    cfg->coarse_ok_ppt       = 100000; // 100 ppb
-    cfg->coarse_min_dy_ppt   = 50000;  // 50 ppb: coarse K to ~13 % with 8 s windows and 30 ns PPS noise
-    cfg->drift_max_ppt       = 1000;   // 1 ppb per drift window (60 s)
-    cfg->fine_step_ppt       = 40000;  // 40 ppb
+    cfg->jump_ps             = 500 * PS_PER_NS; // 7 sigma of the second difference with 30 ns PPS noise
+    cfg->coarse_ok_ppt       = 100 * PPT_PER_PPB;
+    cfg->coarse_min_dy_ppt   = 50 * PPT_PER_PPB; // coarse K to ~13 % with 8 s windows and 30 ns PPS noise
+    cfg->drift_max_ppt       = 1 * PPT_PER_PPB; // per drift window (60 s)
+    cfg->fine_step_ppt       = 40 * PPT_PER_PPB;
     cfg->warmup_timeout_s    = 3600;
     cfg->coarse_only         = false;
 }
@@ -58,7 +58,7 @@ static uint16_t clamp_pwm(const calib_config_t* cfg, int64_t p)
 }
 
 // PWM change that moves the frequency by -y_ppt for sensitivity k_ppt_e3
-static int64_t pwm_correction(int32_t y_ppt, int64_t k_ppt_e3) { return div_round(-(int64_t)y_ppt * 1000, k_ppt_e3); }
+static int64_t pwm_correction(int32_t y_ppt, int64_t k_ppt_e3) { return div_round(-(int64_t)y_ppt * E3, k_ppt_e3); }
 
 static bool in_range(const calib_config_t* cfg, int64_t p) { return p >= cfg->pwm_min && p <= cfg->pwm_max; }
 
@@ -142,7 +142,7 @@ static void begin_fine(calib_t* c)
 // Sets up the fine stage around c->pwm0; fails if there is no room for D
 static calib_status_t start_fine(calib_t* c)
 {
-    int64_t delta = div_round((int64_t)c->cfg.fine_step_ppt * 1000, abs64(c->k_coarse_ppt_e3));
+    int64_t delta = div_round((int64_t)c->cfg.fine_step_ppt * E3, abs64(c->k_coarse_ppt_e3));
     if (delta < 1) {
         delta = 1;
     }
@@ -185,7 +185,7 @@ static calib_status_t coarse_point_b(calib_t* c, int32_t y)
         return coarse_point_a(c, c->ya);
     }
 
-    c->k_coarse_ppt_e3 = div_round(dy * 1000, (int64_t)c->pb - c->pa);
+    c->k_coarse_ppt_e3 = div_round(dy * E3, (int64_t)c->pb - c->pa);
     if (c->k_coarse_ppt_e3 == 0) {
         return fail(c, CALIB_ERR_NO_RESPONSE);
     }
@@ -275,7 +275,7 @@ static calib_status_t fine_evaluate(calib_t* c)
 {
     const int64_t y1 = c->y[0], y2 = c->y[1], y3 = c->y[2];
     const int64_t d2 = y1 + y3 - 2 * y2; // 2 * ((y1 + y3)/2 - y2), linear drift cancels
-    const int64_t k  = div_round(d2 * 1000, 4 * (int64_t)c->delta);
+    const int64_t k  = div_round(d2 * E3, 4 * (int64_t)c->delta);
 
     // Settling statistic E (ppt per step D): half differences weighted by the
     // preceding PWM steps +D, -2D, +2D and oriented with the sign of K

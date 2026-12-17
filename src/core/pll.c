@@ -1,8 +1,8 @@
 #include "pll.h"
 
-#include <string.h>
+#include "units.h"
 
-#define E6 1000000LL
+#include <string.h>
 
 void pll_default_config(pll_config_t* cfg)
 {
@@ -15,21 +15,21 @@ void pll_default_config(pll_config_t* cfg)
     cfg->outlier_max   = 5;
     cfg->holdover_s    = 5;
     cfg->align_holdoff_s = 300;
-    cfg->align_ps      = 1000000;   // 1 us
-    cfg->outlier_ps    = 500000;    // 500 ns between successive samples
-    cfg->lock_ps       = 100000;    // 100 ns
-    cfg->gear_down_ps  = 200000;    // 200 ns
-    cfg->unlock_ps     = 500000;    // 500 ns
+    cfg->align_ps      = 1 * PS_PER_US;
+    cfg->outlier_ps    = 500 * PS_PER_NS; // between successive samples
+    cfg->lock_ps       = 100 * PS_PER_NS;
+    cfg->gear_down_ps  = 200 * PS_PER_NS;
+    cfg->unlock_ps     = 500 * PS_PER_NS;
     cfg->fll_window_s  = 16;        // slope sd ~1.6 ppb with 30 ns PPS noise
     cfg->fll_settle_s  = 10;
-    cfg->fll_ok_ppt    = 5000;      // 5 ppb: 200 s for the phase to leave the window again
+    cfg->fll_ok_ppt    = 5 * PPT_PER_PPB; // 200 s for the phase to leave the window again
     cfg->fll_max_iter  = 6;
     cfg->kr_min_ppt    = 0;         // K refinement off (experimental)
     cfg->kr_div        = 2;
     cfg->lock_avg_s         = 3600;
     cfg->lock_avg_min_s     = 600;
     cfg->lock_avg_max_age_s = 6u * 3600u;
-    cfg->lock_avg_tol_ppt   = 100; // 0.1 ppb
+    cfg->lock_avg_tol_ppt   = PPT_PER_PPB / 10;
     cfg->suspect_s          = 600;
 }
 
@@ -56,8 +56,8 @@ void pll_start(pll_t* p, const pll_config_t* cfg, int32_t k_ppt_e3, uint16_t pwm
     p->since_step_s = cfg->align_holdoff_s; // allow the first alignment at once
 }
 
-// PWM steps (in 1e-6) for a frequency change in 1e-6 ppt: (ppt * 1000 / k_ppt_e3)
-static int64_t pwm_offset_e6(const pll_t* p, int64_t freq_ppt_e6) { return div_round(freq_ppt_e6 * 1000, p->k_ppt_e3); }
+// PWM steps (in 1e-6) for a frequency change in 1e-6 ppt: ppt_e6 / ppt_e3 per step gives steps_e3
+static int64_t pwm_offset_e6(const pll_t* p, int64_t freq_ppt_e6) { return div_round(freq_ppt_e6 * E3, p->k_ppt_e3); }
 
 // PWM (in 1e-6 steps, before clipping and sigma-delta) for the integrator frequency
 static int64_t integ_pwm_e6(const pll_t* p) { return (int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -p->integ_ppt_e6); }
@@ -123,7 +123,7 @@ static void fll_reset(pll_t* p)
 static void k_measure(pll_t* p, int32_t slope)
 {
     const int64_t dy  = (int64_t)slope - p->kr_slope;          // ppt
-    const int64_t km  = div_round(dy * 1000 * E6, p->kr_dp_pwm_e6); // 1e-15 per step
+    const int64_t km  = div_round(dy * E3 * E6, p->kr_dp_pwm_e6); // ppt_e3 per step
     const int64_t k   = p->k_ppt_e3;
     const bool    ok  = (km > 0) == (k > 0) && 2 * abs64(km) >= abs64(k) && abs64(km) <= 2 * abs64(k);
     if (!ok) {
@@ -145,7 +145,7 @@ static bool fll_sample(pll_t* p, int64_t phase_ps)
         p->fll_settle--;
         return false;
     }
-    if (p->fll_t > 0 && abs64(phase_ps - p->fll_last) > 100000000000LL) {
+    if (p->fll_t > 0 && abs64(phase_ps - p->fll_last) > 100LL * PS_PER_MS) {
         linfit_reset(&p->fll); // more than 0.1 s in one second: wrap or receiver jump
         p->fll_t = 0;
     }
@@ -180,7 +180,7 @@ static bool fll_sample(pll_t* p, int64_t phase_ps)
                              : steps_e6 > (int64_t)p->cfg.pwm_max * E6 ? p->cfg.pwm_max
                                                                        : -1;
     if (lim >= 0) {
-        p->integ_ppt_e6 = -(lim - p->pwm0) * (int64_t)p->k_ppt_e3 * 1000; // command exactly at the limit
+        p->integ_ppt_e6 = -(lim - p->pwm0) * (int64_t)p->k_ppt_e3 * E3; // command exactly at the limit
         p->fll_iter = p->cfg.fll_max_iter;
     } else if (p->cfg.kr_min_ppt > 0 && abs64(slope) >= p->cfg.kr_min_ppt && steps_e6 != before_pwm_e6) {
         p->kr_pending = true; // measure K with the next window
@@ -343,7 +343,7 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
     // PI controller, all frequencies in 1e-6 ppt
     const int64_t t2     = (int64_t)p->tau * p->tau;
     const int64_t di     = div_round(xf * E6, t2);
-    const int64_t prop   = div_round(xf * E6 * 2 * p->cfg.damping_milli, 1000LL * p->tau);
+    const int64_t prop   = div_round(xf * E6 * 2 * p->cfg.damping_milli, (int64_t)E3 * p->tau);
     p->integ_ppt_e6 += di;
     const int clipped = set_frequency(p, -(prop + p->integ_ppt_e6));
     // Anti-windup: do not integrate further into a clipped direction.

@@ -2,6 +2,7 @@
 
 #include "app.h"
 #include "core/fmt.h"
+#include "core/units.h"
 #include "gnss.h"
 #include "hw/input.h"
 #include "hw/lcd.h"
@@ -239,16 +240,17 @@ static void fmt_phase(char* buf, size_t size, int64_t ps)
 {
     const int64_t a    = ps < 0 ? -ps : ps;
     const char    sign = ps < 0 ? '-' : '+';
-    if (a < 9950LL) {
-        const long t = (long)((a + 50) / 100); // 0.1 ns, at most 99
+    const int64_t tenth_ns = PS_PER_NS / 10, tenth_us = PS_PER_US / 10;
+    if (a < 10 * PS_PER_NS - tenth_ns / 2) {
+        const long t = (long)((a + tenth_ns / 2) / tenth_ns); // at most 99
         snprintf(buf, size, "%c%ld.%ldn", sign, t / 10, t % 10);
-    } else if (a < 1000000LL) {
-        snprintf(buf, size, "%c%ldn", sign, (long)((a + 500) / 1000));
-    } else if (a < 1000000000LL) {
-        const long t = (long)((a + 50000) / 100000);
+    } else if (a < PS_PER_US) {
+        snprintf(buf, size, "%c%ldn", sign, (long)((a + PS_PER_NS / 2) / PS_PER_NS));
+    } else if (a < PS_PER_MS) {
+        const long t = (long)((a + tenth_us / 2) / tenth_us);
         snprintf(buf, size, "%c%ld.%ldu", sign, t / 10, t % 10);
     } else {
-        snprintf(buf, size, "%c%ldm", sign, (long)((a + 500000000LL) / 1000000000LL));
+        snprintf(buf, size, "%c%ldm", sign, (long)((a + PS_PER_MS / 2) / PS_PER_MS));
     }
 }
 
@@ -398,7 +400,7 @@ static void draw_status(void)
             const qerr_t* q      = gnss_qerr();
             const bool    recent = g->tim_tp > 0 && system_ms() - g->last_tim_tp_ms < 3000u;
             if (recent) {
-                int32_t v = q->last_q_ps / 100; // 0.1 ns
+                int32_t v = q->last_q_ps / (PS_PER_NS / 10); // 0.1 ns steps
                 if (v > 999) v = 999;
                 if (v < -999) v = -999;
                 fmt_fixed(t, sizeof(t), v, 1);

@@ -40,13 +40,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+#include "units.h"
+
 #define QERR_SLOTS      3
 #define QERR_MAX_AGE_MS 1500u
 #define QERR_WINDOW     60
 #define QERR_PAIRING_MARGIN_PCT 80
 #define QERR_SERIES  7
 #define QERR_UNIT_PS 100        // statistics resolution
-#define QERR_CLAMP   1000000    // per-second change clamp, units (100 us)
+#define QERR_CLAMP   (100 * PS_PER_US / QERR_UNIT_PS) // per-second change clamp: 100 us, in QERR_UNIT_PS
 
 typedef struct {
     bool     used;

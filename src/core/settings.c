@@ -1,5 +1,7 @@
 #include "settings.h"
 
+#include "units.h"
+
 #include <string.h>
 
 #define MAGIC 0x4F445347u // "GSDO" little endian
@@ -109,7 +111,7 @@ settings_set_t settings_set(settings_t* s, const char* key, const char* value)
             // whole may be "-0" for -0.5
             if (!text_int(whole, -99999, 99999, &v)) return SETTINGS_SET_VALUE;
             const bool    neg = whole[0] == '-';
-            const int32_t ps  = (neg ? -1 : 1) * ((neg ? -v : v) * 1000 + tenth * SETTINGS_PPS_OFFSET_STEP_PS);
+            const int32_t ps  = (neg ? -1 : 1) * ((neg ? -v : v) * PS_PER_NS + tenth * SETTINGS_PPS_OFFSET_STEP_PS);
             if (ps > SETTINGS_PPS_OFFSET_MAX_PS || ps < -SETTINGS_PPS_OFFSET_MAX_PS) return SETTINGS_SET_VALUE;
             s->pps_offset_ps = ps;
             break;
@@ -303,7 +305,7 @@ settings_loc_t settings_load(const uint8_t* const pages[2], uint32_t page_size, 
         if (record_version(r) == 6u) {
             // ns -> ps; the old range was +-999999 ns, beyond the new one sanitize resets it
             const int32_t ns = out->pps_offset_ps;
-            out->pps_offset_ps = (ns > 999999 || ns < -999999) ? 0 : ns * 1000;
+            out->pps_offset_ps = (ns > 999999 || ns < -999999) ? 0 : ns * PS_PER_NS;
         }
         settings_sanitize(out);
     } else {
