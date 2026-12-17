@@ -40,7 +40,7 @@ typedef struct {
 typedef struct {
     nmea_time_t time;
     bool        position_valid;
-    int32_t     lat_e7, lon_e7;   // 1e-7 degrees, south/west negative
+    int32_t     lat_deg_e7, lon_deg_e7;   // 1e-7 degrees, south/west negative
     uint8_t     fix_quality;      // 0 = no fix, 1 = GPS, 2 = DGPS, ...
     uint8_t     num_sats;
     bool        hdop_valid;
@@ -55,7 +55,7 @@ typedef struct {
     nmea_time_t time;
     bool        active;           // status 'A' (valid) vs 'V' (warning)
     bool        position_valid;
-    int32_t     lat_e7, lon_e7;
+    int32_t     lat_deg_e7, lon_deg_e7;
     nmea_date_t date;
 } nmea_rmc_t;
 

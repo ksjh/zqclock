@@ -21,7 +21,7 @@ static bool parse_int(const char* s, int32_t lo, int32_t hi, int32_t* v)
 
 // Decimal with optional sign and up to three decimals, in units of 0.001,
 // e.g. "-12.5" -> -12500; at most 6 digits before the point, so the
-// result stays below 1e9 (K is far smaller, see CALIB_K_MAX_E15)
+// result stays below 1e9 (K is far smaller, see CALIB_K_MAX_PPT_E3)
 static bool parse_milli(const char* s, int32_t* v)
 {
     const bool neg = *s == '-';

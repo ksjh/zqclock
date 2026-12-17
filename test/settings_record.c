@@ -52,7 +52,7 @@ static int cal_one(const char* key, const char* value, void* ctx)
 {
     settings_t* s = ctx;
     if (strcmp(key, "KF") == 0) return atoi(value) == CALIB_FORMAT ? 0 : 1;
-    if (strcmp(key, "K") == 0) s->k_e15 = (int32_t)milli(value);
+    if (strcmp(key, "K") == 0) s->k_ppt_e3 = (int32_t)milli(value);
     else if (strcmp(key, "Z") == 0) s->pwm0 = (uint16_t)atoi(value);
     else if (strcmp(key, "KT") == 0) s->cal_settle_s = (uint16_t)atoi(value);
     else return 1;
@@ -73,7 +73,7 @@ int main(int argc, char** argv)
     }
     calib_config_t cfg;
     calib_default_config(&cfg);
-    if (!calib_plausible(&cfg, s.k_e15, s.pwm0, s.cal_settle_s)) {
+    if (!calib_plausible(&cfg, s.k_ppt_e3, s.pwm0, s.cal_settle_s)) {
         fprintf(stderr, "settings_record: calibration not plausible\n");
         return 1;
     }

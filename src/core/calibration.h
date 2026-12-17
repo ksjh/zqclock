@@ -67,7 +67,7 @@
 
 // Largest |K| accepted from outside, 1e-15 per PWM step (1 ppb per step,
 // i.e. 65 ppm over the PWM range: far beyond any OCXO's EFC range)
-#define CALIB_K_MAX_E15 1000000
+#define CALIB_K_MAX_PPT_E3 1000000
 
 typedef struct {
     uint16_t pwm_min, pwm_max;
@@ -120,7 +120,7 @@ typedef enum {
 } calib_error_t;
 
 typedef struct {
-    int32_t  k_e15; // fractional frequency change per PWM step, 1e-15, signed
+    int32_t  k_ppt_e3; // fractional frequency change per PWM step, 1e-15, signed
     uint16_t pwm0;  // PWM value for nominal frequency
     uint16_t tau_s;    // fine window length that was needed
     uint16_t settle_s; // settling time that was needed
@@ -152,7 +152,7 @@ typedef struct {
     uint16_t pa, pb, step;
     int32_t  ya, yb;
     uint8_t  iter;
-    int64_t  k_coarse_e15;
+    int64_t  k_coarse_ppt_e3;
     uint16_t limit_wait_s; // time spent re-measuring at a range limit
     int32_t  y_limit;      // previous measurement there
 
@@ -179,8 +179,8 @@ calib_error_t         calib_error(const calib_t* c);
 const calib_result_t* calib_result(const calib_t* c); // valid after CALIB_DONE
 
 // Could the calibration process have produced these values? (K not 0 and
-// within CALIB_K_MAX_E15, pwm0 within the PWM limits, the settling time
+// within CALIB_K_MAX_PPT_E3, pwm0 within the PWM limits, the settling time
 // one the fine stage can end with: settle_s doubled up to settle_max_s)
-bool calib_plausible(const calib_config_t* cfg, int32_t k_e15, uint16_t pwm0, uint16_t settle_s);
+bool calib_plausible(const calib_config_t* cfg, int32_t k_ppt_e3, uint16_t pwm0, uint16_t settle_s);
 
 #endif

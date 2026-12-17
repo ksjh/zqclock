@@ -39,13 +39,13 @@ static loop_run_t run_loop(const ocxo_sim_params_t* sp, const pll_config_t* cfg,
     // Start like after a calibration: K (scaled by k_factor), PWM0 2 ppb off
     const double   k      = ocxo_sim_slope(sp, sp->pwm0) * k_factor;
     const uint16_t pwm0   = (uint16_t)lround(sp->pwm0 + 2e-9 / ocxo_sim_slope(sp, sp->pwm0));
-    const int32_t  k_e15  = (int32_t)lround(k * 1e15);
+    const int32_t  k_ppt_e3  = (int32_t)lround(k * 1e15);
 
     ocxo_sim_t sim;
     ocxo_sim_init(&sim, sp, seed, pwm0);
     ocxo_sim_step_phase(&sim, 300000000000LL);
     pll_t pll;
-    pll_start(&pll, cfg, k_e15, pwm0);
+    pll_start(&pll, cfg, k_ppt_e3, pwm0);
 
     loop_run_t r = { 0 };
     r.lock_s     = -1;
@@ -85,8 +85,8 @@ static loop_run_t run_loop(const ocxo_sim_params_t* sp, const pll_config_t* cfg,
 
 // One power-up with a stored calibration (true K 1e-11/step = 10000e-15,
 // PWM0 right for the warm OCXO) and warm-up offset warmup_amp decaying with
-// 30 min; the PLL starts with K = k_e15. Runs 20 min, returns the PLL.
-static pll_t kr_power_up(const pll_config_t* cfg, int32_t k_e15, double warmup_amp, uint64_t seed)
+// 30 min; the PLL starts with K = k_ppt_e3. Runs 20 min, returns the PLL.
+static pll_t kr_power_up(const pll_config_t* cfg, int32_t k_ppt_e3, double warmup_amp, uint64_t seed)
 {
     ocxo_sim_params_t q;
     ocxo_sim_default_params(&q);
@@ -96,7 +96,7 @@ static pll_t kr_power_up(const pll_config_t* cfg, int32_t k_e15, double warmup_a
     ocxo_sim_init(&sim, &q, seed, 50000);
     ocxo_sim_step_phase(&sim, 300000000000LL);
     pll_t pll;
-    pll_start(&pll, cfg, k_e15, 50000);
+    pll_start(&pll, cfg, k_ppt_e3, 50000);
     uint16_t pwm = 50000;
     for (int t = 1; t <= 1200; t++) {
         int64_t            ph;
@@ -398,22 +398,22 @@ int main(void)
     {
         pll_config_t c = cfg;
         pll_t        p = kr_power_up(&c, 6700, 3e-7, 5); // off by default: K stays
-        CHECK_EQ_INT(pll_k_e15(&p), 6700);
+        CHECK_EQ_INT(pll_k_ppt_e3(&p), 6700);
         CHECK_EQ_INT(p.k_updates, 0);
 
         c.kr_min_ppt = 50000;
         p            = kr_power_up(&c, 6700, 3e-7, 5); // K 33 % low
-        printf("K refinement: K 6700 -> %d (true 10000) after one cold start, %u updates\n", (int)pll_k_e15(&p),
+        printf("K refinement: K 6700 -> %d (true 10000) after one cold start, %u updates\n", (int)pll_k_ppt_e3(&p),
                (unsigned)p.k_updates);
         CHECK(p.k_updates >= 1);
-        CHECK(abs((int)pll_k_e15(&p) - 10000) < 600);
+        CHECK(abs((int)pll_k_ppt_e3(&p) - 10000) < 600);
 
         p = kr_power_up(&c, 6700, 2e-9, 5); // warm restart: corrections below the threshold
-        CHECK_EQ_INT(pll_k_e15(&p), 6700);
+        CHECK_EQ_INT(pll_k_ppt_e3(&p), 6700);
 
         p = kr_power_up(&c, 3300, 8e-8, 5); // K a factor 3 low (PWM within range): implausible, K kept
         printf("K refinement, K 3300: %u rejected, %u updates, K %d\n", (unsigned)p.k_rejects, (unsigned)p.k_updates,
-               (int)pll_k_e15(&p));
+               (int)pll_k_ppt_e3(&p));
         CHECK(p.k_rejects >= 1);
         CHECK_EQ_INT(p.k_updates, 0);
     }

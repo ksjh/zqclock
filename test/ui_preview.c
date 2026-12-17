@@ -116,13 +116,13 @@ int main(int argc, char** argv)
     app.cal.state = 3; app.cal.elapsed_s = 1500; show("calibration fine");
 
     puts("\n=== GNSS: running");
-    app.settings.cal_valid = 1; app.settings.k_e15 = 1520; app.settings.cal_settle_s = 20;
+    app.settings.cal_valid = 1; app.settings.k_ppt_e3 = 1520; app.settings.cal_settle_s = 20;
     app.mode = MODE_RUNNING; pll_start(&app.pll, &cfg, 1520, 50012); app.pwm = 50012;
     app.pll.state = PLL_ACQUIRE; app.phase_ps = 3400000; show("acquiring, +3.4 us");
     app.pll.state = PLL_TRACK; app.pll.tau = 120; app.phase_ps = -85000; show("tracking, -85 ns");
-    app.pll.state = PLL_LOCKED; app.pll.tau = 300; app.phase_ps = -420; app.pll.integ_e6 = -1234000000LL;
+    app.pll.state = PLL_LOCKED; app.pll.tau = 300; app.phase_ps = -420; app.pll.integ_ppt_e6 = -1234000000LL;
     app.locked = true; app.locked_since_s = 0; app.uptime_s = 7380;
-    gs.hdop_valid = true; gs.hdop_centi = 92; gs.position_valid = true; gs.lat_e7 = 495973000; gs.lon_e7 = 110043000;
+    gs.hdop_valid = true; gs.hdop_centi = 92; gs.position_valid = true; gs.lat_deg_e7 = 495973000; gs.lon_deg_e7 = 110043000;
     strcpy(gs.locator, "JN59NO"); gs.altitude_valid = true; gs.altitude_dm = 3121;
     gs.tim_tp = 100; gs.last_tim_tp_ms = now_ms; gs.ubx_timing = true; qe.last_q_ps = -10521; qe.sign = -1;
     app.pll.outliers_total = 3; gs.errors = 7; app.missing_pps = 2;

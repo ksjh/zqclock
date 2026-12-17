@@ -2,10 +2,10 @@
 #include "core/locator.h"
 #include "test.h"
 
-static void check_locator(int32_t lat_e7, int32_t lon_e7, const char* expected)
+static void check_locator(int32_t lat_deg_e7, int32_t lon_deg_e7, const char* expected)
 {
     char buf[MAIDENHEAD_LEN + 1];
-    maidenhead_locator(lat_e7, lon_e7, buf);
+    maidenhead_locator(lat_deg_e7, lon_deg_e7, buf);
     CHECK_EQ_STR(buf, expected);
 }
 
@@ -16,10 +16,10 @@ static void check_fixed(int32_t value, unsigned decimals, const char* expected)
     CHECK_EQ_STR(buf, expected);
 }
 
-static void check_deg_min(int32_t coord_e7, size_t size, const char* expected)
+static void check_deg_min(int32_t coord_deg_e7, size_t size, const char* expected)
 {
     char buf[16];
-    fmt_deg_min(buf, size, coord_e7);
+    fmt_deg_min(buf, size, coord_deg_e7);
     CHECK_EQ_STR(buf, expected);
 }
 

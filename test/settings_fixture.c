@@ -33,7 +33,7 @@ static void put(FILE* f, const settings_t* s, unsigned page, unsigned slot, uint
     settings_encode(s, seq, rec);
     memcpy(pages + page * PAGE + slot * SETTINGS_RECORD_SIZE, rec, sizeof(rec));
     char k[24], po[24];
-    fmt_milli(k, sizeof(k), s->k_e15);
+    fmt_milli(k, sizeof(k), s->k_ppt_e3);
     fmt_tenth_ns(po, sizeof(po), s->pps_offset_ps);
     fprintf(f,
             "page=%u slot=%u seq=%lu ver=%d K=%s Z=%u KT=%u cal=%u UO=%d DF=%u CT=%u PO=%s PF=%u TM=%u GB=%lu "
@@ -58,7 +58,7 @@ int main(int argc, char** argv)
     put(exp, &s, 0, 0, 1, 0); // defaults, before a calibration
 
     s.cal_valid    = 1;
-    s.k_e15        = -10123; // negative slope, three decimals
+    s.k_ppt_e3        = -10123; // negative slope, three decimals
     s.pwm0         = 65535;
     s.cal_settle_s = 12;
     put(exp, &s, 0, 1, 2, 0);

@@ -53,7 +53,7 @@ static double calib_k_err(const ocxo_sim_params_t* p, bool coarse_only, uint64_t
         pwm                  = calib_pwm(&cal);
         if (st == CALIB_DONE) {
             *loop_start_s = t;
-            return calib_result(&cal)->k_e15 * 1e-15 / true_k(p) - 1;
+            return calib_result(&cal)->k_ppt_e3 * 1e-15 / true_k(p) - 1;
         }
         if (st == CALIB_FAILED) {
             calib_start(&cal, &cc, 32768);
@@ -67,7 +67,7 @@ static double calib_k_err(const ocxo_sim_params_t* p, bool coarse_only, uint64_t
 // ------------------------------------------------------------ part 2
 
 typedef struct {
-    int32_t  k_e15;
+    int32_t  k_ppt_e3;
     uint16_t pwm0;
     int      corrections; // frequency corrections before the phase step
     int      updates, rejects;
@@ -75,7 +75,7 @@ typedef struct {
     double   tie_max_ns;  // from 10 min after the first step to the end
 } cycle_t;
 
-static cycle_t cycle(const ocxo_sim_params_t* p, int32_t k_e15, uint16_t pwm0, uint64_t seed, int32_t kr_min_ppt)
+static cycle_t cycle(const ocxo_sim_params_t* p, int32_t k_ppt_e3, uint16_t pwm0, uint64_t seed, int32_t kr_min_ppt)
 {
     ocxo_sim_t s;
     ocxo_sim_init(&s, p, seed, pwm0);
@@ -84,7 +84,7 @@ static cycle_t cycle(const ocxo_sim_params_t* p, int32_t k_e15, uint16_t pwm0, u
     pll_default_config(&pc);
     pc.kr_min_ppt = kr_min_ppt;
     pll_t pll;
-    pll_start(&pll, &pc, k_e15, pwm0);
+    pll_start(&pll, &pc, k_ppt_e3, pwm0);
     cycle_t  c   = { 0 };
     c.step_s     = -1;
     uint16_t pwm = pwm0;
@@ -103,7 +103,7 @@ static cycle_t cycle(const ocxo_sim_params_t* p, int32_t k_e15, uint16_t pwm0, u
             if (e > c.tie_max_ns) c.tie_max_ns = e;
         }
     }
-    c.k_e15   = pll_k_e15(&pll);
+    c.k_ppt_e3   = pll_k_ppt_e3(&pll);
     c.pwm0    = pll_holdover_pwm(&pll); // saved while locked
     c.updates = pll.k_updates;
     c.rejects = pll.k_rejects;
@@ -182,7 +182,7 @@ int main(int argc, char** argv)
                             if (c.tie_max_ns > tie[1]) tie[1] = c.tie_max_ns;
                         }
                         rejects += c.rejects;
-                        k    = c.k_e15;
+                        k    = c.k_ppt_e3;
                         pwm0 = c.pwm0;
                         const int slot = n == 1 ? 0 : n == 3 ? 1 : n == 10 ? 2 : -1;
                         if (slot >= 0) {

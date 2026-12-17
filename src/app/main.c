@@ -120,7 +120,7 @@ void app_apply_settings(const settings_t* s)
     settings_t n = *s;
     // The calibration may have changed since the caller took its copy
     // (a menu edit can stay open for minutes)
-    n.k_e15        = app.settings.k_e15;
+    n.k_ppt_e3        = app.settings.k_ppt_e3;
     n.pwm0         = app.settings.pwm0;
     n.cal_settle_s = app.settings.cal_settle_s;
     n.cal_valid    = app.settings.cal_valid;
@@ -174,7 +174,7 @@ static void start_pll(void)
     if (tau_min > cfg.tau_min_s) {
         cfg.tau_min_s = (uint16_t)(tau_min < cfg.tau_max_s ? tau_min : cfg.tau_max_s);
     }
-    pll_start(&app.pll, &cfg, app.settings.k_e15, app.settings.pwm0);
+    pll_start(&app.pll, &cfg, app.settings.k_ppt_e3, app.settings.pwm0);
     app.mode         = MODE_RUNNING;
     last_pwm0_save_s = app.uptime_s;
     set_pwm(app.pll.pwm);
@@ -323,9 +323,9 @@ void app_recalibrate(void)
     gps_ok_s               = 0;
 }
 
-void app_set_calibration(int32_t k_e15, uint16_t pwm0, uint16_t settle_s)
+void app_set_calibration(int32_t k_ppt_e3, uint16_t pwm0, uint16_t settle_s)
 {
-    app.settings.k_e15        = k_e15;
+    app.settings.k_ppt_e3        = k_ppt_e3;
     app.settings.pwm0         = pwm0;
     app.settings.cal_settle_s = settle_s;
     app.settings.cal_valid    = 1;
@@ -396,7 +396,7 @@ static void feed(bool valid, int64_t phase_ps)
             set_pwm(calib_pwm(&app.cal));
             if (s == CALIB_DONE) {
                 const calib_result_t* r = calib_result(&app.cal);
-                app.settings.k_e15        = r->k_e15;
+                app.settings.k_ppt_e3        = r->k_ppt_e3;
                 app.settings.pwm0         = r->pwm0;
                 app.settings.cal_settle_s = r->settle_s;
                 app.settings.cal_valid    = 1;
@@ -462,7 +462,7 @@ static void fill_cal(status_report_t* r)
     } else {
         r->cal_state = app.settings.cal_valid ? 'V' : 'N';
     }
-    r->k_e15        = app.settings.k_e15;
+    r->k_ppt_e3        = app.settings.k_ppt_e3;
     r->pwm0         = app.settings.pwm0;
     r->cal_settle_s = app.settings.cal_settle_s;
     r->cal_error    = (uint8_t)app.last_cal_error;

@@ -22,7 +22,7 @@ typedef struct {
     bool         hdop_valid;
     uint16_t     hdop_centi;
     bool         position_valid;
-    int32_t      lat_e7, lon_e7;
+    int32_t      lat_deg_e7, lon_deg_e7;
     bool         altitude_valid;
     int32_t      altitude_dm;
     char         time[9];      // local time to show at the next PPS, "hh:mm:ss"

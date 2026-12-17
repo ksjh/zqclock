@@ -332,10 +332,10 @@ static result_t run(const scenario_t* sc, ctrl_t ctrl, uint64_t seed)
                 z.pwm                   = calib_pwm(&z.cal);
                 if (st == CALIB_DONE) {
                     r.loop_start_s = t;
-                    r.k_err = calib_result(&z.cal)->k_e15 * 1e-15 / ocxo_sim_slope(&sc->p, calib_result(&z.cal)->pwm0) - 1;
+                    r.k_err = calib_result(&z.cal)->k_ppt_e3 * 1e-15 / ocxo_sim_slope(&sc->p, calib_result(&z.cal)->pwm0) - 1;
                     pll_config_t pc;
                     pll_cfg(ctrl, &pc);
-                    pll_start(&z.pll, &pc, calib_result(&z.cal)->k_e15, calib_result(&z.cal)->pwm0);
+                    pll_start(&z.pll, &pc, calib_result(&z.cal)->k_ppt_e3, calib_result(&z.cal)->pwm0);
                     z.calibrating = false;
                 } else if (st == CALIB_FAILED) {
                     // As the firmware: start over (from the PWM it started with)

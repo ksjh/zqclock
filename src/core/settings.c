@@ -200,7 +200,7 @@ bool settings_sanitize(settings_t* s)
     FIX(s->ref_mode <= REF_PPS, ref_mode);
     FIX(s->gnss_tx <= GNSS_TX_OFF, gnss_tx);
     FIX(s->pps_format <= PPS_FORMAT_500MS, pps_format);
-    if (s->cal_valid && s->k_e15 == 0) {
+    if (s->cal_valid && s->k_ppt_e3 == 0) {
         s->cal_valid = 0;
         changed      = true;
     }

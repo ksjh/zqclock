@@ -470,7 +470,7 @@ static void draw_status(void)
         case SCR_LON:
             snprintf(r0, sizeof(r0), "%s", screen == SCR_LAT ? "Lat" : "Lon");
             if (g->position_valid) {
-                const int32_t e4 = (screen == SCR_LAT ? g->lat_e7 : g->lon_e7) / 1000;
+                const int32_t e4 = (screen == SCR_LAT ? g->lat_deg_e7 : g->lon_deg_e7) / 1000;
                 if (e4 <= -1000000) {
                     // West of -100 deg: "-122.4194" would be 9 characters
                     fmt_fixed(r1, sizeof(r1), e4 / 10, 3);
@@ -495,8 +495,8 @@ static void draw_status(void)
             break;
         case SCR_CAL:
             if (app.settings.cal_valid) {
-                // K in ppt per PWM step with two decimals: k_e15 / 10
-                fmt_fixed(t, sizeof(t), app.settings.k_e15 / 10, 2);
+                // K in ppt per PWM step with two decimals: k_ppt_e3 / 10
+                fmt_fixed(t, sizeof(t), app.settings.k_ppt_e3 / 10, 2);
                 snprintf(r0, sizeof(r0), "K%sp", t);
                 snprintf(r1, sizeof(r1), "S%us E%d", app.settings.cal_settle_s, (int)app.last_cal_error);
             } else {

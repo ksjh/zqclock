@@ -36,9 +36,9 @@ static run_t run(const ocxo_sim_params_t* p, uint64_t seed, uint16_t start_pwm)
     r.result = *calib_result(&c);
     if (r.status == CALIB_DONE) {
         // A stored result must be accepted again by CAL
-        CHECK(calib_plausible(&cfg, r.result.k_e15, r.result.pwm0, r.result.settle_s));
+        CHECK(calib_plausible(&cfg, r.result.k_ppt_e3, r.result.pwm0, r.result.settle_s));
         const double k_true = ocxo_sim_slope(p, r.result.pwm0);
-        r.k_err             = r.result.k_e15 * 1e-15 / k_true - 1;
+        r.k_err             = r.result.k_ppt_e3 * 1e-15 / k_true - 1;
         r.offset_ppb        = ocxo_sim_offset(&sim, r.result.pwm0) * 1e9;
     }
     return r;
@@ -240,9 +240,9 @@ int main(void)
             CHECK_EQ_INT(st, CALIB_DONE);
             CHECK(t < 300);
             const calib_result_t* r = calib_result(&c);
-            CHECK(fabs(r->k_e15 * 1e-15 / ocxo_sim_slope(&p, r->pwm0) - 1) < 0.2);
+            CHECK(fabs(r->k_ppt_e3 * 1e-15 / ocxo_sim_slope(&p, r->pwm0) - 1) < 0.2);
             CHECK(fabs(ocxo_sim_offset(&sim, r->pwm0)) < 20e-9);
-            CHECK(calib_plausible(&cfg, r->k_e15, r->pwm0, r->settle_s)); // also the coarse-only result
+            CHECK(calib_plausible(&cfg, r->k_ppt_e3, r->pwm0, r->settle_s)); // also the coarse-only result
         }
     }
 
@@ -252,11 +252,11 @@ int main(void)
         calib_default_config(&cfg); // 20 .. 160 s
         CHECK(calib_plausible(&cfg, 12345, 32768, 20));
         CHECK(calib_plausible(&cfg, -12345, 0, 40));
-        CHECK(calib_plausible(&cfg, CALIB_K_MAX_E15, 65535, 80));
-        CHECK(calib_plausible(&cfg, -CALIB_K_MAX_E15, 1, 160));
+        CHECK(calib_plausible(&cfg, CALIB_K_MAX_PPT_E3, 65535, 80));
+        CHECK(calib_plausible(&cfg, -CALIB_K_MAX_PPT_E3, 1, 160));
         CHECK(!calib_plausible(&cfg, 0, 32768, 20));
-        CHECK(!calib_plausible(&cfg, CALIB_K_MAX_E15 + 1, 32768, 20));
-        CHECK(!calib_plausible(&cfg, -CALIB_K_MAX_E15 - 1, 32768, 20));
+        CHECK(!calib_plausible(&cfg, CALIB_K_MAX_PPT_E3 + 1, 32768, 20));
+        CHECK(!calib_plausible(&cfg, -CALIB_K_MAX_PPT_E3 - 1, 32768, 20));
         CHECK(!calib_plausible(&cfg, 12345, 32768, 30));
         CHECK(!calib_plausible(&cfg, 12345, 32768, 10));
         CHECK(!calib_plausible(&cfg, 12345, 32768, 320));

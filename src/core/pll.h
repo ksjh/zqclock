@@ -140,14 +140,14 @@ typedef struct {
 
 typedef struct {
     pll_config_t cfg;
-    int32_t      k_e15;
+    int32_t      k_ppt_e3;
     uint16_t     pwm0;
 
     pll_state_t state;
     uint16_t    tau;
     uint32_t    tau_age_s;    // seconds since the last change of tau
-    int64_t     integ_e6;     // integrator I in 1e-6 ppt
-    int64_t     sd_err_e6;    // sigma-delta remainder in 1e-6 PWM steps
+    int64_t     integ_ppt_e6;     // integrator I in 1e-6 ppt
+    int64_t     sd_err_pwm_e6;    // sigma-delta remainder in 1e-6 PWM steps
     int64_t     abs_x_filt;   // filtered |x| in ps
     int64_t     last_x;
     bool        has_last;
@@ -169,12 +169,12 @@ typedef struct {
     // K refinement
     bool        kr_pending;   // a correction waits for the next frequency measurement
     int32_t     kr_slope;     // frequency measured before it [ppt]
-    int64_t     kr_dp_e6;     // PWM change it caused, in 1e-6 steps
+    int64_t     kr_dp_pwm_e6;     // PWM change it caused, in 1e-6 steps
     uint8_t     k_updates;    // K refinements since pll_start
     uint8_t     k_rejects;    // K measurements rejected as implausible
     // Locked average and doubtful reference
-    int64_t     lock_avg_e6;  // averaged integrator frequency while locked, 1e-6 ppt
-    int64_t     lock_avg2_e6; // the same averaged again (for the drift correction)
+    int64_t     lock_avg_ppt_e6;  // averaged integrator frequency while locked, 1e-6 ppt
+    int64_t     lock_avg2_ppt_e6; // the same averaged again (for the drift correction)
     uint32_t    lock_avg_n;   // locked samples in it (up to lock_avg_s)
     uint32_t    since_locked_s; // seconds since the last locked sample
     uint16_t    suspect_left; // seconds of the hold on a doubtful reference still to go
@@ -184,7 +184,7 @@ typedef struct {
 void pll_default_config(pll_config_t* cfg);
 
 // Starts with the calibration result
-void         pll_start(pll_t* p, const pll_config_t* cfg, int32_t k_e15, uint16_t pwm0);
+void         pll_start(pll_t* p, const pll_config_t* cfg, int32_t k_ppt_e3, uint16_t pwm0);
 pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps);
 
 pll_state_t pll_state(const pll_t* p);
@@ -192,7 +192,7 @@ uint16_t    pll_tau(const pll_t* p);
 int64_t     pll_phase_ps(const pll_t* p);      // last accepted time error
 int32_t     pll_frequency_ppt(const pll_t* p); // integrator I: estimated free-running offset at pwm0 (+ = fast)
 uint16_t    pll_holdover_pwm(const pll_t* p);  // PWM for the holdover frequency (worth saving)
-int32_t     pll_k_e15(const pll_t* p);         // EFC slope in use, refined if kr_min_ppt is set (worth saving)
+int32_t     pll_k_ppt_e3(const pll_t* p);         // EFC slope in use, refined if kr_min_ppt is set (worth saving)
 // +1/-1 if the PWM range clipped a correction at its upper/lower end since
 // the loop was last locked: the OCXO cannot be pulled far enough (EFC
 // range, OCXO ageing or a fault). With a frequency offset beyond the range

@@ -20,9 +20,9 @@ int fmt_fixed(char* buf, size_t size, int32_t value, unsigned decimals)
                     (unsigned long)(a % scale));
 }
 
-void fmt_deg_min(char* buf, size_t size, int32_t coord_e7)
+void fmt_deg_min(char* buf, size_t size, int32_t coord_deg_e7)
 {
-    const uint32_t a       = abs_u32(coord_e7);
+    const uint32_t a       = abs_u32(coord_deg_e7);
     const uint32_t degrees = a / 10000000;
     // Fraction of a degree (< 1e7) * 60 fits in 32 bits. Rounded to 1e-5
     // minutes; the maximum (9999999 * 60 + 50) / 100 = 5999999 never reaches 60'.

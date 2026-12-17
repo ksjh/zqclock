@@ -86,8 +86,8 @@ static void test_gga(void)
     CHECK_EQ_INT(g.time.minute, 27);
     CHECK_EQ_INT(g.time.second, 50);
     CHECK(g.position_valid);
-    CHECK_EQ_INT(g.lat_e7, 533613367);  // 53 + 21.6802/60
-    CHECK_EQ_INT(g.lon_e7, -65056200);  // -(6 + 30.3372/60)
+    CHECK_EQ_INT(g.lat_deg_e7, 533613367);  // 53 + 21.6802/60
+    CHECK_EQ_INT(g.lon_deg_e7, -65056200);  // -(6 + 30.3372/60)
     CHECK_EQ_INT(g.fix_quality, 1);
     CHECK_EQ_INT(g.num_sats, 8);
     CHECK(g.hdop_valid);
@@ -99,8 +99,8 @@ static void test_gga(void)
 
     split("$GNGGA,145600.000,4935.12345,N,01102.54321,E,1,12,0.85,-3.4,M,47.9,M,,*53", &s);
     CHECK(nmea_parse_gga(&s, &g));
-    CHECK_EQ_INT(g.lat_e7, 495853908);
-    CHECK_EQ_INT(g.lon_e7, 110423868);
+    CHECK_EQ_INT(g.lat_deg_e7, 495853908);
+    CHECK_EQ_INT(g.lon_deg_e7, 110423868);
     CHECK_EQ_INT(g.altitude_dm, -34);
 
     // No fix: empty fields must not produce values

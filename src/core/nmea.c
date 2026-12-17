@@ -228,13 +228,13 @@ static bool parse_coordinate(const char* str, const char* hemisphere, char posit
 }
 
 static bool parse_position(const char* lat, const char* ns, const char* lon, const char* ew,
-                           int32_t* lat_e7, int32_t* lon_e7)
+                           int32_t* lat_deg_e7, int32_t* lon_deg_e7)
 {
-    if (parse_coordinate(lat, ns, 'N', 'S', 90, lat_e7) && parse_coordinate(lon, ew, 'E', 'W', 180, lon_e7)) {
+    if (parse_coordinate(lat, ns, 'N', 'S', 90, lat_deg_e7) && parse_coordinate(lon, ew, 'E', 'W', 180, lon_deg_e7)) {
         return true;
     }
-    *lat_e7 = 0;
-    *lon_e7 = 0;
+    *lat_deg_e7 = 0;
+    *lon_deg_e7 = 0;
     return false;
 }
 
@@ -252,7 +252,7 @@ bool nmea_parse_gga(const nmea_sentence_t* s, nmea_gga_t* g)
     char* const* f = s->field;
 
     parse_time(f[1], &g->time);
-    g->position_valid = parse_position(f[2], f[3], f[4], f[5], &g->lat_e7, &g->lon_e7);
+    g->position_valid = parse_position(f[2], f[3], f[4], f[5], &g->lat_deg_e7, &g->lon_deg_e7);
 
     uint32_t u;
     g->fix_quality = parse_uint(f[6], 9, &u) ? (uint8_t)u : 0;
@@ -281,7 +281,7 @@ bool nmea_parse_rmc(const nmea_sentence_t* s, nmea_rmc_t* r)
 
     parse_time(f[1], &r->time);
     r->active         = (strcmp(f[2], "A") == 0);
-    r->position_valid = parse_position(f[3], f[4], f[5], f[6], &r->lat_e7, &r->lon_e7);
+    r->position_valid = parse_position(f[3], f[4], f[5], f[6], &r->lat_deg_e7, &r->lon_deg_e7);
     parse_date(f[9], &r->date);
     return true;
 }

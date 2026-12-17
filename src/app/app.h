@@ -64,7 +64,7 @@ void app_apply_settings(const settings_t* s);
 void app_recalibrate(void);
 // A calibration from outside (CAL on the host port): stored, and a running
 // loop or calibration starts over with it
-void app_set_calibration(int32_t k_e15, uint16_t pwm0, uint16_t settle_s);
+void app_set_calibration(int32_t k_ppt_e3, uint16_t pwm0, uint16_t settle_s);
 // All settings to defaults (calibration included), written at once, then a
 // restart: the unit starts like after a fresh installation
 void app_factory_reset(void) __attribute__((noreturn));

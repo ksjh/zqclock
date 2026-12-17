@@ -94,12 +94,12 @@ int main(void)
     CHECK(strstr(s, ",94,QS=-1;QE=-10521;QC=3600;QA=0*") != NULL);
 
     // 97: calibration; K, Z and KT only with a valid calibration
-    r.cal_state = 'V'; r.k_e15 = 10234; r.pwm0 = 50012; r.cal_settle_s = 20; r.cal_error = 0;
+    r.cal_state = 'V'; r.k_ppt_e3 = 10234; r.pwm0 = 50012; r.cal_settle_s = 20; r.cal_error = 0;
     n = status_build(s, sizeof(s), 97, &r);
     printf("%s", s);
     check_sentence(s, n, 97);
     CHECK(strstr(s, ",97,KS=V;K=10.234;Z=50012;KT=20;KE=0;KF=1*") != NULL);
-    r.k_e15 = -1520;
+    r.k_ppt_e3 = -1520;
     status_build(s, sizeof(s), 97, &r);
     CHECK(strstr(s, ",97,KS=V;K=-1.520;") != NULL);
     r.cal_state = 'W'; r.cal_error = 5;

@@ -57,8 +57,8 @@ static uint16_t clamp_pwm(const calib_config_t* cfg, int64_t p)
     return (uint16_t)p;
 }
 
-// PWM change that moves the frequency by -y_ppt for sensitivity k_e15
-static int64_t pwm_correction(int32_t y_ppt, int64_t k_e15) { return div_round(-(int64_t)y_ppt * 1000, k_e15); }
+// PWM change that moves the frequency by -y_ppt for sensitivity k_ppt_e3
+static int64_t pwm_correction(int32_t y_ppt, int64_t k_ppt_e3) { return div_round(-(int64_t)y_ppt * 1000, k_ppt_e3); }
 
 static bool in_range(const calib_config_t* cfg, int64_t p) { return p >= cfg->pwm_min && p <= cfg->pwm_max; }
 
@@ -142,7 +142,7 @@ static void begin_fine(calib_t* c)
 // Sets up the fine stage around c->pwm0; fails if there is no room for D
 static calib_status_t start_fine(calib_t* c)
 {
-    int64_t delta = div_round((int64_t)c->cfg.fine_step_ppt * 1000, abs64(c->k_coarse_e15));
+    int64_t delta = div_round((int64_t)c->cfg.fine_step_ppt * 1000, abs64(c->k_coarse_ppt_e3));
     if (delta < 1) {
         delta = 1;
     }
@@ -185,19 +185,19 @@ static calib_status_t coarse_point_b(calib_t* c, int32_t y)
         return coarse_point_a(c, c->ya);
     }
 
-    c->k_coarse_e15 = div_round(dy * 1000, (int64_t)c->pb - c->pa);
-    if (c->k_coarse_e15 == 0) {
+    c->k_coarse_ppt_e3 = div_round(dy * 1000, (int64_t)c->pb - c->pa);
+    if (c->k_coarse_ppt_e3 == 0) {
         return fail(c, CALIB_ERR_NO_RESPONSE);
     }
 
     if (abs64(c->yb) < c->cfg.coarse_ok_ppt) {
         if (c->cfg.coarse_only) {
             // Last secant step for PWM0, K from the coarse secant
-            const int64_t p0 = (int64_t)c->pb + pwm_correction(c->yb, c->k_coarse_e15);
+            const int64_t p0 = (int64_t)c->pb + pwm_correction(c->yb, c->k_coarse_ppt_e3);
             if (!in_range(&c->cfg, p0)) {
                 return fail(c, CALIB_ERR_OUT_OF_RANGE);
             }
-            c->result.k_e15 = (int32_t)c->k_coarse_e15;
+            c->result.k_ppt_e3 = (int32_t)c->k_coarse_ppt_e3;
             c->result.pwm0  = (uint16_t)p0;
             c->result.tau_s    = c->cfg.coarse_tau_s;
             c->result.settle_s = c->cfg.settle_s;
@@ -216,7 +216,7 @@ static calib_status_t coarse_point_b(calib_t* c, int32_t y)
     // Secant step, clamped to the range. An extrapolation beyond the range
     // (noisy K, non-linear EFC) then measures at the limit, which gives a
     // wide, accurate secant for the next step.
-    const uint16_t p = clamp_pwm(&c->cfg, (int64_t)c->pb + pwm_correction(c->yb, c->k_coarse_e15));
+    const uint16_t p = clamp_pwm(&c->cfg, (int64_t)c->pb + pwm_correction(c->yb, c->k_coarse_ppt_e3));
     if (p == c->pb) {
         // Stuck at the limit. With a slow EFC filter the frequency may still
         // be moving towards nominal, so measure again while it changes.
@@ -257,7 +257,7 @@ static calib_status_t warmup_window(calib_t* c, int32_t y)
         // Re-centre on the current offset with the coarse K, then measure K.
         // Outside the range the frequency cannot be reached (or the
         // measurement was wrong): no clamped value as a starting point.
-        const int64_t p0 = (int64_t)c->pwm0 + pwm_correction(y, c->k_coarse_e15);
+        const int64_t p0 = (int64_t)c->pwm0 + pwm_correction(y, c->k_coarse_ppt_e3);
         if (!in_range(&c->cfg, p0)) {
             return fail(c, CALIB_ERR_OUT_OF_RANGE);
         }
@@ -281,7 +281,7 @@ static calib_status_t fine_evaluate(calib_t* c)
     // preceding PWM steps +D, -2D, +2D and oriented with the sign of K
     const int64_t e_num = (int64_t)c->half_diff_fine[0] - 2 * (int64_t)c->half_diff_fine[1]
                         + 2 * (int64_t)c->half_diff_fine[2];
-    const int64_t e     = div_round(c->k_coarse_e15 > 0 ? e_num : -e_num, 9);
+    const int64_t e     = div_round(c->k_coarse_ppt_e3 > 0 ? e_num : -e_num, 9);
     if (e * c->cfg.settle_ratio > c->cfg.fine_step_ppt) {
         if (c->fine_settle >= c->cfg.settle_max_s) {
             return fail(c, CALIB_ERR_NOT_SETTLED);
@@ -294,14 +294,14 @@ static calib_status_t fine_evaluate(calib_t* c)
 
     const bool consistent = 2 * c->cfg.consistency_ratio * abs64(y1 - y3) <= abs64(d2);
     // Same sign as the coarse K and within a factor of two
-    const bool plausible = (k > 0) == (c->k_coarse_e15 > 0) && 2 * abs64(k) >= abs64(c->k_coarse_e15)
-                        && abs64(k) <= 2 * abs64(c->k_coarse_e15);
+    const bool plausible = (k > 0) == (c->k_coarse_ppt_e3 > 0) && 2 * abs64(k) >= abs64(c->k_coarse_ppt_e3)
+                        && abs64(k) <= 2 * abs64(c->k_coarse_ppt_e3);
 
     // Frequency at PWM0 is the mean of both sides; the correction with the
     // new K should stay near the measured points (PWM0 +- D): further out it
     // is an extrapolation of a doubtful measurement
     const int32_t y_center = (int32_t)div_round(y1 + y3 + 2 * y2, 4);
-    const int64_t corr     = pwm_correction(y_center, k ? k : c->k_coarse_e15);
+    const int64_t corr     = pwm_correction(y_center, k ? k : c->k_coarse_ppt_e3);
     const bool    near     = abs64(corr) <= 2 * (int64_t)c->delta;
 
     if (!consistent || !plausible || !near) {
@@ -317,7 +317,7 @@ static calib_status_t fine_evaluate(calib_t* c)
     if (!in_range(&c->cfg, p0)) {
         return fail(c, CALIB_ERR_OUT_OF_RANGE);
     }
-    c->result.k_e15        = (int32_t)k;
+    c->result.k_ppt_e3        = (int32_t)k;
     c->result.pwm0         = (uint16_t)p0;
     c->result.tau_s        = c->fine_tau;
     c->result.settle_s     = c->fine_settle;
@@ -407,9 +407,9 @@ calib_stage_t calib_stage(const calib_t* c)
     }
 }
 
-bool calib_plausible(const calib_config_t* cfg, int32_t k_e15, uint16_t pwm0, uint16_t settle_s)
+bool calib_plausible(const calib_config_t* cfg, int32_t k_ppt_e3, uint16_t pwm0, uint16_t settle_s)
 {
-    if (k_e15 == 0 || k_e15 > CALIB_K_MAX_E15 || k_e15 < -CALIB_K_MAX_E15) return false;
+    if (k_ppt_e3 == 0 || k_ppt_e3 > CALIB_K_MAX_PPT_E3 || k_ppt_e3 < -CALIB_K_MAX_PPT_E3) return false;
     if (pwm0 < cfg->pwm_min || pwm0 > cfg->pwm_max) return false;
     // The values the fine stage passes through (see the doubling there)
     uint32_t s = cfg->settle_s;

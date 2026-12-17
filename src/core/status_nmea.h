@@ -108,7 +108,7 @@ typedef struct {
     uint32_t host_rx_overflows;
     // Calibration (sentence 97)
     char     cal_state;    // 'V' valid, 'N' none, or the stage while calibrating: 'C', 'W', 'F'
-    int32_t  k_e15;        // EFC slope, 1e-15 per PWM step (only with 'V')
+    int32_t  k_ppt_e3;        // EFC slope, 1e-15 per PWM step (only with 'V')
     uint16_t pwm0;         // PWM for nominal frequency (only with 'V')
     uint16_t cal_settle_s; // EFC settling time (only with 'V')
     uint8_t  cal_error;    // calib_error_t of the last failed calibration

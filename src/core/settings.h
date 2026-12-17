@@ -40,7 +40,7 @@ enum {
 
 typedef struct {
     // Calibration result
-    int32_t  k_e15;
+    int32_t  k_ppt_e3;
     uint16_t pwm0;
     uint16_t cal_settle_s;
     uint8_t  cal_valid;

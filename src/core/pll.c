@@ -44,11 +44,11 @@ static int64_t div_round(int64_t num, int64_t den)
     return (num >= 0) ? (num + den / 2) / den : -((-num + den / 2) / den);
 }
 
-void pll_start(pll_t* p, const pll_config_t* cfg, int32_t k_e15, uint16_t pwm0)
+void pll_start(pll_t* p, const pll_config_t* cfg, int32_t k_ppt_e3, uint16_t pwm0)
 {
     memset(p, 0, sizeof(*p));
     p->cfg   = *cfg;
-    p->k_e15 = k_e15;
+    p->k_ppt_e3 = k_ppt_e3;
     p->pwm0  = pwm0;
     p->tau   = cfg->tau_min_s;
     p->state = PLL_ACQUIRE;
@@ -56,11 +56,11 @@ void pll_start(pll_t* p, const pll_config_t* cfg, int32_t k_e15, uint16_t pwm0)
     p->since_step_s = cfg->align_holdoff_s; // allow the first alignment at once
 }
 
-// PWM steps (in 1e-6) for a frequency change in 1e-6 ppt: (ppt * 1000 / k_e15)
-static int64_t pwm_offset_e6(const pll_t* p, int64_t freq_e6) { return div_round(freq_e6 * 1000, p->k_e15); }
+// PWM steps (in 1e-6) for a frequency change in 1e-6 ppt: (ppt * 1000 / k_ppt_e3)
+static int64_t pwm_offset_e6(const pll_t* p, int64_t freq_ppt_e6) { return div_round(freq_ppt_e6 * 1000, p->k_ppt_e3); }
 
 // PWM (in 1e-6 steps, before clipping and sigma-delta) for the integrator frequency
-static int64_t integ_pwm_e6(const pll_t* p) { return (int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -p->integ_e6); }
+static int64_t integ_pwm_e6(const pll_t* p) { return (int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -p->integ_ppt_e6); }
 
 // Whether the locked average may stand in for the integrator
 static bool lock_avg_usable(const pll_t* p)
@@ -69,24 +69,24 @@ static bool lock_avg_usable(const pll_t* p)
 }
 
 // The locked average without the lag of a linear drift (see pll.h)
-static int64_t lock_freq_e6(const pll_t* p) { return 2 * p->lock_avg_e6 - p->lock_avg2_e6; }
+static int64_t lock_freq_ppt_e6(const pll_t* p) { return 2 * p->lock_avg_ppt_e6 - p->lock_avg2_ppt_e6; }
 
 // Frequency to hold without a usable reference: the integrator, unless the
 // locked average is usable and the integrator has moved away from it by more
 // than lock_avg_tol_ppt (it followed a doubtful reference)
-static int64_t holdover_freq_e6(const pll_t* p)
+static int64_t holdover_freq_ppt_e6(const pll_t* p)
 {
-    if (!lock_avg_usable(p)) return p->integ_e6;
-    const int64_t avg = lock_freq_e6(p);
-    return abs64(p->integ_e6 - avg) > (int64_t)p->cfg.lock_avg_tol_ppt * E6 ? avg : p->integ_e6;
+    if (!lock_avg_usable(p)) return p->integ_ppt_e6;
+    const int64_t avg = lock_freq_ppt_e6(p);
+    return abs64(p->integ_ppt_e6 - avg) > (int64_t)p->cfg.lock_avg_tol_ppt * E6 ? avg : p->integ_ppt_e6;
 }
 
 // Sets p->pwm for a frequency correction, with sigma-delta for the fraction.
 // Returns -1/+1 if the PWM range clipped the command in that direction, else 0.
-static int set_frequency(pll_t* p, int64_t freq_e6)
+static int set_frequency(pll_t* p, int64_t freq_ppt_e6)
 {
-    const int64_t target_e6 = (int64_t)p->pwm0 * E6 + pwm_offset_e6(p, freq_e6) + p->sd_err_e6;
-    int64_t       pwm       = div_round(target_e6, E6);
+    const int64_t target_pwm_e6 = (int64_t)p->pwm0 * E6 + pwm_offset_e6(p, freq_ppt_e6) + p->sd_err_pwm_e6;
+    int64_t       pwm       = div_round(target_pwm_e6, E6);
     int           clipped   = 0;
     if (pwm < p->cfg.pwm_min) {
         pwm     = p->cfg.pwm_min;
@@ -96,7 +96,7 @@ static int set_frequency(pll_t* p, int64_t freq_e6)
         clipped = 1;
     }
     // Carry the rounding error to the next second, but not a clipping error
-    p->sd_err_e6 = clipped ? 0 : target_e6 - pwm * E6;
+    p->sd_err_pwm_e6 = clipped ? 0 : target_pwm_e6 - pwm * E6;
     p->pwm       = (uint16_t)pwm;
     if (clipped) {
         p->efc_limit = (int8_t)clipped; // cleared when the loop locks
@@ -123,14 +123,14 @@ static void fll_reset(pll_t* p)
 static void k_measure(pll_t* p, int32_t slope)
 {
     const int64_t dy  = (int64_t)slope - p->kr_slope;          // ppt
-    const int64_t km  = div_round(dy * 1000 * E6, p->kr_dp_e6); // 1e-15 per step
-    const int64_t k   = p->k_e15;
+    const int64_t km  = div_round(dy * 1000 * E6, p->kr_dp_pwm_e6); // 1e-15 per step
+    const int64_t k   = p->k_ppt_e3;
     const bool    ok  = (km > 0) == (k > 0) && 2 * abs64(km) >= abs64(k) && abs64(km) <= 2 * abs64(k);
     if (!ok) {
         if (p->k_rejects < UINT8_MAX) p->k_rejects++;
         return;
     }
-    p->k_e15 = (int32_t)(k + div_round(km - k, p->cfg.kr_div ? p->cfg.kr_div : 1));
+    p->k_ppt_e3 = (int32_t)(k + div_round(km - k, p->cfg.kr_div ? p->cfg.kr_div : 1));
     if (p->k_updates < UINT8_MAX) p->k_updates++;
 }
 
@@ -161,7 +161,7 @@ static bool fll_sample(pll_t* p, int64_t phase_ps)
     if (!ok) {
         return false;
     }
-    const int64_t before_e6 = integ_pwm_e6(p); // PWM this window was measured at
+    const int64_t before_pwm_e6 = integ_pwm_e6(p); // PWM this window was measured at
     if (p->kr_pending) {
         p->kr_pending = false;
         k_measure(p, slope);
@@ -170,7 +170,7 @@ static bool fll_sample(pll_t* p, int64_t phase_ps)
         return true;
     }
     // The OCXO is off by slope (+ = fast): take it into the integrator
-    p->integ_e6 += (int64_t)slope * E6;
+    p->integ_ppt_e6 += (int64_t)slope * E6;
     p->fll_iter++;
     p->fll_settle = p->cfg.fll_settle_s;
     // Beyond the PWM range: keep the integrator at the limit (no wind-up)
@@ -180,12 +180,12 @@ static bool fll_sample(pll_t* p, int64_t phase_ps)
                              : steps_e6 > (int64_t)p->cfg.pwm_max * E6 ? p->cfg.pwm_max
                                                                        : -1;
     if (lim >= 0) {
-        p->integ_e6 = -(lim - p->pwm0) * (int64_t)p->k_e15 * 1000; // command exactly at the limit
+        p->integ_ppt_e6 = -(lim - p->pwm0) * (int64_t)p->k_ppt_e3 * 1000; // command exactly at the limit
         p->fll_iter = p->cfg.fll_max_iter;
-    } else if (p->cfg.kr_min_ppt > 0 && abs64(slope) >= p->cfg.kr_min_ppt && steps_e6 != before_e6) {
+    } else if (p->cfg.kr_min_ppt > 0 && abs64(slope) >= p->cfg.kr_min_ppt && steps_e6 != before_pwm_e6) {
         p->kr_pending = true; // measure K with the next window
         p->kr_slope   = slope;
-        p->kr_dp_e6   = steps_e6 - before_e6;
+        p->kr_dp_pwm_e6   = steps_e6 - before_pwm_e6;
     }
     return false;
 }
@@ -206,9 +206,9 @@ static pll_output_t suspect_enter(pll_t* p, int64_t phase_ps)
     }
     p->suspect_left = p->cfg.suspect_s;
     p->suspects++;
-    p->integ_e6 = lock_freq_e6(p);
+    p->integ_ppt_e6 = lock_freq_ppt_e6(p);
     p->state    = PLL_HOLDOVER;
-    set_frequency(p, -p->integ_e6);
+    set_frequency(p, -p->integ_ppt_e6);
     return output(p, 0);
 }
 
@@ -229,12 +229,12 @@ static bool suspect_sample(pll_t* p, int64_t phase_ps, pll_output_t* out)
         p->has_last     = true;
         p->outliers     = 0;
         p->x_lpf_valid  = false;
-        set_frequency(p, -p->integ_e6);
+        set_frequency(p, -p->integ_ppt_e6);
         *out = output(p, 0);
         return false;
     }
     if (--p->suspect_left > 0) {
-        set_frequency(p, -p->integ_e6);
+        set_frequency(p, -p->integ_ppt_e6);
         *out = output(p, 0);
         return false;
     }
@@ -264,10 +264,10 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
             p->state = PLL_HOLDOVER;
             // Hold the locked average, not what the last minutes made of the integrator
             if (p->suspect_left == 0) {
-                p->integ_e6 = holdover_freq_e6(p);
+                p->integ_ppt_e6 = holdover_freq_ppt_e6(p);
             }
         }
-        set_frequency(p, -p->integ_e6);
+        set_frequency(p, -p->integ_ppt_e6);
         return output(p, 0);
     }
     p->missing = 0;
@@ -310,12 +310,12 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
             p->x            = 0;
             p->abs_x_filt   = 0;
             fll_reset(p);
-            set_frequency(p, -p->integ_e6);
+            set_frequency(p, -p->integ_ppt_e6);
             return output(p, -phase_ps);
         }
         p->x          = phase_ps;
         p->abs_x_filt = phase_ps < 0 ? -phase_ps : phase_ps;
-        set_frequency(p, -p->integ_e6);
+        set_frequency(p, -p->integ_ppt_e6);
         return output(p, 0);
     }
     if (after_holdover) {
@@ -344,15 +344,15 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
     const int64_t t2     = (int64_t)p->tau * p->tau;
     const int64_t di     = div_round(xf * E6, t2);
     const int64_t prop   = div_round(xf * E6 * 2 * p->cfg.damping_milli, 1000LL * p->tau);
-    p->integ_e6 += di;
-    const int clipped = set_frequency(p, -(prop + p->integ_e6));
+    p->integ_ppt_e6 += di;
+    const int clipped = set_frequency(p, -(prop + p->integ_ppt_e6));
     // Anti-windup: do not integrate further into a clipped direction.
     // freq_dir = +1: the frequency correction -(prop + I) hit its maximum
     // (PWM limit in the direction of positive K), so a negative di would
     // only wind up the integrator; and vice versa.
-    const int freq_dir = (p->k_e15 > 0) ? clipped : -clipped;
+    const int freq_dir = (p->k_ppt_e3 > 0) ? clipped : -clipped;
     if ((freq_dir > 0 && di < 0) || (freq_dir < 0 && di > 0)) {
-        p->integ_e6 -= di;
+        p->integ_ppt_e6 -= di;
     }
 
     // Lock detection and gear shifting; |x| filtered over about 16 s
@@ -389,8 +389,8 @@ pll_output_t pll_update(pll_t* p, bool pps_valid, int64_t phase_ps)
         if (p->lock_avg_n < p->cfg.lock_avg_s) {
             p->lock_avg_n++;
         }
-        p->lock_avg_e6 += div_round(p->integ_e6 - p->lock_avg_e6, (int64_t)p->lock_avg_n);
-        p->lock_avg2_e6 += div_round(p->lock_avg_e6 - p->lock_avg2_e6, (int64_t)p->lock_avg_n);
+        p->lock_avg_ppt_e6 += div_round(p->integ_ppt_e6 - p->lock_avg_ppt_e6, (int64_t)p->lock_avg_n);
+        p->lock_avg2_ppt_e6 += div_round(p->lock_avg_ppt_e6 - p->lock_avg2_ppt_e6, (int64_t)p->lock_avg_n);
         p->since_locked_s = 0;
     }
     return output(p, 0);
@@ -404,14 +404,14 @@ uint16_t pll_tau(const pll_t* p) { return p->tau; }
 
 int64_t pll_phase_ps(const pll_t* p) { return p->x; }
 
-int32_t pll_frequency_ppt(const pll_t* p) { return (int32_t)div_round(p->integ_e6, E6); }
+int32_t pll_frequency_ppt(const pll_t* p) { return (int32_t)div_round(p->integ_ppt_e6, E6); }
 
-int32_t pll_k_e15(const pll_t* p) { return p->k_e15; }
+int32_t pll_k_ppt_e3(const pll_t* p) { return p->k_ppt_e3; }
 
 uint16_t pll_holdover_pwm(const pll_t* p)
 {
-    const int64_t freq_e6 = holdover_freq_e6(p);
-    int64_t       pwm     = div_round((int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -freq_e6), E6);
+    const int64_t freq_ppt_e6 = holdover_freq_ppt_e6(p);
+    int64_t       pwm     = div_round((int64_t)p->pwm0 * E6 + pwm_offset_e6(p, -freq_ppt_e6), E6);
     if (pwm < p->cfg.pwm_min) pwm = p->cfg.pwm_min;
     if (pwm > p->cfg.pwm_max) pwm = p->cfg.pwm_max;
     return (uint16_t)pwm;

@@ -58,12 +58,12 @@ FLASH_SIZE = 0x10000
 HEADER = 16
 CALIB_FORMAT = 1  # KF: the calibration format of record versions 6 and 7 (src/core/calibration.h)
 # settings_t as laid out by the firmware (little endian, natural alignment):
-# k_e15 i32, pwm0 u16, cal_settle_s u16, cal_valid u8, utc_offset_h i8,
+# k_ppt_e3 i32, pwm0 u16, cal_settle_s u16, cal_valid u8, utc_offset_h i8,
 # date_format u8, contrast u8, pps_offset i32, gps_baud u32, tau_max_s u16,
 # status_output u8, qerr_mode u8, ref_mode u8, gnss_tx u8, pps_format u8, pad
 PAYLOAD = struct.Struct("<iHHBbBBiIHBBBBBx")
 RECORD = (HEADER + PAYLOAD.size + 4 + 3) & ~3  # 48
-FIELDS = ("k_e15", "pwm0", "cal_settle_s", "cal_valid", "utc_offset_h", "date_format",
+FIELDS = ("k_ppt_e3", "pwm0", "cal_settle_s", "cal_valid", "utc_offset_h", "date_format",
           "contrast", "pps_offset", "gps_baud", "tau_max_s", "status_output", "qerr_mode",
           "ref_mode", "gnss_tx", "pps_format")
 
@@ -132,9 +132,9 @@ def in_use(entries):
     return best
 
 
-def fmt_k(k_e15):
-    sign = "-" if k_e15 < 0 else ""
-    a = abs(k_e15)
+def fmt_k(k_ppt_e3):
+    sign = "-" if k_ppt_e3 < 0 else ""
+    a = abs(k_ppt_e3)
     return "%s%d.%03d" % (sign, a // 1000, a % 1000)
 
 
@@ -149,7 +149,7 @@ def describe(rec):
     cal = "valid" if rec["cal_valid"] else "none (the values below are not used)"
     lines = [
         "calibration: %s" % cal,
-        "  K  = %s ppt per PWM step (EFC slope)" % fmt_k(rec["k_e15"]),
+        "  K  = %s ppt per PWM step (EFC slope)" % fmt_k(rec["k_ppt_e3"]),
         "  Z  = %d (PWM for nominal frequency)" % rec["pwm0"],
         "  KT = %d s (EFC settling time)" % rec["cal_settle_s"],
         "settings:",
@@ -173,7 +173,7 @@ def brief(rec, page, slot):
     """One line per valid record, for comparisons (the host test uses it)."""
     return ("page=%d slot=%d seq=%d ver=%d K=%s Z=%d KT=%d cal=%d UO=%d DF=%d CT=%d PO=%s PF=%d "
             "TM=%d GB=%d SO=%d QM=%d RM=%d GT=%d") % (
-        page, slot, rec["sequence"], rec["version"], fmt_k(rec["k_e15"]), rec["pwm0"],
+        page, slot, rec["sequence"], rec["version"], fmt_k(rec["k_ppt_e3"]), rec["pwm0"],
         rec["cal_settle_s"], rec["cal_valid"], rec["utc_offset_h"], rec["date_format"],
         rec["contrast"], fmt_po(rec["pps_offset_ps"]), rec["pps_format"], rec["tau_max_s"],
         rec["gps_baud"], rec["status_output"], rec["qerr_mode"], rec["ref_mode"], rec["gnss_tx"])
@@ -258,7 +258,7 @@ def encode(rec, seq, version=VERSION):
 
 CAL_KEYS = ("KF", "K", "Z", "KT")
 SETTING_KEYS = ("UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT")
-K_MAX_E15 = 1000000
+K_MAX_PPT_E3 = 1000000
 SETTLE_VALUES = (20, 40, 80, 160)  # the settling times the fine stage passes through
 TAU_VALUES = (60, 120, 300, 600, 1200, 2400, 3600)
 BAUD_VALUES = (9600, 19200, 38400, 57600, 115200, 230400, 460800)
@@ -268,7 +268,7 @@ PO_MAX_PS = 99999900
 
 def defaults():
     """settings_defaults: no calibration."""
-    return dict(k_e15=0, pwm0=32768, cal_settle_s=0, cal_valid=0, utc_offset_h=0, date_format=4,
+    return dict(k_ppt_e3=0, pwm0=32768, cal_settle_s=0, cal_valid=0, utc_offset_h=0, date_format=4,
                 contrast=80, pps_offset=0, gps_baud=9600, tau_max_s=300, status_output=1,
                 qerr_mode=0, ref_mode=0, gnss_tx=0, pps_format=0)
 
@@ -317,7 +317,7 @@ def apply_calibration(rec, cal):
     if text_int(cal["KF"], 0, 65535) != CALIB_FORMAT:
         raise ValueError("calibration format KF=%s; this tool writes format %d" % (cal["KF"], CALIB_FORMAT))
     k = parse_milli(cal["K"])
-    if k is None or k == 0 or abs(k) > K_MAX_E15:
+    if k is None or k == 0 or abs(k) > K_MAX_PPT_E3:
         raise ValueError("K=%s is not a plausible EFC slope" % cal["K"])
     z = text_int(cal["Z"], 0, 65535)
     if z is None:
@@ -326,7 +326,7 @@ def apply_calibration(rec, cal):
     if kt not in SETTLE_VALUES:
         raise ValueError("KT=%s is not a settling time the calibration uses (%s)"
                          % (cal["KT"], ", ".join(map(str, SETTLE_VALUES))))
-    rec.update(k_e15=k, pwm0=z, cal_settle_s=kt, cal_valid=1)
+    rec.update(k_ppt_e3=k, pwm0=z, cal_settle_s=kt, cal_valid=1)
 
 
 def apply_setting(rec, key, value):
@@ -377,7 +377,7 @@ def calibration_text(rec, source):
              "# restore with: tools/zqclock_log.py <port> --load-calibration <this file>",
              "# KF=format, K=EFC slope ppt per PWM step, Z=PWM for nominal frequency,",
              "# KT=EFC settling time s (as in status sentence 97, doc/firmware.md)",
-             "KF=%d" % CALIB_FORMAT, "K=%s" % fmt_k(rec["k_e15"]), "Z=%d" % rec["pwm0"],
+             "KF=%d" % CALIB_FORMAT, "K=%s" % fmt_k(rec["k_ppt_e3"]), "Z=%d" % rec["pwm0"],
              "KT=%d" % rec["cal_settle_s"]]
     return "\n".join(lines) + "\n"
 
@@ -427,7 +427,7 @@ def make_image(fw, cal, settings=None):
 
 
 def selftest():
-    base = dict(k_e15=10123, pwm0=34889, cal_settle_s=12, cal_valid=1, utc_offset_h=1, date_format=3,
+    base = dict(k_ppt_e3=10123, pwm0=34889, cal_settle_s=12, cal_valid=1, utc_offset_h=1, date_format=3,
                 contrast=80, pps_offset=-452600, gps_baud=9600, tau_max_s=300, status_output=1,
                 qerr_mode=0, ref_mode=0, gnss_tx=0, pps_format=0)
     pages = bytearray(b"\xff" * 2048)

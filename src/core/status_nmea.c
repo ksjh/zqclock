@@ -115,7 +115,7 @@ size_t status_build(char* out, size_t size, unsigned text_id, const status_repor
             const char ks = (r->cal_state && strchr("VNCWF", r->cal_state)) ? r->cal_state : 'N';
             char       k[16] = "", z[8] = "", kt[8] = "";
             if (ks == 'V') {
-                fmt_fixed(k, sizeof(k), r->k_e15, 3); // 1e-15 per step = 0.001 ppt per step
+                fmt_fixed(k, sizeof(k), r->k_ppt_e3, 3); // 1e-15 per step = 0.001 ppt per step
                 snprintf(z, sizeof(z), "%u", r->pwm0);
                 snprintf(kt, sizeof(kt), "%u", r->cal_settle_s);
             }

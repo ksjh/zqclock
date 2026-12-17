@@ -258,9 +258,9 @@ static void handle_gga(const nmea_gga_t* g)
     st.hdop_centi  = g->hdop_centi;
     st.position_valid = g->position_valid;
     if (g->position_valid) {
-        st.lat_e7 = g->lat_e7;
-        st.lon_e7 = g->lon_e7;
-        maidenhead_locator(g->lat_e7, g->lon_e7, st.locator);
+        st.lat_deg_e7 = g->lat_deg_e7;
+        st.lon_deg_e7 = g->lon_deg_e7;
+        maidenhead_locator(g->lat_deg_e7, g->lon_deg_e7, st.locator);
     } else {
         st.locator[0] = '\0';
     }

@@ -15,6 +15,6 @@ int fmt_fixed(char* buf, size_t size, int32_t value, unsigned decimals);
 // Absolute value of a 1e-7 degree coordinate as NMEA-style degrees and
 // minutes without leading zeros, "4935.12345" for 49 deg 35.12345', cut to
 // fit size (the hemisphere is shown separately).
-void fmt_deg_min(char* buf, size_t size, int32_t coord_e7);
+void fmt_deg_min(char* buf, size_t size, int32_t coord_deg_e7);
 
 #endif

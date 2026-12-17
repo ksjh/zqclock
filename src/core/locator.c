@@ -6,11 +6,11 @@
  * All arithmetic is on non-negative 1e-7 degree values; the subsquare step
  * multiplies the remainder by 12 (24) so that one subsquare spans 1e7 units.
  */
-void maidenhead_locator(int32_t lat_e7, int32_t lon_e7, char* out)
+void maidenhead_locator(int32_t lat_deg_e7, int32_t lon_deg_e7, char* out)
 {
     // Shift to [0, 360) and [0, 180); the +180/+90 edges belong to the last cell
-    int64_t lon = (int64_t)lon_e7 + 1800000000;
-    int64_t lat = (int64_t)lat_e7 + 900000000;
+    int64_t lon = (int64_t)lon_deg_e7 + 1800000000;
+    int64_t lat = (int64_t)lat_deg_e7 + 900000000;
     if (lon < 0) lon = 0;
     if (lon > 3599999999) lon = 3599999999;
     if (lat < 0) lat = 0;
