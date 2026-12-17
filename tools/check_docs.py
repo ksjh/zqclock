@@ -2,7 +2,7 @@
 """Check that the documentation still matches the firmware.
 
 Nothing here names a documentation file: the files are found with
-`git ls-files`, and the facts come from the code, by running two programs
+`git ls-files`, and the facts come from the code, by running programs
 of the host test build and the logger:
 
   doc_facts               status sentence keys per text id, system clock
