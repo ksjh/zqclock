@@ -35,7 +35,8 @@ git ls-files 'src/*.c' 'src/*.h' 'test/*.c' 'test/*.h' | xargs clang-format --dr
 The hook in `.claude/settings.json` formats each C file Claude Code edits.
 
 - Comments go on their own line above the code; trailing comments only on
-  struct and union members and enum values.
+  struct and union members and enum values. clang-format does not rewrap
+  comments (it would join the lines of tables): wrap them at 80 by hand.
 - Units are converted with the constants of `src/core/units.h`
   (`500 * PS_PER_NS`, `5 * PPT_PER_PPB`), never with bare numbers and a
   unit comment. `E3`, `E6` are only the scale of fixed-point quantities.

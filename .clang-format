@@ -1,1 +1,4 @@
 BasedOnStyle: LLVM
+# Comments are re-indented but not rewrapped: rewrapping joins the lines of
+# tables and formulas in comments. Wrap comments at 80 columns by hand.
+ReflowComments: IndentOnly

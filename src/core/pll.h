@@ -7,8 +7,9 @@
  *     I     += x / T^2                    (frequency estimate, ppt)
  *     y_cmd  = -(2 zeta x / T + I)        (frequency correction, ppt)
  *     pwm    = pwm0 + y_cmd / K           (first-order sigma-delta for the
- * fraction) x in ps, so x/T is ps/s = ppt. The noise bandwidth is B_L = (zeta +
- * 1/(4 zeta)) / (2 T) Hz.
+ *                                          fraction)
+ * x in ps, so x/T is ps/s = ppt. The noise bandwidth is
+ * B_L = (zeta + 1/(4 zeta)) / (2 T) Hz.
  *
  * The PI terms see the phase through a first-order low-pass with time
  * constant T / phase_lpf_div (30 s at T = 300 s). Without it the P term
@@ -17,8 +18,9 @@
  * simulation degraded the 1-10 s stability about fivefold against the
  * free-running OCXO (doc/loop-comparison.md). Tied to T, the extra pole
  * stays a decade above the loop's natural frequency and costs about 9
- * degrees of phase margin in every gear (crossover at 1.55/T for zeta 0.707).
- * Outlier detection, alignment and lock detection use the unfiltered phase.
+ * degrees of phase margin in every gear (crossover at 1.55/T for zeta
+ * 0.707). Outlier detection, alignment and lock detection use the
+ * unfiltered phase.
  *
  * Gear shifting: the loop starts with tau_min and doubles T after 3 T
  * seconds with the filtered |x| below lock_ps, up to tau_max. The integrator

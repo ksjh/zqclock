@@ -5,8 +5,9 @@
  * filter (host_filter.h) takes these lines out of the stream to the
  * receiver. Each one is answered with status sentence 98:
  *   CMD=<command>;OK=1             done
- *   CMD=<command>;ERR=<reason>     not done: UNKNOWN, ARG, KEY, FORMAT, STATE,
- * TOKEN CMD=<command>;CONF=<token>     confirm by repeating it with the token
+ *   CMD=<command>;ERR=<reason>     not done: UNKNOWN, ARG, KEY, FORMAT,
+ *                                  STATE, TOKEN
+ *   CMD=<command>;CONF=<token>     confirm by repeating it with the token
  * A line with a wrong checksum is answered with CMD=;ERR=CHECKSUM; a line
  * without the $...*hh framing is ignored.
  *

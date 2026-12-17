@@ -10,12 +10,15 @@
  * Index count n = second of the minute:
  *    0       Pr (reference bit)
  *    9, 19, 29, 39, 49, 59   P1..P5, P0 (P0 just before the next Pr)
- *   10..13   minutes, units (weights 1, 2, 4, 8); 14 index; 15..17 tens (10,
- * 20, 40) 20..23   hours, units; 24 index; 25..26 tens (10, 20) 30..33   day of
- * year, units; 34 index; 35..38 tens; 40..41 hundreds (100, 200) 50..58 control
- * functions (not used here: 0) others   index markers All values are those of
- * the minute the frame belongs to, i.e. at its Pr. Seconds and year are not
- * part of format H.
+ *   10..13   minutes, units (weights 1, 2, 4, 8); 14 index;
+ *            15..17 tens (10, 20, 40)
+ *   20..23   hours, units; 24 index; 25..26 tens (10, 20)
+ *   30..33   day of year, units; 34 index; 35..38 tens;
+ *            40..41 hundreds (100, 200)
+ *   50..58   control functions (not used here: 0)
+ *   others   index markers
+ * All values are those of the minute the frame belongs to, i.e. at its Pr.
+ * Seconds and year are not part of format H.
  */
 #ifndef IRIG_H_INCLUDED
 #define IRIG_H_INCLUDED
