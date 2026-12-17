@@ -76,22 +76,22 @@ with one-letter keys; the table explains every field (examples in the
 
 | Screen | Example | Meaning |
 |---|---|---|
-| `Time` | <pre>10:42:07<br>L  -0.4n</pre> | Time of day (UTC + offset); state and time error |
-| `Date` | <pre>26-12-11<br>L  -0.4n</pre> | Date in the selected format (default `yy-mm-dd`); state and time error |
-| `Lock` | <pre>L 2h03m <br>Unlck  0</pre> | Time locked (`L`) or in holdover (`H`), or `Unlocked`; `Unlck`: how often the lock was lost since start-up (not lost PPS, see `M`) |
-| `Freq` | <pre>f ppb   <br>-1.234  </pre> | Free-running OCXO offset at the calibrated PWM value, always signed; with manual EFC the measured offset at the PWM set (`-` until measured) |
-| `EFC` | <pre>EFC PWM <br>50012   </pre> | Current EFC PWM value (0..65535); suffix `HI`/`LO`: the loop hit the upper/lower end of the PWM range since it last locked (see "EFC range"), `M`: set by hand |
-| `Phase` | <pre>x-0.4n  <br>T300s   </pre> | Time error; current loop time constant tau |
-| `qErr` | <pre>q-10.5ns<br>S-1 T   </pre> | Last u-blox qErr; `S` sign in use (`S+0` none), `?` pairing alarm, `T` timing firmware; see the qErr section |
-| `GPS` | <pre>Sat34/49<br>Q1 H0.92</pre> | Satellites used / in view (`S45/120` above 99); fix quality (GGA); HDOP |
-| `Systems`, `Signals` | <pre>G 9/12  <br>R 5/8   </pre> <pre>G L1  11<br>G L2CL 8</pre> | See below |
-| `Diag` | <pre>O3 R0   <br>E7 M2   </pre> | `O` PPS samples rejected as outliers, `R` timebase resynchronisations, `E` NMEA framing/checksum errors, `M` seconds without PPS (all since start-up) |
-| `Lat`, `Lon` | <pre>Lat     <br>49.5973 </pre> | Degrees, 4 decimals (about 10 m; 3 west of -100 deg to fit 8 characters), negative south/west, `-` without fix |
-| `Locator` | <pre>Locator <br>JN59NO  </pre> | Maidenhead locator |
-| `Alt` | <pre>Alt m   <br>312.1   </pre> | Altitude above mean sea level (GGA) |
-| `Cal` | <pre>K1.52p  <br>S20s E0 </pre> | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` last calibration error (0 none, codes under Operation); `No cal` without a calibration; the same values are in sentence 97 |
-| `Version` | <pre>v1.0-dev<br>Up 2h03m</pre> | Firmware version; uptime |
-| `Unit ID` | <pre>Unit ID <br>3A7F21C4</pre> | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
+| `Time` | <table><tr><td><pre>10:42:07<br>L  -0.4n</pre></td></tr></table> | Time of day (UTC + offset); state and time error |
+| `Date` | <table><tr><td><pre>26-12-11<br>L  -0.4n</pre></td></tr></table> | Date in the selected format (default `yy-mm-dd`); state and time error |
+| `Lock` | <table><tr><td><pre>L 2h03m <br>Unlck  0</pre></td></tr></table> | Time locked (`L`) or in holdover (`H`), or `Unlocked`; `Unlck`: how often the lock was lost since start-up (not lost PPS, see `M`) |
+| `Freq` | <table><tr><td><pre>f ppb   <br>-1.234  </pre></td></tr></table> | Free-running OCXO offset at the calibrated PWM value, always signed; with manual EFC the measured offset at the PWM set (`-` until measured) |
+| `EFC` | <table><tr><td><pre>EFC PWM <br>50012   </pre></td></tr></table> | Current EFC PWM value (0..65535); suffix `HI`/`LO`: the loop hit the upper/lower end of the PWM range since it last locked (see "EFC range"), `M`: set by hand |
+| `Phase` | <table><tr><td><pre>x-0.4n  <br>T300s   </pre></td></tr></table> | Time error; current loop time constant tau |
+| `qErr` | <table><tr><td><pre>q-10.5ns<br>S-1 T   </pre></td></tr></table> | Last u-blox qErr; `S` sign in use (`S+0` none), `?` pairing alarm, `T` timing firmware; see the qErr section |
+| `GPS` | <table><tr><td><pre>Sat34/49<br>Q1 H0.92</pre></td></tr></table> | Satellites used / in view (`S45/120` above 99); fix quality (GGA); HDOP |
+| `Systems`, `Signals` | <table><tr><td><pre>G 9/12  <br>R 5/8   </pre></td></tr></table> <table><tr><td><pre>G L1  11<br>G L2CL 8</pre></td></tr></table> | See below |
+| `Diag` | <table><tr><td><pre>O3 R0   <br>E7 M2   </pre></td></tr></table> | `O` PPS samples rejected as outliers, `R` timebase resynchronisations, `E` NMEA framing/checksum errors, `M` seconds without PPS (all since start-up) |
+| `Lat`, `Lon` | <table><tr><td><pre>Lat     <br>49.5973 </pre></td></tr></table> | Degrees, 4 decimals (about 10 m; 3 west of -100 deg to fit 8 characters), negative south/west, `-` without fix |
+| `Locator` | <table><tr><td><pre>Locator <br>JN59NO  </pre></td></tr></table> | Maidenhead locator |
+| `Alt` | <table><tr><td><pre>Alt m   <br>312.1   </pre></td></tr></table> | Altitude above mean sea level (GGA) |
+| `Cal` | <table><tr><td><pre>K1.52p  <br>S20s E0 </pre></td></tr></table> | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` last calibration error (0 none, codes under Operation); `No cal` without a calibration; the same values are in sentence 97 |
+| `Version` | <table><tr><td><pre>v1.0-dev<br>Up 2h03m</pre></td></tr></table> | Firmware version; uptime |
+| `Unit ID` | <table><tr><td><pre>Unit ID <br>3A7F21C4</pre></td></tr></table> | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
 
 State letters in the bottom row of time and date: `A` acquire, `T`
 tracking, `L` locked, `M` manual EFC (each with the time error), `H`
