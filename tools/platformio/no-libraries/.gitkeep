@@ -1,0 +1,2 @@
+Empty on purpose: lib_dir of platformio.ini, so that PlatformIO does not
+treat lib/ (CMSIS, ST start-up code) as its library folder.

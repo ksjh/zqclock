@@ -34,6 +34,17 @@ jobs:
         clang-format --version
         git ls-files 'src/*.c' 'src/*.h' 'test/*.c' 'test/*.h' | xargs clang-format --dry-run --Werror
 
+  platformio:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+
+    - name: Build with PlatformIO (70 and 100 MHz)
+      run: |
+        pip install platformio
+        pio run -e zqclock -e zqclock-100mhz
+        ls -l .pio/build/*/*.bin
+
   firmware:
     runs-on: ubuntu-latest
     steps:

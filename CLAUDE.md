@@ -18,7 +18,9 @@ python3 tools/check_docs.py build-test-70
 ```
 
 Firmware changes are built with `-Wall -Wextra -Werror -Wpedantic` and
-must stay free of warnings. Every change to `src/core` comes with host
+must stay free of warnings. `platformio.ini` is a second build of the same
+sources for PlatformIO users (CI job `platformio`): it picks up new files in
+`src/` by itself, but a new compile flag or option has to go into both. Every change to `src/core` comes with host
 tests; tests must pass for both system clocks.
 
 ## Code style

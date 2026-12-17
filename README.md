@@ -151,6 +151,21 @@ cmake --build build            # build/zqclock.elf and build/zqclock.bin
 cmake -B build-100 -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=100
 cmake --build build-100        # build-100/zqclock-100mhz.elf and .bin
 
+```
+
+With VS Code and the PlatformIO extension (or `pio run`), `platformio.ini`
+builds and flashes the same firmware: environment `zqclock` (70 MHz) or
+`zqclock-100mhz`, upload with an ST-Link. PlatformIO brings its own
+compiler, so its binaries are not byte-identical to the CMake build and the
+release files; CMake is the reference build.
+
+```sh
+pio run -e zqclock -t upload   # build and flash with an ST-Link
+```
+
+Host tests and documentation checks (CMake only):
+
+```sh
 cmake -S test -B build-test    # host tests (gcc, ASan/UBSan); -DZQ_SYSCLK_MHZ=100 for that build
 cmake --build build-test
 ctest --test-dir build-test

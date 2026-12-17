@@ -12,3 +12,4 @@ compile_commands.json
 CMakeFiles/
 build*/
 __pycache__/
+.pio/
