@@ -1,7 +1,7 @@
 /*
  * User interface on the 8x2 LCD with rotary encoder.
  *
- * Status screens (turn to switch):
+ * Status screens (turn to switch; the new screen shows its name for 1 s):
  *   time + state, date + state, lock history, frequency offset (f, ppb,
  *   always signed), EFC PWM, time error + loop time constant, u-blox qErr,
  *   satellites used/in view + fix quality + HDOP, satellites per
@@ -19,6 +19,8 @@
  *   and shows "NO 10MHz / OCXO?" ("Wait / 10MHz" for the first 10 s after
  *   power-up, while a cold OCXO starts).
  *
+ * Screen names: Time, Date, Lock, Freq, EFC, Phase, qErr, GPS, Systems,
+ *   Signals, Diag, Lat, Lon, Locator, Alt, Cal, Version, Unit ID.
  * Click opens the menu: turn to select, click to edit, turn to change,
  * click to apply and save. Main level: UTC offset, date format, contrast,
  * "Advanced", exit. Advanced: PPS offset, final loop time constant, GPS baud
@@ -38,5 +40,6 @@ void ui_update(void); // call from the main loop
 void ui_external_change(void);
 
 const char* ui_menu_item_name(int i); // NULL past the last item
+const char* ui_screen_name(int i);    // status screens in turning order, NULL past the last
 
 #endif

@@ -10,6 +10,16 @@ project is described in `doc/characterisation.md`.
 > times below come from the simulation (`test/`) with a model OCXO; real
 > OCXOs, in particular their warm-up, may differ considerably.
 
+## Status screens
+
+Turning the encoder switches between the status screens; the new screen
+shows its name for 1 s, then its values. The screens form a ring, in this
+order: `Time`, `Date`, `Lock`, `Freq`, `EFC`, `Phase`, `qErr`, `GPS`,
+`Systems`, `Signals`, `Diag`, `Lat`, `Lon`, `Locator`, `Alt`, `Cal`,
+`Version`, `Unit ID`. After power-up and after a long press, `Time` is
+shown. With the PPS-only reference the screens that need receiver data
+are skipped. What each field means: the screen table in `doc/firmware.md`.
+
 ## Before the first start
 
 - **Hardware:** the 10 MHz must reach OSC_IN (on later units with the
@@ -262,6 +272,6 @@ save settings and calibration first (see "Changing the Bluepill").
 | Calibration error `E3` | the OCXO cannot reach 10 MHz within the EFC range |
 | `E5` repeatedly | the OCXO keeps drifting for more than an hour (faulty OCXO or supply, strong temperature changes) |
 | `E8` repeatedly | the receiver's time jumps although it reports a fix (poor sky view, multipath indoors); move the antenna |
-| Uptime on the version screen restarts by itself | a restart: `RC` in sentence 93 tells why (`W` watchdog: a firmware fault, please report; `S` the 10 MHz was lost and came back) |
+| Uptime on the `Version` screen restarts by itself | a restart: `RC` in sentence 93 tells why (`W` watchdog: a firmware fault, please report; `S` the 10 MHz was lost and came back) |
 | Display unreadable | contrast: with the host port connected, `python3 tools/zqclock_log.py <port> --baud auto --cmd SET,CT,80` sets the default 80 % and keeps all other settings (`--baud auto` finds the rate of the host port); otherwise adjust Main > `Contrst` with a strong light at an angle, or do the factory reset at power-up (button held for 5 s), which also restores 80 % but resets everything else |
 | Loop keeps re-aligning, `HI`/`LO` | EFC range exhausted; see "EFC range" in `doc/firmware.md` |

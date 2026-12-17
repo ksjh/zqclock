@@ -7,6 +7,7 @@ of the host test build:
 
   doc_facts               status sentence keys per text id, system clock
   ui_preview --menu-items menu item labels
+  ui_preview --screen-names status screen names
 
 Checks:
   1. Every $ZQTXT example sentence in a Markdown file has a valid checksum,
@@ -23,6 +24,8 @@ Checks:
      tools/, test/, lib/, cmake/ (or core/, hw/, app/ below src/) anywhere.
      Paths in other repositories are written owner/repo:path and skipped.
   5. Every menu label appears in backticks in at least one Markdown file.
+  6. Some Markdown file lists all status screen names in turning order,
+     each in backticks, separated by ", " (the one list of screen names).
 
 Usage: tools/check_docs.py [build-test directory, default build-test]
 Exit status 0 if everything matches, 1 otherwise (problems are listed).
@@ -65,7 +68,9 @@ def facts(build):
             keys[int(f[1])] = set(f[2:])
     menu = subprocess.run([os.path.join(build, "ui_preview"), "--menu-items"], capture_output=True, text=True,
                           check=True).stdout.splitlines()
-    return keys, clock, menu
+    screens = subprocess.run([os.path.join(build, "ui_preview"), "--screen-names"], capture_output=True, text=True,
+                             check=True).stdout.splitlines()
+    return keys, clock, menu, screens
 
 
 # "KEY=" and "K1/K2/K3=" (several keys sharing one description)
@@ -187,7 +192,7 @@ def check_paths(path, text):
 
 def main():
     build = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else os.path.join(ROOT, "build-test"))
-    keys, clock, menu = facts(build)
+    keys, clock, menu, screens = facts(build)
     files = tracked_files()
     markdown = ""
     for f in files:
@@ -204,7 +209,11 @@ def main():
     for label in menu:
         if f"`{label}`" not in markdown:
             problem("menu", f"label `{label}` does not appear in backticks in any Markdown file")
-    print(f"check_docs: {len(files)} files, status keys of {sorted(keys)}, {len(menu)} menu labels, clock {clock} MHz")
+    screen_list = ", ".join(f"`{name}`" for name in screens)
+    if screen_list not in " ".join(markdown.split()):
+        problem("screens", f"no Markdown file lists the screen names in order: {screen_list}")
+    print(f"check_docs: {len(files)} files, status keys of {sorted(keys)}, {len(menu)} menu labels, "
+          f"{len(screens)} screen names, clock {clock} MHz")
     for p in problems:
         print("  " + p)
     print("check_docs:", "OK" if not problems else f"{len(problems)} problem(s)")

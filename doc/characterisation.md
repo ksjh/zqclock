@@ -126,7 +126,7 @@ By hand, while logging:
 
 1. Let the unit run locked (`L`) for at least 2 hours.
 2. Advanced > `Loop` = Manual. The PWM stays where it was; the
-   frequency screen shows the measured offset after about a minute.
+   `Freq` screen shows the measured offset after about a minute.
 3. Advanced > `EFC`: set, one after the other, 2000, 12000, 22000, 32000,
    42000, 52000 and 62000 (turning quickly moves 1024 steps per detent).
    Stay on each value for **5 minutes**.

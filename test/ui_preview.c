@@ -82,15 +82,19 @@ static void screens(const char* prefix, int n)
     for (int i = 0; i < n; i++) {
         snprintf(l, sizeof l, "%s screen %d", prefix, i);
         show(l);
-        rot = 1;
+        if (i + 1 < n) { rot = 1; show("  (turn: a new screen shows its name)"); }
     }
-    btn = INPUT_LONG; show("(long press: back to time)");
+    btn = INPUT_LONG; show("(long press: back to time, name)"); show("(long press: back to time)");
 }
 
 int main(int argc, char** argv)
 {
     if (argc > 1 && strcmp(argv[1], "--menu-items") == 0) { // for tools/check_docs.py
         for (int i = 0; ui_menu_item_name(i); i++) puts(ui_menu_item_name(i));
+        return 0;
+    }
+    if (argc > 1 && strcmp(argv[1], "--screen-names") == 0) { // for tools/check_docs.py
+        for (int i = 0; ui_screen_name(i); i++) puts(ui_screen_name(i));
         return 0;
     }
     lcd_clear();

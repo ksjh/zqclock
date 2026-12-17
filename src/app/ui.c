@@ -37,6 +37,21 @@ enum {
     SCR_COUNT
 };
 
+// Shown for NAME_MS when a turn (or a long press) brings up another screen.
+// At most 8 characters; the documentation uses the same names.
+static const char* const screen_names[SCR_COUNT] = {
+    [SCR_TIME] = "Time",    [SCR_DATE] = "Date",       [SCR_LOCK] = "Lock",   [SCR_FREQ] = "Freq",
+    [SCR_PWM] = "EFC",      [SCR_PHASE] = "Phase",     [SCR_QERR] = "qErr",   [SCR_GPS] = "GPS",
+    [SCR_SYS] = "Systems",  [SCR_SIG] = "Signals",     [SCR_DIAG] = "Diag",   [SCR_LAT] = "Lat",
+    [SCR_LON] = "Lon",      [SCR_LOCATOR] = "Locator", [SCR_ALT] = "Alt",     [SCR_CAL] = "Cal",
+    [SCR_INFO] = "Version", [SCR_UID] = "Unit ID",
+};
+
+// Name of status screen i in turning order, NULL past the last one (for documentation checks)
+const char* ui_screen_name(int i) { return (i >= 0 && i < SCR_COUNT) ? screen_names[i] : NULL; }
+
+#define NAME_MS 1000u
+
 typedef enum {
     I_UTC,
     I_DATE,
@@ -94,6 +109,8 @@ static uint16_t   efc_edit;    // working value of "EFC" (applied live)
 static uint16_t   efc_before;  // restored if the edit is abandoned
 static uint32_t   last_draw_ms;
 static uint32_t   last_edge;
+static uint32_t   name_until_ms; // screen name shown until then
+static bool       name_shown;
 
 static int wrap(int v, int n) { return ((v % n) + n) % n; }
 
@@ -210,6 +227,7 @@ void ui_init(void)
     page    = 0;
     level   = -1;
     editing = false;
+    name_shown = false;
     lcd_clear();
 }
 
@@ -309,6 +327,13 @@ static void draw_status(void)
 {
     const gnss_status_t* g = gnss_status();
     char                 r0[24] = "", r1[24] = "", t[16];
+
+    if (name_shown && (int32_t)(name_until_ms - system_ms()) > 0) {
+        lcd_print(0, 0, screen_names[screen], LCD_COLS);
+        lcd_print(0, 1, "", LCD_COLS);
+        return;
+    }
+    name_shown = false;
 
     switch (screen) {
         case SCR_TIME:
@@ -690,6 +715,12 @@ void ui_external_change(void)
     last_draw_ms = 0; // redraw now
 }
 
+static void show_name(void)
+{
+    name_shown    = true;
+    name_until_ms = system_ms() + NAME_MS;
+}
+
 static void handle_input(void)
 {
     const int            d = input_rotation();
@@ -699,12 +730,19 @@ static void handle_input(void)
     }
     last_draw_ms = 0; // redraw now
 
+    const int before = level < 0 ? screen : -1;
     if (b == INPUT_LONG) {
         leave_to_main_screen();
+        if (before >= 0 && before != screen) {
+            show_name();
+        }
         return;
     }
     if (level < 0) {
         if (d) step_screen(d);
+        if (screen != before) {
+            show_name(); // another screen, not just another page of the same one
+        }
         if (b == INPUT_CLICK) {
             level = 0;
             menu_pos = 0;

@@ -48,7 +48,7 @@ used: `doc/operation.md`. In short:
 3. Without a stored calibration: calibration (state "Cal" + stage C/W/F +
    minutes; typically 7–15 min with a warm OCXO; the warm-up gate waits
    for a drift below 1 ppb/min, up to 60 min, so a cold OCXO takes longer).
-   Errors are shown on the calibration screen as `E<n>`
+   Errors are shown on the `Cal` screen as `E<n>`
    (1 no PPS, 2 no response, 3 out of range, 4 no convergence,
    5 warm-up timeout, 6 noisy, 7 EFC not settling, 8 PPS jumping); it
    then retries. Measurement windows in which the PPS jumps are measured
@@ -68,28 +68,30 @@ used: `doc/operation.md`. In short:
 
 ### Display and controls
 
-Turn to switch status screens. Some screens are compact expert screens
+Turn to switch status screens; the new screen shows its name (first
+column) for 1 s, then its values. The order is listed under "Status
+screens" in `doc/operation.md`. Some screens are compact expert screens
 with one-letter keys; the table explains every field (examples in the
 8x2 layout, top row / bottom row):
 
 | Screen | Example | Meaning |
 |---|---|---|
-| Time | `10:42:07` / `L  -0.4n` | Time of day (UTC + offset); state and time error |
-| Date | `26-12-11` / `L  -0.4n` | Date in the selected format (default `yy-mm-dd`); state and time error |
-| Lock | `L 2h03m` / `Unlck  0` | Time locked (`L`) or in holdover (`H`), or `Unlocked`; `Unlck`: how often the lock was lost since start-up (not lost PPS, see `M`) |
-| Frequency | `f ppb` / `-1.234` | Free-running OCXO offset at the calibrated PWM value, always signed; with manual EFC the measured offset at the PWM set (`-` until measured) |
-| EFC | `EFC PWM` / `50012` | Current EFC PWM value (0..65535); suffix `HI`/`LO`: the loop hit the upper/lower end of the PWM range since it last locked (see "EFC range"), `M`: set by hand |
-| Phase | `x-0.4n` / `T300s` | Time error; current loop time constant tau |
-| qErr | `q-10.5ns` / `S-1 T` | Last u-blox qErr; `S` sign in use (`S+0` none), `?` pairing alarm, `T` timing firmware; see the qErr section |
-| GPS | `Sat34/49` / `Q1 H0.92` | Satellites used / in view (`S45/120` above 99); fix quality (GGA); HDOP |
-| Constellations, signals | `G 9/12`, `G L1  11` | See below |
-| Diagnostics | `O3 R0` / `E7 M2` | `O` PPS samples rejected as outliers, `R` timebase resynchronisations, `E` NMEA framing/checksum errors, `M` seconds without PPS (all since start-up) |
-| Latitude, longitude | `Lat` / `49.5973` | Degrees, 4 decimals (about 10 m; 3 west of -100 deg to fit 8 characters), negative south/west, `-` without fix |
-| Locator | `Locator` / `JN59NO` | Maidenhead locator |
-| Altitude | `Alt m` / `312.1` | Altitude above mean sea level (GGA) |
-| Calibration | `K1.52p` / `S20s E0` | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` last calibration error (0 none, codes under Operation); `No cal` without a calibration; the same values are in sentence 97 |
-| Version | `v1.0-dev` / `Up 2h03m` | Firmware version; uptime |
-| Unit ID | `Unit ID` / `3A7F21C4` | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
+| `Time` | `10:42:07` / `L  -0.4n` | Time of day (UTC + offset); state and time error |
+| `Date` | `26-12-11` / `L  -0.4n` | Date in the selected format (default `yy-mm-dd`); state and time error |
+| `Lock` | `L 2h03m` / `Unlck  0` | Time locked (`L`) or in holdover (`H`), or `Unlocked`; `Unlck`: how often the lock was lost since start-up (not lost PPS, see `M`) |
+| `Freq` | `f ppb` / `-1.234` | Free-running OCXO offset at the calibrated PWM value, always signed; with manual EFC the measured offset at the PWM set (`-` until measured) |
+| `EFC` | `EFC PWM` / `50012` | Current EFC PWM value (0..65535); suffix `HI`/`LO`: the loop hit the upper/lower end of the PWM range since it last locked (see "EFC range"), `M`: set by hand |
+| `Phase` | `x-0.4n` / `T300s` | Time error; current loop time constant tau |
+| `qErr` | `q-10.5ns` / `S-1 T` | Last u-blox qErr; `S` sign in use (`S+0` none), `?` pairing alarm, `T` timing firmware; see the qErr section |
+| `GPS` | `Sat34/49` / `Q1 H0.92` | Satellites used / in view (`S45/120` above 99); fix quality (GGA); HDOP |
+| `Systems`, `Signals` | `G 9/12`, `G L1  11` | See below |
+| `Diag` | `O3 R0` / `E7 M2` | `O` PPS samples rejected as outliers, `R` timebase resynchronisations, `E` NMEA framing/checksum errors, `M` seconds without PPS (all since start-up) |
+| `Lat`, `Lon` | `Lat` / `49.5973` | Degrees, 4 decimals (about 10 m; 3 west of -100 deg to fit 8 characters), negative south/west, `-` without fix |
+| `Locator` | `Locator` / `JN59NO` | Maidenhead locator |
+| `Alt` | `Alt m` / `312.1` | Altitude above mean sea level (GGA) |
+| `Cal` | `K1.52p` / `S20s E0` | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` last calibration error (0 none, codes under Operation); `No cal` without a calibration; the same values are in sentence 97 |
+| `Version` | `v1.0-dev` / `Up 2h03m` | Firmware version; uptime |
+| `Unit ID` | `Unit ID` / `3A7F21C4` | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
 
 State letters in the bottom row of time and date: `A` acquire, `T`
 tracking, `L` locked, `M` manual EFC (each with the time error), `H`
@@ -521,7 +523,7 @@ opened:
 - Menu "EFC" (only with Loop = Manual): set the PWM by turning, 16 steps
   per detent, 1024 when turned quickly. It takes effect at once; a long
   press discards the change.
-- Frequency screen and `F` in sentence 91: the measured offset of the OCXO
+- `Freq` screen and `F` in sentence 91: the measured offset of the OCXO
   at the PWM set, from a straight-line fit through the phase. After each
   PWM change the firmware waits for the EFC filter to settle (the settling
   time from the calibration, at least 10 s) and shows a value after 30 s
@@ -677,7 +679,7 @@ M8T-class receivers) and reports, in UBX-TIM-TP, the quantisation error
   correcting, or when a shifted pairing fits better (`QA` counts those
   windows; a rising count means pairing by time does not work with this
   receiver/baud rate). `QS=0`/`S+0` means no correction.
-- Display (qErr screen): `q<ns>` last qErr; `S+1`/`S-1`/`S+0` sign in use,
+- Display (`qErr` screen): `q<ns>` last qErr; `S+1`/`S-1`/`S+0` sign in use,
   `?` pairing alarm in the last window, `T` timing firmware (MON-VER
   `FWVER=TIM`); `no TP` without TIM-TP messages.
 
@@ -947,7 +949,7 @@ changed or other firmware is run:
    tick, so the width is exact; other widths with `PPS out`); PA9 PWM ~1.07 kHz
    (1.53 kHz in the 100 MHz build), swinging 0–5 V (open-drain with the
    board's pull-up).
-3. With GPS: "GPS ok" after the fix, then "Cal C..." – watch the PWM screen
+3. With GPS: "GPS ok" after the fix, then "Cal C..." – watch the `EFC` screen
    change during calibration.
 4. Compare PPS out with the GPS PPS (PA8) once locked; set "PPS ofs" to
    remove the constant offset (negative if PPS out is late, see "PPS
