@@ -356,7 +356,8 @@ so a script waits for each reply before sending the next line.
 checksum and prints the reply (`--baud` sets the rate of the host port,
 default 9600; `--baud auto` tries the rates of the receiver search until
 the unit answers); `--cmd RECAL --yes` confirms with the
-token at once. `--sweep` runs an EFC sweep while logging (see
+token at once. `--list-commands` lists the commands and the keys and
+values of `SET`; a `SET` the firmware would refuse is not sent. `--sweep` runs an EFC sweep while logging (see
 `doc/characterisation.md`). `--save-settings unit.txt` writes all
 settings to a text file (`KEY=VALUE` as in sentence 99, with unit,
 firmware and time as comments, without the calibration);

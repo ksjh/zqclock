@@ -49,11 +49,11 @@ from the settled F at each PWM value, and the drift and Allan deviation of
 the free-running OCXO from X over long stretches at one PWM value. See
 doc/characterisation.md for the procedure.
 
---cmd sends one command ($ZQCMD, see doc/firmware.md) and prints the reply:
-LOOP,MANUAL / LOOP,AUTO / EFC,<0..65535> / RECAL / RESET / SET,<key>,<value>
-(keys and values as in sentence 99, e.g. SET,TM,600). RECAL and RESET
-are answered with a token; with --yes the script confirms with it at once.
-The exit status is 0 if the command was carried out.
+--cmd sends one command ($ZQCMD, see doc/firmware.md) and prints the reply;
+--list-commands lists the commands and the keys and values of SET (e.g.
+SET,TM,600). A SET the firmware would refuse is refused before sending.
+RECAL and RESET are answered with a token; with --yes the script confirms
+with it at once. The exit status is 0 if the command was carried out.
 
 --baud is the rate of the unit's host port, which runs at the receiver's
 rate (default 9600). --baud auto finds it: the script sends the
@@ -97,6 +97,7 @@ end <name>-report.txt (the evaluation). --sweep none skips the sweep,
 --hold 0 / --run 0 the other stages.
 
 Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600|auto] [--query] [-o status.csv]
+       zqclock_log.py --list-commands
        zqclock_log.py /dev/ttyUSB0 --cmd LOOP,MANUAL
        zqclock_log.py /dev/ttyUSB0 --cmd RECAL --yes
        zqclock_log.py /dev/ttyUSB0 --cmd SET,PF,IRIGH
@@ -116,9 +117,13 @@ Requires pyserial for logging (not for --selftest).
 import argparse
 import csv
 import datetime
+import os
 import re
 import sys
 from functools import reduce
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from zqclock_flash_settings import SETTING_HELP, SETTING_KEYS, check_setting  # noqa: E402
 
 SIGNATURE = "ksjh/zqclock"
 SUPPORTED_PROTO = 1
@@ -223,6 +228,30 @@ def exchange(port, text: str, timeout_s: float = 3.0):
         if parsed and parsed[0] == 98 and parsed[1].get("CMD") == word[:8]:
             return parsed[1]
     return None
+
+
+def command_list() -> str:
+    """The commands of --cmd, with the keys and values of SET."""
+    lines = ["Commands for --cmd ($ZQCMD, see doc/firmware.md), answered with sentence 98:",
+             "  LOOP,MANUAL | LOOP,AUTO  open or close the loop (not saved)",
+             "  EFC,<0..65535>           EFC PWM, only with the loop open (not saved)",
+             "  RECAL                    new calibration (confirm: --yes)",
+             "  RESET                    factory reset, calibration included (confirm: --yes)",
+             "  CAL,...                  store a calibration: use --load-calibration",
+             "  SET,<key>,<value>        one setting, saved; values as sentence 99 reports them:"]
+    for key in SETTING_KEYS:
+        what, values = SETTING_HELP[key]
+        lines.append("    %-3s %-29s %s" % (key, what, values))
+    return "\n".join(lines)
+
+
+def check_command(text: str):
+    """Raises ValueError for a SET the firmware would refuse."""
+    f = text.split(",")
+    if f[0].upper() == "SET":
+        if len(f) != 3:
+            raise ValueError("SET needs a key and a value: SET,<key>,<value>")
+        check_setting(f[1], f[2])
 
 
 def run_command(port, text: str, yes: bool, timeout_s: float = 3.0) -> int:
@@ -979,7 +1008,7 @@ def selftest() -> int:
           and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode()
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
     print("selftest", "OK" if ok else "FAILED", records)
-    return ((0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_baud() | selftest_sweep() | selftest_settings()
+    return ((0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_list() | selftest_baud() | selftest_sweep() | selftest_settings()
             | selftest_calibration() | selftest_plan())
 
 
@@ -1011,6 +1040,27 @@ class FakePort:
 
     def readline(self):
         return self.out.pop(0) if self.out else b""
+
+
+def selftest_list() -> int:
+    text = command_list()
+    checks = {
+        "every key listed": all(("\n    %s " % k) in text for k in SETTING_KEYS),
+        "SET checked": all(_refused(c) == bad for c, bad in (("SET,TM,600", False), ("SET,TM,500", True),
+                                                            ("SET,XX,1", True), ("SET,TM", True),
+                                                            ("LOOP,MANUAL", False), ("SET,PO,-0.5", False))),
+    }
+    bad = [k for k, v in checks.items() if not v]
+    print("selftest list", "OK" if not bad else "FAILED: %s" % bad)
+    return 1 if bad else 0
+
+
+def _refused(cmd) -> bool:
+    try:
+        check_command(cmd)
+        return False
+    except ValueError:
+        return True
 
 
 def selftest_command() -> int:
@@ -1478,6 +1528,7 @@ def main() -> int:
     ap.add_argument("-o", "--output", default="-", help="CSV file (default: stdout)")
     ap.add_argument("--evaluate", nargs="+", metavar="CSV", help="evaluate logged CSV files")
     ap.add_argument("--cmd", metavar="COMMAND", help='send a command, e.g. "LOOP,MANUAL", and print the reply')
+    ap.add_argument("--list-commands", action="store_true", help="list the commands for --cmd and the settings")
     ap.add_argument("--yes", action="store_true", help="confirm RECAL/RESET at once")
     ap.add_argument("--save-settings", metavar="FILE", help="write the unit's settings to FILE")
     ap.add_argument("--load-settings", metavar="FILE", help="set the unit's settings from FILE")
@@ -1498,6 +1549,15 @@ def main() -> int:
     args = ap.parse_args()
     if args.selftest:
         return selftest()
+    if args.list_commands:
+        print(command_list())
+        return 0
+    if args.cmd:
+        try:
+            check_command(args.cmd)
+        except ValueError as e:
+            print("--cmd %s: %s\n\n%s" % (args.cmd, e, command_list()), file=sys.stderr)
+            return 2
     if args.evaluate:
         return evaluate(args.evaluate)
     if not args.port:
@@ -1579,7 +1639,9 @@ def main() -> int:
     if args.load_settings:
         try:
             with open(args.load_settings) as f:
-                parse_settings(f.read())  # check the file before touching the unit
+                # check the file before touching the unit
+                for key, value in parse_settings(f.read()).items():
+                    check_setting(key, value)
         except (OSError, ValueError) as e:
             ap.error("--load-settings: %s" % e)
         with open_port(0.5) as port:

@@ -3,11 +3,12 @@
 
 Nothing here names a documentation file: the files are found with
 `git ls-files`, and the facts come from the code, by running two programs
-of the host test build:
+of the host test build and the logger:
 
   doc_facts               status sentence keys per text id, system clock
   ui_preview --menu-items menu item labels
   ui_preview --screen-names status screen names
+  tools/zqclock_log.py --list-commands  the keys of SET
 
 Checks:
   1. Every $ZQTXT example sentence in a Markdown file has a valid checksum,
@@ -26,6 +27,8 @@ Checks:
   5. Every menu label appears in backticks in at least one Markdown file.
   6. Some Markdown file lists all status screen names in turning order,
      each in backticks, separated by ", " (the one list of screen names).
+  7. tools/zqclock_log.py --list-commands lists exactly the keys of
+     sentence 99 under SET.
 
 Usage: tools/check_docs.py [build-test directory, default build-test]
 Exit status 0 if everything matches, 1 otherwise (problems are listed).
@@ -209,6 +212,11 @@ def main():
     for label in menu:
         if f"`{label}`" not in markdown:
             problem("menu", f"label `{label}` does not appear in backticks in any Markdown file")
+    listed = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "zqclock_log.py"), "--list-commands"],
+                            capture_output=True, text=True, check=True).stdout
+    set_keys = set(re.findall(r"^    ([A-Z]{2}) ", listed, re.M))
+    if set_keys != keys[99]:
+        problem("tools/zqclock_log.py --list-commands", f"SET keys {sorted(set_keys)}, sentence 99 has {sorted(keys[99])}")
     screen_list = ", ".join(f"`{name}`" for name in screens)
     if screen_list not in " ".join(markdown.split()):
         problem("screens", f"no Markdown file lists the screen names in order: {screen_list}")

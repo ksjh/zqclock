@@ -329,6 +329,30 @@ def apply_calibration(rec, cal):
     rec.update(k_ppt_e3=k, pwm0=z, cal_settle_s=kt, cal_valid=1)
 
 
+# What each user setting is and which values the firmware takes (SET over the host
+# port, the keys of sentence 99); zqclock_log.py --list-commands prints it
+SETTING_HELP = {
+    "UO": ("UTC offset, h", "-14 to 14"),
+    "DF": ("date format", " ".join(DATE_NAMES)),
+    "CT": ("contrast, %", "0 to 100"),
+    "PO": ("PPS offset, ns", "-99999.9 to 99999.9, at most one decimal"),
+    "PF": ("PPS output", "10 100 200 500 (ms pulse) or IRIGH"),
+    "TM": ("Tau max, s", " ".join(map(str, TAU_VALUES))),
+    "GB": ("GPS baud rate", " ".join(map(str, BAUD_VALUES))),
+    "SO": ("status output", "1 0"),
+    "QM": ("qErr correction", "AUTO OFF"),
+    "RM": ("reference", "GNSS PPS"),
+    "GT": ("own commands to the receiver", "AUTO LISTEN"),
+}
+
+
+def check_setting(key, value):
+    """Raises ValueError unless the firmware accepts SET,<key>,<value>."""
+    if key not in SETTING_KEYS:
+        raise ValueError("unknown setting %s (known: %s)" % (key, " ".join(SETTING_KEYS)))
+    apply_setting(defaults(), key, value)
+
+
 def apply_setting(rec, key, value):
     """Sets one user setting from its sentence-99 text, as settings_set; raises ValueError."""
     bad = ValueError("%s=%s is not a value the firmware accepts" % (key, value))
@@ -492,6 +516,14 @@ def selftest():
         "UO 15": (fw, cal, {"UO": "15"}), "firmware too large": (fw + b"\0" * SETTINGS_OFFSET, cal, None),
         "not a .bin": (b"\x7fELF" + fw, cal, None),
     }
+    checks["help for every key"] = sorted(SETTING_HELP) == sorted(SETTING_KEYS)
+    for key, value, ok in (("TM", "600", True), ("TM", "500", False), ("XX", "1", False), ("PO", "-0.5", True),
+                           ("DF", "yy-mm-dd", True), ("GT", "listen", False)):
+        try:
+            check_setting(key, value)
+            checks["check %s=%s" % (key, value)] = ok
+        except ValueError:
+            checks["check %s=%s" % (key, value)] = not ok
     for what, args in refused.items():
         try:
             make_image(*args)
