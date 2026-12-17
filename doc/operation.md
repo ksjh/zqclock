@@ -243,6 +243,24 @@ locks within minutes instead of calibrating first. Conversely, a Bluepill
 moved to another board brings the calibration of its old board along:
 load that board's file, or `Recal`.
 
+Without the host port, the same works with an ST-Link. Read the settings
+pages before taking the Bluepill out, take the calibration out of them,
+and flash the new Bluepill with an image that already holds it:
+
+```sh
+st-flash read settings.bin 0x0800F800 2048
+python3 tools/zqclock_flash_settings.py --extract-calibration settings.bin -o board-a.cal
+python3 tools/zqclock_flash_settings.py --image zqclock.bin --calibration board-a.cal \
+    --settings board-a.txt -o zqclock-board-a.bin
+st-flash write zqclock-board-a.bin 0x8000000
+```
+
+`--settings` is optional (a file of `--save-settings`; without it the
+defaults); `--seq N` takes an older record than the one in use, e.g. the
+last one before a bad calibration. The image covers both settings pages,
+so flashing it replaces whatever the Bluepill had stored; flash the
+normal `zqclock.bin` to keep the stored settings.
+
 The files only work with zqclock, and the calibration only with a
 version that reports the same calibration format (`KF` in the file and
 in sentence 97); the logger refuses another one. Other firmware such as

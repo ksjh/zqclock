@@ -1,0 +1,5 @@
+# Calibration for the test settings_image (test/settings_record.c)
+KF=1
+K=-25.661
+Z=34898
+KT=40

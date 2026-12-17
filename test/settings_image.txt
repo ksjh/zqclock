@@ -1,0 +1,12 @@
+# Settings for the test settings_image (test/settings_record.c): every key, values unlike the defaults
+UO=-5
+DF=yyyymmdd
+CT=65
+PO=-452.6
+PF=IRIGH
+TM=1200
+GB=115200
+SO=0
+QM=OFF
+RM=PPS
+GT=LISTEN

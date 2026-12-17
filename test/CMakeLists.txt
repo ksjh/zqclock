@@ -64,6 +64,13 @@ if(Python3_FOUND)
     add_test(NAME settings_dump
              COMMAND sh -c "$<TARGET_FILE:settings_fixture> dump.bin expected.txt && ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/../tools/zqclock_flash_settings.py --brief dump.bin > got.txt && diff expected.txt got.txt"
              WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+    # The record of an image (--image) against the firmware's parsing and settings_encode
+    add_executable(settings_record settings_record.c ${CORE_DIR}/settings.c ${CORE_DIR}/calibration.c ${CORE_DIR}/linfit.c)
+    target_include_directories(settings_record PRIVATE ${CORE_DIR}/..)
+    set(IMG_SRC ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME settings_image
+             COMMAND sh -c "$<TARGET_FILE:settings_record> ${IMG_SRC}/settings_image.cal ${IMG_SRC}/settings_image.txt record.bin && ${Python3_EXECUTABLE} -c \"import struct,sys; sys.stdout.buffer.write(struct.pack('<II',0x20005000,0x08000101)+bytes(1000))\" > fw.bin && ${Python3_EXECUTABLE} ${IMG_SRC}/../tools/zqclock_flash_settings.py --image fw.bin --calibration ${IMG_SRC}/settings_image.cal --settings ${IMG_SRC}/settings_image.txt -o image.bin > /dev/null && dd if=image.bin of=got_record.bin bs=1 skip=63488 count=48 2> /dev/null && cmp record.bin got_record.bin"
+             WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
 endif()
 
 add_core_test(status ${CORE_DIR}/status_nmea.c ${CORE_DIR}/host_filter.c ${CORE_DIR}/nmea.c ${CORE_DIR}/fmt.c ${CORE_DIR}/settings.c)

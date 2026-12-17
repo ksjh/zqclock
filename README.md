@@ -39,7 +39,8 @@ which the firmware uses for its own status sentences.
 - **Settings in flash** (`tools/zqclock_flash_settings.py`): lists every
   settings record in a dump of the two settings pages, with what changed
   from one save to the next and which record is in use; no host port
-  needed, an ST-Link is enough.
+  needed, an ST-Link is enough. It also takes the calibration out of a
+  record as a file, and builds a flash image with a calibration stored.
 - **Commands on the host port** (`$ZQCMD`): every setting, loop
   open/closed, EFC value, recalibration, storing a calibration and factory
   reset (the last three with confirmation).
@@ -122,6 +123,11 @@ see what is stored, read the two pages and list them:
 st-flash read settings.bin 0x0800F800 2048
 python3 tools/zqclock_flash_settings.py settings.bin
 ```
+
+The same tool writes the calibration of a record as a file for
+`zqclock_log.py --load-calibration`, and builds a flash image with a
+calibration already stored, for a unit without a host port connection
+(see "Changing the Bluepill" in `doc/operation.md`).
 
 On first start the firmware waits for a GPS fix and then calibrates the
 OCXO (about 7 min with a warm OCXO; with a cold one about an hour in the
