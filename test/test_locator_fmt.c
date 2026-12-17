@@ -39,7 +39,8 @@ int main(void) {
 
   check_fixed(617, 1, "61.7");
   check_fixed(-34, 1, "-3.4");
-  check_fixed(-5, 1, "-0.5"); // old floor()-based code printed "-1.5" here
+  // old floor()-based code printed "-1.5" here
+  check_fixed(-5, 1, "-0.5");
   check_fixed(5, 1, "0.5");
   check_fixed(495853908, 7, "49.5853908");
   check_fixed(-65056200, 7, "-6.5056200");
@@ -50,9 +51,11 @@ int main(void) {
   check_deg_min(495853908, 16, "4935.12345");
   check_deg_min(-65056200, 16, "630.33720");
   check_deg_min(110423868, 16, "1102.54321");
-  check_deg_min(495853908, 9, "4935.123"); // 8 characters on the display
+  // 8 characters on the display
+  check_deg_min(495853908, 9, "4935.123");
   check_deg_min(1799999999, 16, "17959.99999");
-  check_deg_min(9999999, 16, "059.99999"); // largest fraction stays below 60'
+  // largest fraction stays below 60'
+  check_deg_min(9999999, 16, "059.99999");
   check_deg_min(0, 16, "000.00000");
 
   return TEST_RESULT();

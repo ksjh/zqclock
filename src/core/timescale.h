@@ -85,9 +85,8 @@ void ts_tracker_step(ts_tracker_t *t, int64_t step_ticks);
  * driver waits until TIM3 has passed TS_ARM_MIN before loading `compare`,
  * so the match happens in the following period.
  */
-#define TS_ARM_MIN                                                             \
-  4096 // ticks, 58 us: more than the worst interrupt latency outside flash
-       // writes
+// ticks, 58 us: more than the worst interrupt latency outside flash writes
+#define TS_ARM_MIN 4096
 
 typedef struct {
   uint16_t wrap;

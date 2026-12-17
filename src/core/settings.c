@@ -4,14 +4,16 @@
 
 #include <string.h>
 
-#define MAGIC 0x4F445347u // "GSDO" little endian
+// "GSDO" little endian
+#define MAGIC 0x4F445347u
 
 void settings_defaults(settings_t *s) {
   memset(s, 0, sizeof(*s));
   s->cal_valid = 0;
   s->pwm0 = 32768;
   s->utc_offset_h = 0;
-  s->date_format = 4; // yy-mm-dd: year first, unlike any national format
+  // yy-mm-dd: year first, unlike any national format
+  s->date_format = 4;
   s->contrast = 80;
   s->pps_offset_ps = 0;
   s->gps_baud = 9600;
@@ -37,8 +39,9 @@ uint16_t settings_pps_width_ms(uint8_t pps_format) {
     return 200;
   case PPS_FORMAT_500MS:
     return 500;
+  // 100 ms, and IRIG-H outside the code
   default:
-    return 100; // 100 ms, and IRIG-H outside the code
+    return 100;
   }
 }
 
@@ -59,7 +62,8 @@ static bool text_int(const char *t, int32_t lo, int32_t hi, int32_t *v) {
   for (; *t; t++) {
     if (*t < '0' || *t > '9')
       return false;
-    x = x * 10 + (*t - '0'); // at most 7 digits: no overflow
+    // at most 7 digits: no overflow
+    x = x * 10 + (*t - '0');
   }
   if (neg)
     x = -x;
@@ -86,12 +90,14 @@ settings_set_t settings_set(settings_t *s, const char *key, const char *value) {
     return SETTINGS_SET_KEY;
   int32_t v = 0;
   switch (k) {
-  case 0: // UO: UTC offset h
+  // UO: UTC offset h
+  case 0:
     if (!text_int(value, -14, 14, &v))
       return SETTINGS_SET_VALUE;
     s->utc_offset_h = (int8_t)v;
     break;
-  case 1: { // DF: date format by name
+  // DF: date format by name
+  case 1: {
     int i = 0;
     while (i < 6 && strcmp(value, settings_date_name((uint8_t)i)) != 0)
       i++;
@@ -100,12 +106,14 @@ settings_set_t settings_set(settings_t *s, const char *key, const char *value) {
     s->date_format = (uint8_t)i;
     break;
   }
-  case 2: // CT: contrast %
+  // CT: contrast %
+  case 2:
     if (!text_int(value, 0, 100, &v))
       return SETTINGS_SET_VALUE;
     s->contrast = (uint8_t)v;
     break;
-  case 3: { // PO: PPS offset ns with up to one decimal, e.g. "-452.6"
+  // PO: PPS offset ns with up to one decimal, e.g. "-452.6"
+  case 3: {
     const char *dot = strchr(value, '.');
     char whole[10];
     int32_t tenth = 0;
@@ -133,16 +141,18 @@ settings_set_t settings_set(settings_t *s, const char *key, const char *value) {
     s->pps_offset_ps = ps;
     break;
   }
-  case 4: { // PF: pulse width in ms or IRIGH
-    static const char *const names[] = {"100", "IRIGH", "10", "200",
-                                        "500"}; // by PPS_FORMAT_* code
+  // PF: pulse width in ms or IRIGH
+  case 4: {
+    // by PPS_FORMAT_* code
+    static const char *const names[] = {"100", "IRIGH", "10", "200", "500"};
     const int i = text_index(value, names, 5);
     if (i < 0)
       return SETTINGS_SET_VALUE;
     s->pps_format = (uint8_t)i;
     break;
   }
-  case 5: { // TM: Tau max s, a menu value
+  // TM: Tau max s, a menu value
+  case 5: {
     int i = 0;
     while (i < 7 &&
            !(text_int(value, 0, 9999, &v) && v == settings_tau_values[i]))
@@ -152,7 +162,8 @@ settings_set_t settings_set(settings_t *s, const char *key, const char *value) {
     s->tau_max_s = settings_tau_values[i];
     break;
   }
-  case 6: { // GB: GPS baud, a menu value
+  // GB: GPS baud, a menu value
+  case 6: {
     int i = 0;
     while (i < (int)BAUD_COUNT && !(text_int(value, 0, 999999, &v) &&
                                     (uint32_t)v == settings_baud_values[i]))
@@ -162,7 +173,8 @@ settings_set_t settings_set(settings_t *s, const char *key, const char *value) {
     s->gps_baud = settings_baud_values[i];
     break;
   }
-  case 7: { // SO: status output
+  // SO: status output
+  case 7: {
     static const char *const names[] = {"0", "1"};
     const int i = text_index(value, names, 2);
     if (i < 0)
@@ -170,7 +182,8 @@ settings_set_t settings_set(settings_t *s, const char *key, const char *value) {
     s->status_output = (uint8_t)i;
     break;
   }
-  case 8: { // QM: qErr mode, by QERR_MODE_* code
+  // QM: qErr mode, by QERR_MODE_* code
+  case 8: {
     static const char *const names[] = {"AUTO", "OFF"};
     const int i = text_index(value, names, 2);
     if (i < 0)
@@ -178,7 +191,8 @@ settings_set_t settings_set(settings_t *s, const char *key, const char *value) {
     s->qerr_mode = (uint8_t)i;
     break;
   }
-  case 9: { // RM: reference, by REF_* code
+  // RM: reference, by REF_* code
+  case 9: {
     static const char *const names[] = {"GNSS", "PPS"};
     const int i = text_index(value, names, 2);
     if (i < 0)
@@ -186,7 +200,8 @@ settings_set_t settings_set(settings_t *s, const char *key, const char *value) {
     s->ref_mode = (uint8_t)i;
     break;
   }
-  default: { // GT: own commands to the receiver, by GNSS_TX_* code
+  // GT: own commands to the receiver, by GNSS_TX_* code
+  default: {
     static const char *const names[] = {"AUTO", "LISTEN"};
     const int i = text_index(value, names, 2);
     if (i < 0)
@@ -316,10 +331,12 @@ settings_loc_t settings_load(const uint8_t *const pages[2], uint32_t page_size,
     for (uint32_t i = 0; i < slots; i++) {
       const uint8_t *r = pages[p] + i * SETTINGS_RECORD_SIZE;
       if (slot_erased(r)) {
-        break; // records are appended, nothing follows
+        // records are appended, nothing follows
+        break;
       }
       if (!record_valid(r)) {
-        continue; // interrupted write: skip
+        // interrupted write: skip
+        continue;
       }
       const uint32_t seq = get32(r + 4);
       // Wrap-safe "newer than"

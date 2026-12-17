@@ -58,8 +58,10 @@
 #include <stdint.h>
 
 #define STATUS_PROTO 1
-#define STATUS_TEXT_MAX 61     // NMEA 0183 TXT limit
-#define STATUS_SENTENCE_MAX 83 // 82 characters + NUL
+// NMEA 0183 TXT limit
+#define STATUS_TEXT_MAX 61
+// 82 characters + NUL
+#define STATUS_SENTENCE_MAX 83
 
 #define STATUS_ID_TEXT_ID 90
 #define STATUS_MAIN_TEXT_ID 91

@@ -13,8 +13,8 @@ static bool wait_done(void) {
   while (FLASH->SR & FLASH_SR_BSY) {
   }
   const uint32_t sr = FLASH->SR;
-  FLASH->SR =
-      FLASH_SR_EOP | FLASH_SR_PGERR | FLASH_SR_WRPRTERR; // write 1 to clear
+  // write 1 to clear
+  FLASH->SR = FLASH_SR_EOP | FLASH_SR_PGERR | FLASH_SR_WRPRTERR;
   return !(sr & (FLASH_SR_PGERR | FLASH_SR_WRPRTERR));
 }
 

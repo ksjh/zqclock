@@ -24,18 +24,19 @@ void calib_default_config(calib_config_t *cfg) {
   cfg->fine_tau_max_s = 120;
   cfg->coarse_initial_step = 4096;
   cfg->coarse_max_iter = 8;
-  cfg->consistency_ratio =
-      20; // |y1 - y3| <= D/20 with D = 2 * fine_step, i.e. fine_step/10
-  cfg->settle_ratio = 20; // E <= fine_step/20
+  // |y1 - y3| <= D/20 with D = 2 * fine_step, i.e. fine_step/10
+  cfg->consistency_ratio = 20;
+  // E <= fine_step/20
+  cfg->settle_ratio = 20;
   cfg->max_missing_s = 10;
   cfg->max_jumps = 10;
-  cfg->jump_ps =
-      500 * PS_PER_NS; // 7 sigma of the second difference with 30 ns PPS noise
+  // 7 sigma of the second difference with 30 ns PPS noise
+  cfg->jump_ps = 500 * PS_PER_NS;
   cfg->coarse_ok_ppt = 100 * PPT_PER_PPB;
-  cfg->coarse_min_dy_ppt =
-      50 *
-      PPT_PER_PPB; // coarse K to ~13 % with 8 s windows and 30 ns PPS noise
-  cfg->drift_max_ppt = 1 * PPT_PER_PPB; // per drift window (60 s)
+  // coarse K to ~13 % with 8 s windows and 30 ns PPS noise
+  cfg->coarse_min_dy_ppt = 50 * PPT_PER_PPB;
+  // per drift window (60 s)
+  cfg->drift_max_ppt = 1 * PPT_PER_PPB;
   cfg->fine_step_ppt = 40 * PPT_PER_PPB;
   cfg->warmup_timeout_s = 3600;
   cfg->coarse_only = false;
@@ -127,7 +128,8 @@ static window_status_t window_update(calib_t *c, bool pps_valid,
     linfit_add(&c->half[2u * c->window_s >= c->tau], c->window_s, phase_ps);
     c->window_valid++;
   } else {
-    c->prev_n = 0; // the second difference needs consecutive seconds
+    // the second difference needs consecutive seconds
+    c->prev_n = 0;
   }
   if (++c->window_s < c->tau) {
     return WIN_BUSY;
@@ -220,7 +222,8 @@ static calib_status_t coarse_point_b(calib_t *c, int32_t y) {
     c->drift_has_prev = false;
     c->drift_ok = 0;
     c->warmup_s = 0;
-    begin_window(c, c->pwm0, 0, c->cfg.drift_tau_s); // already settled at pb
+    // already settled at pb
+    begin_window(c, c->pwm0, 0, c->cfg.drift_tau_s);
     c->state = ST_WARMUP;
     return CALIB_RUNNING;
   }
@@ -287,8 +290,8 @@ static calib_status_t warmup_window(calib_t *c, int32_t y) {
 
 static calib_status_t fine_evaluate(calib_t *c) {
   const int64_t y1 = c->y[0], y2 = c->y[1], y3 = c->y[2];
-  const int64_t d2 =
-      y1 + y3 - 2 * y2; // 2 * ((y1 + y3)/2 - y2), linear drift cancels
+  // 2 * ((y1 + y3)/2 - y2), linear drift cancels
+  const int64_t d2 = y1 + y3 - 2 * y2;
   const int64_t k = div_round(d2 * E3, 4 * (int64_t)c->delta);
 
   // Settling statistic E (ppt per step D): half differences weighted by the
@@ -349,7 +352,8 @@ void calib_start(calib_t *c, const calib_config_t *cfg, uint16_t start_pwm) {
   c->cfg = *cfg;
   c->pa = clamp_pwm(cfg, start_pwm);
   c->step = cfg->coarse_initial_step;
-  c->d2_mean = cfg->jump_ps / 10; // until measured: the fixed threshold
+  // until measured: the fixed threshold
+  c->d2_mean = cfg->jump_ps / 10;
   c->state = ST_COARSE_A;
   // The OCXO may have run at a different value before: settle first
   begin_window(c, c->pa, cfg->settle_s, cfg->coarse_tau_s);
@@ -400,7 +404,8 @@ calib_status_t calib_update(calib_t *c, bool pps_valid, int64_t phase_ps) {
     c->half_diff_fine[2] = c->half_diff;
     return fine_evaluate(c);
   default:
-    return fail(c, CALIB_ERR_NONE); // unreachable
+    // unreachable
+    return fail(c, CALIB_ERR_NONE);
   }
 }
 

@@ -258,15 +258,16 @@ int main(void) {
       const calib_result_t *r = calib_result(&c);
       CHECK(fabs(r->k_ppt_e3 * 1e-15 / ocxo_sim_slope(&p, r->pwm0) - 1) < 0.2);
       CHECK(fabs(ocxo_sim_offset(&sim, r->pwm0)) < 20e-9);
-      CHECK(calib_plausible(&cfg, r->k_ppt_e3, r->pwm0,
-                            r->settle_s)); // also the coarse-only result
+      // also the coarse-only result
+      CHECK(calib_plausible(&cfg, r->k_ppt_e3, r->pwm0, r->settle_s));
     }
   }
 
   // calib_plausible(): the settling times the fine stage can end with
   {
     calib_config_t cfg;
-    calib_default_config(&cfg); // 20 .. 160 s
+    // 20 .. 160 s
+    calib_default_config(&cfg);
     CHECK(calib_plausible(&cfg, 12345, 32768, 20));
     CHECK(calib_plausible(&cfg, -12345, 0, 40));
     CHECK(calib_plausible(&cfg, CALIB_K_MAX_PPT_E3, 65535, 80));
@@ -277,8 +278,8 @@ int main(void) {
     CHECK(!calib_plausible(&cfg, 12345, 32768, 30));
     CHECK(!calib_plausible(&cfg, 12345, 32768, 10));
     CHECK(!calib_plausible(&cfg, 12345, 32768, 320));
-    cfg.settle_max_s =
-        100; // the doubling stops at the maximum: 20, 40, 80, 100
+    // the doubling stops at the maximum: 20, 40, 80, 100
+    cfg.settle_max_s = 100;
     CHECK(calib_plausible(&cfg, 12345, 32768, 100));
     CHECK(!calib_plausible(&cfg, 12345, 32768, 160));
     cfg.pwm_min = 1000;
@@ -292,7 +293,8 @@ int main(void) {
     ocxo_sim_default_params(&p);
     ocxo_sim_poor_reception(&p);
     const int done = check_poor_reception("poor reception", &p, 32768, 40);
-    CHECK(done >= 10); // still usable most of the time
+    // still usable most of the time
+    CHECK(done >= 10);
     p.rx_jump_rate = 0;
     check_poor_reception("wander and outages", &p, 32768, 20);
     // A single 1 us glitch in a coarse window is measured again, not used

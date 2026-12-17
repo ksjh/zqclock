@@ -21,25 +21,31 @@
 #define HOST_RESERVE 96u
 
 // u-blox probing and TIM-TP configuration (qErr mode auto)
-#define PROBE_START_MS 2000u // after the first sentence: receiver is up
+// after the first sentence: receiver is up
+#define PROBE_START_MS 2000u
 #define PROBE_INTERVAL_MS 3000u
 #define PROBE_TRIES 3u
 #define ENABLE_INTERVAL_MS 5000u
 #define ENABLE_TRIES 3u
-#define TIM_TP_LOST_MS 10000u // re-enable after this (receiver reset)
-#define HOST_QUIET_MS 500u    // no own commands while a host tool talks
+// re-enable after this (receiver reset)
+#define TIM_TP_LOST_MS 10000u
+// no own commands while a host tool talks
+#define HOST_QUIET_MS 500u
 
 static gnss_status_t st;
 static display_clock_t clock;
 static int8_t utc_offset_h;
-static civil_time_t
-    utc_next; // UTC at the PPS after the last time sentence (with date)
-static uint32_t utc_next_ms; // when that sentence was received; 0: none yet
+// UTC at the PPS after the last time sentence (with date)
+static civil_time_t utc_next;
+// when that sentence was received; 0: none yet
+static uint32_t utc_next_ms;
 static uint8_t date_format;
 static gnss_demux_t demux;
 static baud_search_t bsearch;
-static bool forwarding; // current receiver message goes to the host
-static bool host_cut;   // a message to the host was cut off: end the line first
+// current receiver message goes to the host
+static bool forwarding;
+// a message to the host was cut off: end the line first
+static bool host_cut;
 
 static qerr_t qerr;
 static sats_view_t sats_view;
@@ -60,8 +66,8 @@ static uint32_t last_host_rx_ms;
 #define HOST_QUEUE 12
 static char host_queue[HOST_QUEUE][STATUS_SENTENCE_MAX];
 static uint8_t host_queue_head, host_queue_count;
-static bool host_at_line_start =
-    true; // last byte forwarded to the host was '\n'
+// last byte forwarded to the host was '\n'
+static bool host_at_line_start = true;
 static host_filter_t host_filter;
 // Lines from the host for the application (queries, commands)
 #define HOST_LINES 2
@@ -125,15 +131,16 @@ bool gnss_host_idle(void) {
 static void flush_host_queue(void) {
   if (host_queue_count > 0 && host_at_line_start && host_cut &&
       uart_tx_free(UART_HOST) >= 2u + HOST_RESERVE) {
-    uart_write(UART_HOST, (const uint8_t *)"\r\n",
-               2); // end the line that was cut off
+    // end the line that was cut off
+    uart_write(UART_HOST, (const uint8_t *)"\r\n", 2);
     host_cut = false;
   }
   while (host_queue_count > 0 && host_at_line_start && !host_cut) {
     const char *sentence = host_queue[host_queue_head];
     const size_t len = strlen(sentence);
     if (uart_tx_free(UART_HOST) < len + HOST_RESERVE) {
-      return; // whole sentences only, receiver data first; try again later
+      // whole sentences only, receiver data first; try again later
+      return;
     }
     uart_write(UART_HOST, (const uint8_t *)sentence, len);
     host_queue_head = (uint8_t)((host_queue_head + 1u) % HOST_QUEUE);
@@ -262,7 +269,8 @@ static void update_clock(const nmea_time_t *t) {
   if (display_clock_next_pps(&clock, t, 0, &utc, &utc_date_valid) &&
       utc_date_valid) {
     utc_next = utc;
-    utc_next_ms = system_ms() | 1u; // 0 means "none yet"
+    // 0 means "none yet"
+    utc_next_ms = system_ms() | 1u;
   }
   put2(st.time, local.hour);
   st.time[2] = ':';
@@ -336,7 +344,8 @@ static void switch_receiver_baud(uint32_t target) {
     write_gps_blocking(frame,
                        ubx_build_set_baud_valset(frame, sizeof(frame), target));
   }
-  delay_ms(50); // let the receiver switch
+  // let the receiver switch
+  delay_ms(50);
   uart_set_baud(UART_GPS, target);
   if (save) {
     write_gps_blocking((const uint8_t *)"$PCAS00*01\r\n", 12);
@@ -349,7 +358,8 @@ static void valid_data(void) {
   if (baud_search_data(&bsearch, now) == BAUD_DATA_FOUND_OTHER) {
     if (!listen_only && baud_search_restore(&bsearch, now)) {
       switch_receiver_baud(bsearch.configured);
-      return; // the next valid data show whether it worked
+      // the next valid data show whether it worked
+      return;
     }
     baud_search_adopt(&bsearch);
   }
@@ -362,18 +372,20 @@ static void valid_data(void) {
 static void detect_model(const char *text) {
   if (st.model != GNSS_MODEL_UNKNOWN)
     return;
+  // AT6558-5N and AT6558F-5N
   if (strstr(text, "AT6558"))
-    st.model = GNSS_MODEL_ATGM336H; // AT6558-5N and AT6558F-5N
+    st.model = GNSS_MODEL_ATGM336H;
   else if (strstr(text, "HW UBX-G"))
     st.model = GNSS_MODEL_NEO6M;
   else if (strstr(text, "HW UBX 9"))
     st.model = GNSS_MODEL_NEOM9N;
+  // other u-blox, e.g. "HW UBX-M80xx"
   else if (strstr(text, "UBX"))
-    st.model = GNSS_MODEL_UBLOX; // other u-blox, e.g. "HW UBX-M80xx"
+    st.model = GNSS_MODEL_UBLOX;
 }
 
-static void parse_line(char *line) // split in place: the demux is done with it
-{
+// split in place: the demux is done with it
+static void parse_line(char *line) {
   nmea_sentence_t s;
   if (nmea_split(line, &s) != NMEA_OK) {
     st.errors++;
@@ -383,7 +395,8 @@ static void parse_line(char *line) // split in place: the demux is done with it
   st.last_sentence_ms = system_ms();
   valid_data();
   if (first_sentence_ms == 0) {
-    first_sentence_ms = st.last_sentence_ms | 1u; // 0 means "none yet"
+    // 0 means "none yet"
+    first_sentence_ms = st.last_sentence_ms | 1u;
   }
 
   nmea_gga_t gga;
@@ -474,8 +487,8 @@ void gnss_poll(void) {
   const bool same_rate = uart_baud(UART_GPS) == uart_baud(UART_HOST);
   while ((n = uart_read(UART_GPS, buf, sizeof(buf))) > 0) {
     for (size_t i = 0; i < n; i++) {
-      if (gnss_demux_idle(&demux)) { // this byte starts a message (or is noise
-                                     // between them)
+      // this byte starts a message (or is noise between them)
+      if (gnss_demux_idle(&demux)) {
         forwarding = same_rate && uart_tx_free(UART_HOST) >= HOST_RESERVE;
         if (forwarding && host_cut) {
           uart_write(UART_HOST, (const uint8_t *)"\r\n", 2);
@@ -517,7 +530,8 @@ void gnss_poll(void) {
       const size_t k =
           host_filter_byte(&host_filter, (char)buf[i], now_ms, fwd, &query);
       uart_write(UART_GPS, (const uint8_t *)fwd, k);
-      if (query && host_lines_count < HOST_LINES) { // more in one go: dropped
+      // more in one go: dropped
+      if (query && host_lines_count < HOST_LINES) {
         copy_line(host_lines[(host_lines_head + host_lines_count) % HOST_LINES],
                   HOST_FILTER_LINE_MAX + 1, query);
         host_lines_count++;

@@ -14,7 +14,7 @@
 #define FLASH_PAGE_SIZE 1024u
 
 bool flash_erase_page(uint32_t address);
-bool flash_program(uint32_t address, const uint8_t *data,
-                   uint32_t len); // len even
+// len even
+bool flash_program(uint32_t address, const uint8_t *data, uint32_t len);
 
 #endif

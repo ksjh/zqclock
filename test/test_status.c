@@ -86,7 +86,8 @@ int main(void) {
   printf("%s", s);
   check_sentence(s, n, 93);
   CHECK(strstr(s, ",93,O=3;R=0;E=7;M=42;RC=W*") != NULL);
-  r.reset_cause = 0; // not set
+  // not set
+  r.reset_cause = 0;
   status_build(s, sizeof(s), 93, &r);
   CHECK(strstr(s, ";RC=U*") != NULL);
   r.reset_cause = 'W';
@@ -122,7 +123,8 @@ int main(void) {
   printf("%s", s);
   check_sentence(s, n, 97);
   CHECK(strstr(s, ",97,KS=W;K=;Z=;KT=;KE=5;KF=1*") != NULL);
-  r.cal_state = 0; // not set: no calibration
+  // not set: no calibration
+  r.cal_state = 0;
   status_build(s, sizeof(s), 97, &r);
   CHECK(strstr(s, ",97,KS=N;K=;Z=;KT=;KE=5;KF=1*") != NULL);
 
@@ -134,8 +136,9 @@ int main(void) {
   r.sys_view[0] = 12;
   r.sys_used[3] = 12;
   r.sys_view[3] = 18;
+  // in view, no GSA
   r.sys_used[2] = -1;
-  r.sys_view[2] = 3; // in view, no GSA
+  r.sys_view[2] = 3;
   n = status_build(s, sizeof(s), 95, &r);
   printf("%s", s);
   check_sentence(s, n, 95);
@@ -257,8 +260,8 @@ int main(void) {
   CHECK_EQ_INT(status_query(q), 'C');
   CHECK(!status_is_id_query(q));
   CHECK_EQ_INT(status_query("$CCZQQ,XYZ*00"), 0);
-  const char cmd[] = "$ZQCMD,LOOP,MANUAL*00\r\n"; // checksum is checked later,
-                                                  // not by the filter
+  // checksum is checked later, not by the filter
+  const char cmd[] = "$ZQCMD,LOOP,MANUAL*00\r\n";
   n = filter_feed(&f, cmd, sizeof(cmd) - 1, 300, fwd, query);
   CHECK_EQ_INT(n, 0);
   CHECK_EQ_STR(query, "$ZQCMD,LOOP,MANUAL*00");
@@ -272,8 +275,8 @@ int main(void) {
   n = status_build_reply(s, sizeof(s), "EFC", "OK", "1");
   check_sentence(s, n, 98);
   CHECK(strstr(s, "$ZQTXT,01,01,98,CMD=EFC;OK=1*") == s);
-  n = status_build_reply(s, sizeof(s), "WWWWWWWW", "ERR",
-                         "CHECKSUM"); // longest
+  // longest
+  n = status_build_reply(s, sizeof(s), "WWWWWWWW", "ERR", "CHECKSUM");
   check_sentence(s, n, 98);
   n = status_build_reply(s, sizeof(s), "RECAL", "CONF", "0A1F");
   CHECK(strstr(s, ",98,CMD=RECAL;CONF=0A1F*") != NULL);
@@ -323,8 +326,8 @@ int main(void) {
   }
   n = status_build_settings(s, sizeof(s), 1, &st);
   CHECK(strstr(s, "UO=-14;DF=dd/mm/yy;CT=100;PO=-99999.9;PF=IRIGH*") != NULL);
-  CHECK_EQ_INT(status_sentence_part(s, sizeof(s), 2, 3, 99, "A"),
-               0); // part beyond total
+  // part beyond total
+  CHECK_EQ_INT(status_sentence_part(s, sizeof(s), 2, 3, 99, "A"), 0);
 
   // The calibration query
   {
@@ -379,7 +382,8 @@ int main(void) {
     for (size_t v = 0; v < nv; v++) {
       settings_t back;
       settings_defaults(&back);
-      back.utc_offset_h = 5; // differs from every variant's value
+      // differs from every variant's value
+      back.utc_offset_h = 5;
       for (unsigned part = 1; part <= 2; part++) {
         char line[STATUS_SENTENCE_MAX];
         CHECK(status_build_settings(line, sizeof(line), part, &variants[v]) >

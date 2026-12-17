@@ -3,10 +3,10 @@
 // Index: (previous << 2) | current. Gray sequence 00 -> 01 -> 11 -> 10 -> 00 is
 // +1.
 static const int8_t transition[16] = {
-    0,  +1, -1, 0,  //
-    -1, 0,  0,  +1, //
-    +1, 0,  0,  -1, //
-    0,  -1, +1, 0,
+    //
+    //
+    //
+    0, +1, -1, 0, -1, 0, 0, +1, +1, 0, 0, -1, 0, -1, +1, 0,
 };
 
 void quad_init(quad_t *q, uint8_t ab_at_rest) {
@@ -31,5 +31,6 @@ int quad_update(quad_t *q, uint8_t ab) {
     return 1;
   if (acc <= -2)
     return -1;
-  return 0; // bounced back to the same detent
+  // bounced back to the same detent
+  return 0;
 }

@@ -36,7 +36,8 @@ void input_tick(void) {
         pressed_ms = 0;
         long_sent = 0;
       } else if (!long_sent) {
-        event = INPUT_CLICK; // released before the long-press time
+        // released before the long-press time
+        event = INPUT_CLICK;
       }
     }
   } else {

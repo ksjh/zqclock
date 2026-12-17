@@ -81,7 +81,8 @@ int main(void) {
   feed_str(&d, "$GNGGA,000000.000,,,,,0,00,25.5,,,,,,*7A\r\n");
   CHECK(gnss_demux_idle(&d));
   feed(&d, tp, tp_len - 1);
-  CHECK(!gnss_demux_idle(&d)); // inside the frame: no insertion here
+  // inside the frame: no insertion here
+  CHECK(!gnss_demux_idle(&d));
   feed(&d, tp + tp_len - 1, 1);
   CHECK(gnss_demux_idle(&d));
   feed_str(&d, "$GPTXT,01,01,02,HW UBX-G60xx 00040007*72\r\n");
@@ -138,7 +139,8 @@ int main(void) {
   lines = frames = 0;
   feed(&d, big, n);
   feed(&d, tp, tp_len);
-  CHECK_EQ_INT(frames, 1); // only the TIM-TP
+  // only the TIM-TP
+  CHECK_EQ_INT(frames, 1);
 
   // MON-VER with timing firmware extension
   uint8_t mv[100];
@@ -169,7 +171,8 @@ int main(void) {
         0x10, 0x27, 0x0A, 0x00, 0,    0,    0,    0,    '$',  0x0A, 0x0D, 0xB5,
         0x62, 0x40, 0x41, 0x0A, 0x90, 0x09, 0x10, 0x03, 0x07, 0x01, 0,    0};
     memcpy(tim + 6, payload, 24);
-    uint32_t ck = (0x00u << 24) + (0x02u << 16) + 24u; // id, class, length
+    // id, class, length
+    uint32_t ck = (0x00u << 24) + (0x02u << 16) + 24u;
     for (int w = 0; w < 6; w++) {
       ck += (uint32_t)payload[4 * w] | (uint32_t)payload[4 * w + 1] << 8 |
             (uint32_t)payload[4 * w + 2] << 16 |
@@ -182,7 +185,8 @@ int main(void) {
     gnss_demux_init(&c);
     lines = frames = 0;
     feed(&c, tim, sizeof(tim) - 1);
-    CHECK(!gnss_demux_idle(&c)); // no own sentence inside the frame
+    // no own sentence inside the frame
+    CHECK(!gnss_demux_idle(&c));
     feed(&c, tim + sizeof(tim) - 1, 1);
     CHECK(gnss_demux_idle(&c));
     feed_str(&c, "$GNGGA,000000.000,,,,,0,00,25.5,,,,,,*7A\r\n");

@@ -20,7 +20,8 @@ bool display_clock_next_pps(const display_clock_t *clock,
     return false;
   }
   const uint32_t sod = seconds_of_day(time);
-  int32_t days = 0; // without a date, only the time of day is meaningful
+  // without a date, only the time of day is meaningful
+  int32_t days = 0;
   *date_valid = clock->date.valid;
   if (clock->date.valid) {
     days =

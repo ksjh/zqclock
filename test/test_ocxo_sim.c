@@ -33,7 +33,8 @@ int main(void) {
     linfit_add(&f, t, ph);
   }
   CHECK(linfit_slope(&f, &y));
-  CHECK_EQ_INT(y, -100000); // (40000 - 50000) * 1e-11 = -100 ppb
+  // (40000 - 50000) * 1e-11 = -100 ppb
+  CHECK_EQ_INT(y, -100000);
 
   // EFC filter: after a step, the offset approaches the new value with rc_tau
   p.rc_tau_s = 5;

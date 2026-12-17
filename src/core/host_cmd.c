@@ -13,7 +13,8 @@ static bool parse_int(const char *s, int32_t lo, int32_t hi, int32_t *v) {
   for (const char *p = s; *p; p++) {
     if (*p < '0' || *p > '9')
       return false;
-    x = x * 10 + (*p - '0'); // at most 6 digits: no overflow
+    // at most 6 digits: no overflow
+    x = x * 10 + (*p - '0');
   }
   if (x < lo || x > hi)
     return false;
@@ -42,10 +43,12 @@ static bool parse_milli(const char *s, int32_t *v) {
     } else if (++digits > 6) {
       return false;
     }
-    x = x * 10 + (*s - '0'); // at most 9 digits in all
+    // at most 9 digits in all
+    x = x * 10 + (*s - '0');
   }
+  // "", ".5" and "5." are not numbers here
   if (digits == 0 || decimals == 0)
-    return false; // "", ".5" and "5." are not numbers here
+    return false;
   for (int i = decimals < 0 ? 0 : decimals; i < 3; i++)
     x *= 10;
   *v = neg ? -x : x;
@@ -178,8 +181,9 @@ uint16_t host_confirm_issue(host_confirm_t *k, const host_cmd_t *c,
   uint32_t x = seed ^ (now_ms * 2654435761u) ^ c->args_hash;
   x ^= x >> 16;
   uint16_t t = (uint16_t)(x * 40503u >> 8);
+  // a new token differs from the previous one
   if (k->pending && t == k->token)
-    t ^= 0x5A5Au; // a new token differs from the previous one
+    t ^= 0x5A5Au;
   k->kind = c->kind;
   k->args_hash = c->args_hash;
   k->token = t;
@@ -193,6 +197,7 @@ bool host_confirm_check(host_confirm_t *k, const host_cmd_t *c,
   const bool ok = k->pending && k->kind == c->kind &&
                   k->args_hash == c->args_hash && k->token == c->token &&
                   now_ms - k->issued_ms <= HOST_CMD_CONFIRM_MS;
-  k->pending = false; // one attempt per token
+  // one attempt per token
+  k->pending = false;
   return ok;
 }

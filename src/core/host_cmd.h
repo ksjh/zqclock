@@ -45,8 +45,10 @@ typedef enum {
                 // has_token, token
 } host_cmd_kind_t;
 
-#define HOST_CMD_KEY_MAX 2    // characters of a settings key
-#define HOST_CMD_VALUE_MAX 12 // characters of a settings value
+// characters of a settings key
+#define HOST_CMD_KEY_MAX 2
+// characters of a settings value
+#define HOST_CMD_VALUE_MAX 12
 
 typedef struct {
   host_cmd_kind_t kind;

@@ -101,7 +101,8 @@ static const item_t level_advanced[] = {
     I_PPS_OFS, I_PPS_FMT, I_TAU, I_BAUD,  I_STATUS, I_QERR, I_REF,
     I_GTX,     I_LOOP,    I_EFC, I_RECAL, I_RESET,  I_BACK};
 
-#define tau_values settings_tau_values // shared with SET over the host port
+// shared with SET over the host port
+#define tau_values settings_tau_values
 #define baud_values settings_baud_values
 // "PPS out" in menu order (the stored codes differ, see settings.h)
 static const uint8_t pps_formats[] = {PPS_FORMAT_10MS, PPS_FORMAT_100MS,
@@ -111,20 +112,28 @@ static const uint8_t pps_formats[] = {PPS_FORMAT_10MS, PPS_FORMAT_100MS,
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
 static int screen;
-static int page;     // page within SCR_SYS / SCR_SIG
-static int level;    // -1: status screens, 0: main menu, 1: advanced
-static int menu_pos; // position within the menu level
+// page within SCR_SYS / SCR_SIG
+static int page;
+// -1: status screens, 0: main menu, 1: advanced
+static int level;
+// position within the menu level
+static int menu_pos;
 static bool editing;
-static settings_t edit; // working copy while editing
+// working copy while editing
+static settings_t edit;
 static bool recal_yes;
-static uint8_t reset_step;  // factory reset: 0 "No", 1 "Yes?", 2 "Sure?" (after
-                            // a click on "Yes?")
-static bool loop_manual;    // working value of "Loop"
-static uint16_t efc_edit;   // working value of "EFC" (applied live)
-static uint16_t efc_before; // restored if the edit is abandoned
+// factory reset: 0 "No", 1 "Yes?", 2 "Sure?" (after a click on "Yes?")
+static uint8_t reset_step;
+// working value of "Loop"
+static bool loop_manual;
+// working value of "EFC" (applied live)
+static uint16_t efc_edit;
+// restored if the edit is abandoned
+static uint16_t efc_before;
 static uint32_t last_draw_ms;
 static uint32_t last_edge;
-static uint32_t name_until_ms; // screen name shown until then
+// screen name shown until then
+static uint32_t name_until_ms;
 static bool name_shown;
 
 static int wrap(int v, int n) { return ((v % n) + n) % n; }
@@ -165,7 +174,8 @@ static void system_lines(lines_t *l) {
     int used, view;
     gnss_sats_system(sys, &used, &view);
     if (view <= 0 && used <= 0) {
-      continue; // constellation not reported
+      // constellation not reported
+      continue;
     }
     if (used < 0)
       used = 0;
@@ -258,7 +268,8 @@ static void fmt_phase(char *buf, size_t size, int64_t ps) {
   const char sign = ps < 0 ? '-' : '+';
   const int64_t tenth_ns = PS_PER_NS / 10, tenth_us = PS_PER_US / 10;
   if (a < 10 * PS_PER_NS - tenth_ns / 2) {
-    const long t = (long)((a + tenth_ns / 2) / tenth_ns); // at most 99
+    // at most 99
+    const long t = (long)((a + tenth_ns / 2) / tenth_ns);
     snprintf(buf, size, "%c%ld.%ldn", sign, t / 10, t % 10);
   } else if (a < PS_PER_US) {
     snprintf(buf, size, "%c%ldn", sign,
@@ -279,13 +290,17 @@ static void fmt_ppb(char *buf, size_t size, int32_t ppt) {
   unsigned decimals;
   uint32_t div;
   if (a <= 9999u) {
-    decimals = 3, div = 1u; // up to 9.999
+    // up to 9.999
+    decimals = 3, div = 1u;
   } else if (a <= 99994u) {
-    decimals = 2, div = 10u; // up to 99.99
+    // up to 99.99
+    decimals = 2, div = 10u;
   } else if (a <= 9999949u) {
-    decimals = 1, div = 100u; // up to 9999.9
+    // up to 9999.9
+    decimals = 1, div = 100u;
   } else {
-    decimals = 0, div = 1000u; // up to 2147484 (int32 range)
+    // up to 2147484 (int32 range)
+    decimals = 0, div = 1000u;
   }
   char t[16];
   fmt_fixed(t, sizeof(t), (int32_t)((a + div / 2u) / div), decimals);
@@ -361,7 +376,8 @@ static void draw_status(void) {
   switch (screen) {
   case SCR_TIME:
     if (app.settings.ref_mode == REF_PPS) {
-      snprintf(r0, sizeof(r0), "PPS only"); // no time of day without a receiver
+      // no time of day without a receiver
+      snprintf(r0, sizeof(r0), "PPS only");
     } else {
       snprintf(r0, sizeof(r0), "%s", g->time[0] ? g->time : "--:--:--");
     }
@@ -426,7 +442,8 @@ static void draw_status(void) {
     const bool recent =
         g->tim_tp > 0 && system_ms() - g->last_tim_tp_ms < 3000u;
     if (recent) {
-      int32_t v = q->last_q_ps / (PS_PER_NS / 10); // 0.1 ns steps
+      // 0.1 ns steps
+      int32_t v = q->last_q_ps / (PS_PER_NS / 10);
       if (v > 999)
         v = 999;
       if (v < -999)
@@ -458,7 +475,8 @@ static void draw_status(void) {
     } else if (view <= 99 && used <= 99) {
       snprintf(r0, sizeof(r0), "Sat%2d/%d", used, view);
     } else {
-      snprintf(r0, sizeof(r0), "S%d/%d", used, view); // "S45/120"
+      // "S45/120"
+      snprintf(r0, sizeof(r0), "S%d/%d", used, view);
     }
     if (g->hdop_valid) {
       // two decimals below 10, one above: "Q1 H0.92", "Q1 H12.3"
@@ -483,7 +501,8 @@ static void draw_status(void) {
     }
     const int pages = l.n > 2 ? (l.n + 1) / 2 : 1;
     if (page >= pages) {
-      page = pages - 1; // fewer lines than when the page was chosen
+      // fewer lines than when the page was chosen
+      page = pages - 1;
     }
     if (l.n == 0) {
       snprintf(r0, sizeof(r0), "%s", screen == SCR_SYS ? "Systems" : "Signals");
@@ -581,7 +600,8 @@ static int index_of_u8(const uint8_t *v, int n, uint8_t x) {
 
 static bool editable(item_t it) {
   if (it == I_EFC) {
-    return app.mode == MODE_MANUAL; // set by hand only with the loop open
+    // set by hand only with the loop open
+    return app.mode == MODE_MANUAL;
   }
   if (it == I_LOOP) {
     return app.mode != MODE_NO_CLOCK;
@@ -600,7 +620,8 @@ static void edit_value(int d) {
   case I_CONTRAST: {
     const int c = edit.contrast + 5 * d;
     edit.contrast = (uint8_t)(c < 0 ? 0 : c > 100 ? 100 : c);
-    timebase_set_contrast(edit.contrast); // live preview
+    // live preview
+    timebase_set_contrast(edit.contrast);
     break;
   }
   case I_PPS_OFS: {
@@ -656,8 +677,8 @@ static void edit_value(int d) {
     break;
   }
   case I_RESET:
-    reset_step =
-        reset_step ? 0 : 1; // turning always goes back to the first question
+    // turning always goes back to the first question
+    reset_step = reset_step ? 0 : 1;
     break;
   case I_RECAL:
     recal_yes = !recal_yes;
@@ -760,27 +781,33 @@ static void apply_edit(void) {
   }
   if (it == I_RESET) {
     if (reset_step == 2) {
-      app_factory_reset(); // does not return
+      // does not return
+      app_factory_reset();
     }
     return;
   }
   if (it == I_LOOP) {
-    app_set_manual(loop_manual); // runtime only, not saved
+    // runtime only, not saved
+    app_set_manual(loop_manual);
     return;
   }
   if (it == I_EFC) {
-    return; // already applied while turning
+    // already applied while turning
+    return;
   }
   if (!settings_user_equal(&edit, &app.settings)) {
-    app_apply_settings(&edit); // saved only if something changed, as for SET
+    // saved only if something changed, as for SET
+    app_apply_settings(&edit);
   }
 }
 
 static void leave_to_main_screen(void) {
   if (editing) {
-    timebase_set_contrast(app.settings.contrast); // discard a contrast preview
+    // discard a contrast preview
+    timebase_set_contrast(app.settings.contrast);
     if (current_item() == I_EFC) {
-      app_set_manual_pwm(efc_before); // discard a manual EFC change
+      // discard a manual EFC change
+      app_set_manual_pwm(efc_before);
     }
   }
   editing = false;
@@ -791,11 +818,13 @@ static void leave_to_main_screen(void) {
 
 void ui_external_change(void) {
   if (editing) {
-    timebase_set_contrast(app.settings.contrast); // discard a contrast preview
+    // discard a contrast preview
+    timebase_set_contrast(app.settings.contrast);
     // A manual EFC value stays: the command may just have set it
   }
   editing = false;
-  last_draw_ms = 0; // redraw now
+  // redraw now
+  last_draw_ms = 0;
 }
 
 static void show_name(void) {
@@ -809,7 +838,8 @@ static void handle_input(void) {
   if (!d && b == INPUT_NONE) {
     return;
   }
-  last_draw_ms = 0; // redraw now
+  // redraw now
+  last_draw_ms = 0;
 
   const int before = level < 0 ? screen : -1;
   if (b == INPUT_LONG) {
@@ -823,7 +853,8 @@ static void handle_input(void) {
     if (d)
       step_screen(d);
     if (screen != before) {
-      show_name(); // another screen, not just another page of the same one
+      // another screen, not just another page of the same one
+      show_name();
     }
     if (b == INPUT_CLICK) {
       level = 0;
@@ -836,7 +867,8 @@ static void handle_input(void) {
       edit_value(d);
     if (b == INPUT_CLICK) {
       if (current_item() == I_RESET && reset_step == 1) {
-        reset_step = 2; // second confirmation
+        // second confirmation
+        reset_step = 2;
         return;
       }
       apply_edit();
@@ -855,7 +887,8 @@ static void handle_input(void) {
       menu_pos = 0;
     } else if (it == I_BACK) {
       level = 0;
-      menu_pos = 3; // "Advanced"
+      // "Advanced"
+      menu_pos = 3;
     } else if (editable(it)) {
       editing = true;
       edit = app.settings;

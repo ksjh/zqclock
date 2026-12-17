@@ -25,7 +25,8 @@ int main(void) {
   CHECK(!linfit_slope(&f, &s));
   linfit_add(&f, 0, 5);
   CHECK(!linfit_slope(&f, &s));
-  linfit_add(&f, 0, 7); // same t twice: no slope defined
+  // same t twice: no slope defined
+  linfit_add(&f, 0, 7);
   CHECK(!linfit_slope(&f, &s));
 
   // Exact line, large absolute phase (offset removed internally), negative
@@ -56,7 +57,8 @@ int main(void) {
   // Statistics: white phase noise sigma_x = 30 ns, tau = 20 s.
   // Theory: sqrt(12) * 30 ns / 20^1.5 = 1.162 ppb.
   const int runs = 4000;
-  const double sx = 30000.0; // ps
+  // ps
+  const double sx = 30000.0;
   double sum = 0, sum2 = 0;
   for (int r = 0; r < runs; r++) {
     linfit_reset(&f);

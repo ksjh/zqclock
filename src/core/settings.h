@@ -18,10 +18,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define SETTINGS_VERSION                                                       \
-  7 // 5: EFC open-drain (0..5 V), older calibrations no longer apply; 6:
-    // pps_format; 7: PPS offset in ps (0.1 ns steps); version 6 records are
-    // converted
+// 5: EFC open-drain (0..5 V), older calibrations no longer apply; 6:
+// pps_format; 7: PPS offset in ps (0.1 ns steps); version 6 records are
+// converted
+#define SETTINGS_VERSION 7
 
 // PPS output offset: steps of 0.1 ns, up to +-99999.9 ns
 #define SETTINGS_PPS_OFFSET_STEP_PS 100
@@ -64,7 +64,8 @@ typedef struct {
   uint8_t pps_format; // PPS output: PPS_FORMAT_* (pulse width or IRIG-H)
 } settings_t;
 
-#define SETTINGS_HEADER_SIZE 16u // magic, sequence, version, length
+// magic, sequence, version, length
+#define SETTINGS_HEADER_SIZE 16u
 #define SETTINGS_RECORD_SIZE                                                   \
   ((SETTINGS_HEADER_SIZE + sizeof(settings_t) + 4u + 3u) & ~3u)
 

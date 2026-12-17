@@ -57,7 +57,8 @@ size_t host_filter_byte(host_filter_t *f, char c, uint32_t now_ms, char *out,
   }
   f->buf[f->len++] = c;
   if (!prefix_ok(f) || f->len >= HOST_FILTER_LINE_MAX) {
-    return release(f, out); // not for us: pass everything on in order
+    // not for us: pass everything on in order
+    return release(f, out);
   }
   return 0;
 }

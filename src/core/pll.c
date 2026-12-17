@@ -8,24 +8,27 @@ void pll_default_config(pll_config_t *cfg) {
   cfg->pwm_min = 0;
   cfg->pwm_max = 65535;
   cfg->tau_min_s = 60;
-  cfg->tau_max_s = 300; // from the simulation sweep (test_pll); revisit with
-                        // measured OCXO ADEV
+  // from the simulation sweep (test_pll); revisit with measured OCXO ADEV
+  cfg->tau_max_s = 300;
   cfg->damping_milli = 707;
   cfg->phase_lpf_div = 10;
   cfg->outlier_max = 5;
   cfg->holdover_s = 5;
   cfg->align_holdoff_s = 300;
   cfg->align_ps = 1 * PS_PER_US;
-  cfg->outlier_ps = 500 * PS_PER_NS; // between successive samples
+  // between successive samples
+  cfg->outlier_ps = 500 * PS_PER_NS;
   cfg->lock_ps = 100 * PS_PER_NS;
   cfg->gear_down_ps = 200 * PS_PER_NS;
   cfg->unlock_ps = 500 * PS_PER_NS;
-  cfg->fll_window_s = 16; // slope sd ~1.6 ppb with 30 ns PPS noise
+  // slope sd ~1.6 ppb with 30 ns PPS noise
+  cfg->fll_window_s = 16;
   cfg->fll_settle_s = 10;
-  cfg->fll_ok_ppt =
-      5 * PPT_PER_PPB; // 200 s for the phase to leave the window again
+  // 200 s for the phase to leave the window again
+  cfg->fll_ok_ppt = 5 * PPT_PER_PPB;
   cfg->fll_max_iter = 6;
-  cfg->kr_min_ppt = 0; // K refinement off (experimental)
+  // K refinement off (experimental)
+  cfg->kr_min_ppt = 0;
   cfg->kr_div = 2;
   cfg->lock_avg_s = 3600;
   cfg->lock_avg_min_s = 600;
@@ -53,7 +56,8 @@ void pll_start(pll_t *p, const pll_config_t *cfg, int32_t k_ppt_e3,
   p->tau = cfg->tau_min_s;
   p->state = PLL_ACQUIRE;
   p->pwm = pwm0;
-  p->since_step_s = cfg->align_holdoff_s; // allow the first alignment at once
+  // allow the first alignment at once
+  p->since_step_s = cfg->align_holdoff_s;
 }
 
 // PWM steps (in 1e-6) for a frequency change in 1e-6 ppt: ppt_e6 / ppt_e3 per
@@ -109,7 +113,8 @@ static int set_frequency(pll_t *p, int64_t freq_ppt_e6) {
   p->sd_err_pwm_e6 = clipped ? 0 : target_pwm_e6 - pwm * E6;
   p->pwm = (uint16_t)pwm;
   if (clipped) {
-    p->efc_limit = (int8_t)clipped; // cleared when the loop locks
+    // cleared when the loop locks
+    p->efc_limit = (int8_t)clipped;
   }
   return clipped;
 }
@@ -129,9 +134,10 @@ static void fll_reset(pll_t *p) {
 
 // K from the frequency change a correction caused (see pll.h)
 static void k_measure(pll_t *p, int32_t slope) {
-  const int64_t dy = (int64_t)slope - p->kr_slope; // ppt
-  const int64_t km =
-      div_round(dy * E3 * E6, p->kr_dp_pwm_e6); // ppt_e3 per step
+  // ppt
+  const int64_t dy = (int64_t)slope - p->kr_slope;
+  // ppt_e3 per step
+  const int64_t km = div_round(dy * E3 * E6, p->kr_dp_pwm_e6);
   const int64_t k = p->k_ppt_e3;
   const bool ok = (km > 0) == (k > 0) && 2 * abs64(km) >= abs64(k) &&
                   abs64(km) <= 2 * abs64(k);
@@ -150,15 +156,16 @@ static void k_measure(pll_t *p, int32_t slope) {
 // is close enough (or no further correction is attempted) to step the phase.
 static bool fll_sample(pll_t *p, int64_t phase_ps) {
   if (p->fll_iter >= p->cfg.fll_max_iter) {
-    return true; // gave up correcting (e.g. PWM at its limit)
+    // gave up correcting (e.g. PWM at its limit)
+    return true;
   }
   if (p->fll_settle > 0) {
     p->fll_settle--;
     return false;
   }
   if (p->fll_t > 0 && abs64(phase_ps - p->fll_last) > 100LL * PS_PER_MS) {
-    linfit_reset(
-        &p->fll); // more than 0.1 s in one second: wrap or receiver jump
+    // more than 0.1 s in one second: wrap or receiver jump
+    linfit_reset(&p->fll);
     p->fll_t = 0;
   }
   linfit_add(&p->fll, p->fll_t++, phase_ps);
@@ -173,8 +180,8 @@ static bool fll_sample(pll_t *p, int64_t phase_ps) {
   if (!ok) {
     return false;
   }
-  const int64_t before_pwm_e6 =
-      integ_pwm_e6(p); // PWM this window was measured at
+  // PWM this window was measured at
+  const int64_t before_pwm_e6 = integ_pwm_e6(p);
   if (p->kr_pending) {
     p->kr_pending = false;
     k_measure(p, slope);
@@ -196,12 +203,13 @@ static bool fll_sample(pll_t *p, int64_t phase_ps) {
           ? p->cfg.pwm_max
           : -1;
   if (lim >= 0) {
-    p->integ_ppt_e6 = -(lim - p->pwm0) * (int64_t)p->k_ppt_e3 *
-                      E3; // command exactly at the limit
+    // command exactly at the limit
+    p->integ_ppt_e6 = -(lim - p->pwm0) * (int64_t)p->k_ppt_e3 * E3;
     p->fll_iter = p->cfg.fll_max_iter;
   } else if (p->cfg.kr_min_ppt > 0 && abs64(slope) >= p->cfg.kr_min_ppt &&
              steps_e6 != before_pwm_e6) {
-    p->kr_pending = true; // measure K with the next window
+    // measure K with the next window
+    p->kr_pending = true;
     p->kr_slope = slope;
     p->kr_dp_pwm_e6 = steps_e6 - before_pwm_e6;
   }
@@ -220,8 +228,8 @@ static pll_output_t suspect_enter(pll_t *p, int64_t phase_ps) {
                         ? 2 * p->cfg.unlock_ps
                         : abs64(phase_ps);
   if (a > p->abs_x_filt) {
-    p->abs_x_filt =
-        a; // a jump: do not count it as recovered with the next sample
+    // a jump: do not count it as recovered with the next sample
+    p->abs_x_filt = a;
   }
   p->suspect_left = p->cfg.suspect_s;
   p->suspects++;
@@ -274,7 +282,8 @@ pll_output_t pll_update(pll_t *p, bool pps_valid, int64_t phase_ps) {
   }
   if (!pps_valid) {
     // Hold the integrator frequency; the P term refers to an old phase
-    linfit_reset(&p->fll); // a frequency window needs consecutive samples
+    // a frequency window needs consecutive samples
+    linfit_reset(&p->fll);
     p->fll_t = 0;
     if (p->missing < UINT8_MAX) {
       p->missing++;
@@ -305,7 +314,8 @@ pll_output_t pll_update(pll_t *p, bool pps_valid, int64_t phase_ps) {
       abs64(phase_ps - p->last_x) > p->cfg.outlier_ps) {
     p->outliers_total++;
     if (++p->outliers < p->cfg.outlier_max) {
-      return output(p, 0); // keep the current PWM
+      // keep the current PWM
+      return output(p, 0);
     }
   }
   p->outliers = 0;
@@ -324,7 +334,8 @@ pll_output_t pll_update(pll_t *p, bool pps_valid, int64_t phase_ps) {
     p->has_last = false;
     p->state = PLL_ACQUIRE;
     set_tau(p, p->cfg.tau_min_s);
-    p->x_lpf_valid = false; // restarts with the next sample in range
+    // restarts with the next sample in range
+    p->x_lpf_valid = false;
     const bool freq_ok = fll_sample(p, phase_ps);
     if (freq_ok && p->since_step_s >= p->cfg.align_holdoff_s) {
       p->since_step_s = 0;
@@ -341,10 +352,12 @@ pll_output_t pll_update(pll_t *p, bool pps_valid, int64_t phase_ps) {
   }
   if (after_holdover) {
     p->state = PLL_TRACK;
-    p->x_lpf_valid = false; // the phase may have wandered
+    // the phase may have wandered
+    p->x_lpf_valid = false;
   }
   if (p->fll_t > 0 || p->fll_iter > 0 || p->fll_settle > 0) {
-    fll_reset(p); // back inside the window
+    // back inside the window
+    fll_reset(p);
   }
 
   p->x = phase_ps;

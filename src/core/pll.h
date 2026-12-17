@@ -201,14 +201,14 @@ pll_output_t pll_update(pll_t *p, bool pps_valid, int64_t phase_ps);
 
 pll_state_t pll_state(const pll_t *p);
 uint16_t pll_tau(const pll_t *p);
-int64_t pll_phase_ps(const pll_t *p); // last accepted time error
-int32_t pll_frequency_ppt(
-    const pll_t
-        *p); // integrator I: estimated free-running offset at pwm0 (+ = fast)
-uint16_t pll_holdover_pwm(
-    const pll_t *p); // PWM for the holdover frequency (worth saving)
-int32_t pll_k_ppt_e3(const pll_t *p); // EFC slope in use, refined if kr_min_ppt
-                                      // is set (worth saving)
+// last accepted time error
+int64_t pll_phase_ps(const pll_t *p);
+// integrator I: estimated free-running offset at pwm0 (+ = fast)
+int32_t pll_frequency_ppt(const pll_t *p);
+// PWM for the holdover frequency (worth saving)
+uint16_t pll_holdover_pwm(const pll_t *p);
+// EFC slope in use, refined if kr_min_ppt is set (worth saving)
+int32_t pll_k_ppt_e3(const pll_t *p);
 // +1/-1 if the PWM range clipped a correction at its upper/lower end since
 // the loop was last locked: the OCXO cannot be pulled far enough (EFC
 // range, OCXO ageing or a fault). With a frequency offset beyond the range

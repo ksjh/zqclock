@@ -2,9 +2,8 @@
 
 #include "board.h"
 
-#define RX_SIZE                                                                \
-  2048u // 44 ms at 460800 baud: more than a flash erase stall of the main loop
-        // (40 ms)
+// 44 ms at 460800 baud: more than a flash erase stall of the main loop (40 ms)
+#define RX_SIZE 2048u
 #define TX_SIZE 512u
 
 typedef struct {
@@ -23,8 +22,10 @@ typedef struct {
   uint32_t baud;
 } port_t;
 
-static port_t ports[2];          // in .bss; peripherals assigned in uart_init
-static uint32_t rx_overflows[2]; // kept across uart_init
+// in .bss; peripherals assigned in uart_init
+static port_t ports[2];
+// kept across uart_init
+static uint32_t rx_overflows[2];
 
 #define HALF (RX_SIZE / 2u)
 
@@ -66,8 +67,8 @@ void uart_init(uart_port_t port, uint32_t baud) {
   // boundaries passed, which tells how many bytes arrived in total
   const IRQn_Type irq =
       (port == UART_GPS) ? DMA1_Channel3_IRQn : DMA1_Channel6_IRQn;
-  DMA1->IFCR =
-      (port == UART_GPS) ? DMA_IFCR_CGIF3 : DMA_IFCR_CGIF6; // no stale boundary
+  // no stale boundary
+  DMA1->IFCR = (port == UART_GPS) ? DMA_IFCR_CGIF3 : DMA_IFCR_CGIF6;
   NVIC_ClearPendingIRQ(irq);
   p->rx_dma->CCR =
       DMA_CCR_MINC | DMA_CCR_CIRC | DMA_CCR_HTIE | DMA_CCR_TCIE | DMA_CCR_EN;
@@ -116,18 +117,19 @@ size_t uart_read(uart_port_t port, uint8_t *buf, size_t max) {
   port_t *p = &ports[port];
   uint32_t halves;
   uint16_t head;
-  do { // consistent pair: no boundary interrupt between the two reads
+  // consistent pair: no boundary interrupt between the two reads
+  do {
     halves = p->rx_halves;
-    head = (uint16_t)((RX_SIZE - p->rx_dma->CNDTR) %
-                      RX_SIZE); // CNDTR counts down, reloads at 0
+    // CNDTR counts down, reloads at 0
+    head = (uint16_t)((RX_SIZE - p->rx_dma->CNDTR) % RX_SIZE);
   } while (halves != p->rx_halves);
   // Bytes received in total. Just after a boundary, before its interrupt
   // has run, this is HALF too low: the difference below is then negative
   // and nothing is concluded from it.
   const uint32_t written = halves * HALF + head % HALF;
   const int32_t unread = (int32_t)(written - p->rx_consumed);
-  if (unread >=
-      (int32_t)RX_SIZE) { // a full ring looks empty: count it as lost too
+  // a full ring looks empty: count it as lost too
+  if (unread >= (int32_t)RX_SIZE) {
     // The DMA overtook the reader: the ring holds a mix of old and new
     // bytes. Drop it and continue with what arrives from here on.
     rx_overflows[port]++;
@@ -152,7 +154,8 @@ size_t uart_write(uart_port_t port, const uint8_t *data, size_t len) {
   while (n < len) {
     const uint16_t next = (uint16_t)((p->tx_head + 1u) % TX_SIZE);
     if (next == p->tx_tail) {
-      break; // full
+      // full
+      break;
     }
     p->tx[p->tx_head] = data[n++];
     p->tx_head = next;
@@ -165,7 +168,8 @@ void uart_poll(uart_port_t port) {
   port_t *p = &ports[port];
   if (p->tx_busy) {
     if (p->tx_dma->CNDTR != 0) {
-      return; // still running
+      // still running
+      return;
     }
     p->tx_dma->CCR = 0;
     p->tx_tail = (uint16_t)((p->tx_tail + p->tx_busy) % TX_SIZE);

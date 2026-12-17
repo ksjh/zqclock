@@ -181,7 +181,8 @@ calib_status_t calib_update(calib_t *c, bool pps_valid, int64_t phase_ps);
 uint16_t calib_pwm(const calib_t *c);
 calib_stage_t calib_stage(const calib_t *c);
 calib_error_t calib_error(const calib_t *c);
-const calib_result_t *calib_result(const calib_t *c); // valid after CALIB_DONE
+// valid after CALIB_DONE
+const calib_result_t *calib_result(const calib_t *c);
 
 // Could the calibration process have produced these values? (K not 0 and
 // within CALIB_K_MAX_PPT_E3, pwm0 within the PWM limits, the settling time

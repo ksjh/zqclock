@@ -3,7 +3,8 @@
 #include "board.h"
 #include "system.h"
 
-#define PULSE_MS 100u // until timebase_set_pulse_default_ms
+// until timebase_set_pulse_default_ms
+#define PULSE_MS 100u
 
 // Output compare modes (OCxM)
 #define OCM_FROZEN 0u
@@ -13,16 +14,24 @@
 #define OCM_PWM1 6u
 
 // Shared with the interrupts
-static ts_sched_t sched;     // second boundary and edge index (TIM2:TIM3 time)
-static ts_pattern_t pattern; // edges per second
-static volatile int32_t pending_step;  // not yet applied to the boundaries
-static volatile int32_t output_offset; // ticks from boundary to output edge
+// second boundary and edge index (TIM2:TIM3 time)
+static ts_sched_t sched;
+// edges per second
+static ts_pattern_t pattern;
+// not yet applied to the boundaries
+static volatile int32_t pending_step;
+// ticks from boundary to output edge
+static volatile int32_t output_offset;
 static volatile uint32_t edge_count;
 static volatile uint32_t edge_ms;
-static ts_next_t armed;              // edge being armed by TIM2 CH1
-static volatile uint32_t width_edge; // on-time edge the width below belongs to
-static volatile uint16_t width_ms;   // its pulse width
-static volatile uint16_t default_ms = PULSE_MS; // width of all other pulses
+// edge being armed by TIM2 CH1
+static ts_next_t armed;
+// on-time edge the width below belongs to
+static volatile uint32_t width_edge;
+// its pulse width
+static volatile uint16_t width_ms;
+// width of all other pulses
+static volatile uint16_t default_ms = PULSE_MS;
 
 static volatile ts_raw_t capture;
 static volatile uint32_t capture_seq;
@@ -68,42 +77,51 @@ void timebase_init(uint16_t pwm, uint8_t contrast_percent) {
   TIM1->CR1 = 0;
   TIM1->PSC = 0;
   TIM1->ARR = 0xFFFF;
-  TIM1->CCMR1 =
-      (1u << TIM_CCMR1_CC1S_Pos) // CH1 input from TI1, no filter, no prescaler
-      | (OCM_PWM1 << TIM_CCMR1_OC2M_Pos) |
-      TIM_CCMR1_OC2PE; // CH2 PWM, preloaded
-  TIM1->CCMR2 =
-      (OCM_PWM1 << TIM_CCMR2_OC3M_Pos) | TIM_CCMR2_OC3PE; // CH3 PWM, preloaded
+  // CH1 input from TI1, no filter, no prescaler
+  // CH2 PWM, preloaded
+  TIM1->CCMR1 = (1u << TIM_CCMR1_CC1S_Pos) | (OCM_PWM1 << TIM_CCMR1_OC2M_Pos) |
+                TIM_CCMR1_OC2PE;
+  // CH3 PWM, preloaded
+  TIM1->CCMR2 = (OCM_PWM1 << TIM_CCMR2_OC3M_Pos) | TIM_CCMR2_OC3PE;
   TIM1->CCR2 = pwm;
   TIM1->CCR3 = contrast_ccr(contrast_percent);
-  TIM1->CCER = TIM_CCER_CC1E | TIM_CCER_CC2E | TIM_CCER_CC3E; // CH1 rising edge
-  TIM1->BDTR = TIM_BDTR_MOE;           // advanced timer: enable outputs
-  TIM1->CR2 = (1u << TIM_CR2_MMS_Pos); // TRGO = counter enable
-  TIM1->EGR = TIM_EGR_UG;              // load PSC/ARR/CCR preloads
+  // CH1 rising edge
+  TIM1->CCER = TIM_CCER_CC1E | TIM_CCER_CC2E | TIM_CCER_CC3E;
+  // advanced timer: enable outputs
+  TIM1->BDTR = TIM_BDTR_MOE;
+  // TRGO = counter enable
+  TIM1->CR2 = (1u << TIM_CR2_MMS_Pos);
+  // load PSC/ARR/CCR preloads
+  TIM1->EGR = TIM_EGR_UG;
   TIM1->SR = 0;
 
   // TIM3: output compare, started by TIM1
   TIM3->CR1 = 0;
   TIM3->PSC = 0;
   TIM3->ARR = 0xFFFF;
-  TIM3->CCMR2 =
-      (OCM_FORCE_INACTIVE << TIM_CCMR2_OC4M_Pos); // CH4 low, no preload
+  // CH4 low, no preload
+  TIM3->CCMR2 = (OCM_FORCE_INACTIVE << TIM_CCMR2_OC4M_Pos);
   TIM3->CCER = TIM_CCER_CC4E;
-  TIM3->CR2 = (2u << TIM_CR2_MMS_Pos); // TRGO = update (overflow) for TIM2
+  // TRGO = update (overflow) for TIM2
+  TIM3->CR2 = (2u << TIM_CR2_MMS_Pos);
   TIM3->EGR = TIM_EGR_UG;
-  TIM3->SMCR =
-      (0u << TIM_SMCR_TS_Pos); // TRGI = ITR0 = TIM1 (set TS before SMS)
-  TIM3->SMCR |= (6u << TIM_SMCR_SMS_Pos); // trigger mode: CEN set by TRGI
+  // TRGI = ITR0 = TIM1 (set TS before SMS)
+  TIM3->SMCR = (0u << TIM_SMCR_TS_Pos);
+  // trigger mode: CEN set by TRGI
+  TIM3->SMCR |= (6u << TIM_SMCR_SMS_Pos);
   TIM3->SR = 0;
 
   // TIM2: counts TIM3 overflows
   TIM2->CR1 = 0;
   TIM2->PSC = 0;
   TIM2->ARR = 0xFFFF;
-  TIM2->CCMR1 = (OCM_FROZEN << TIM_CCMR1_OC1M_Pos); // compare only, no pin
+  // compare only, no pin
+  TIM2->CCMR1 = (OCM_FROZEN << TIM_CCMR1_OC1M_Pos);
   TIM2->CCER = 0;
-  TIM2->SMCR = (2u << TIM_SMCR_TS_Pos);   // TRGI = ITR2 = TIM3
-  TIM2->SMCR |= (7u << TIM_SMCR_SMS_Pos); // external clock mode 1
+  // TRGI = ITR2 = TIM3
+  TIM2->SMCR = (2u << TIM_SMCR_TS_Pos);
+  // external clock mode 1
+  TIM2->SMCR |= (7u << TIM_SMCR_SMS_Pos);
   TIM2->EGR = TIM_EGR_UG;
   TIM2->CNT = 0;
   TIM2->SR = 0;
@@ -117,7 +135,8 @@ void timebase_init(uint16_t pwm, uint8_t contrast_percent) {
   // First boundary about a second from now
   ts_pattern_pps(&pattern, PULSE_MS);
   sched.boundary = now32(0);
-  sched.index = pattern.n; // start with a new second
+  // start with a new second
+  sched.index = pattern.n;
   schedule_next();
 
   TIM2->SR = 0;
@@ -166,7 +185,8 @@ void TIM1_CC_IRQHandler(void) {
   if (!(sr & TIM_SR_CC1IF)) {
     return;
   }
-  const uint16_t cap = (uint16_t)TIM1->CCR1; // reading clears CC1IF
+  // reading clears CC1IF
+  const uint16_t cap = (uint16_t)TIM1->CCR1;
   TIM1->SR = (uint16_t)~TIM_SR_CC1OF;
 
   // Absolute time of the capture on the TIM2:TIM3 timebase, assuming the

@@ -14,7 +14,8 @@ void ocxo_sim_default_params(ocxo_sim_params_t *p) {
   p->pwm0 = 50000;
   p->nonlinearity = 0;
   p->rc_tau_s = 1.0;
-  p->drift_per_s = 1e-9 / 86400; // 1e-9 per day
+  // 1e-9 per day
+  p->drift_per_s = 1e-9 / 86400;
   p->wfm_sigma = 1e-11;
   p->pps_sigma_s = 30e-9;
   p->sawtooth_rate = 0.0137;
@@ -25,8 +26,8 @@ void ocxo_sim_default_params(ocxo_sim_params_t *p) {
 
 void ocxo_sim_poor_reception(ocxo_sim_params_t *p) {
   p->rx_wander_sigma_s = 5e-9;
-  p->rx_wander_leak =
-      1.0 / 600; // rms 5 ns / sqrt(2/600) = 87 ns, correlation time 10 min
+  // rms 5 ns / sqrt(2/600) = 87 ns, correlation time 10 min
+  p->rx_wander_leak = 1.0 / 600;
   p->rx_jump_rate = 1.0 / 7200;
   p->rx_jump_max_s = 1.5e-6;
   p->rx_jump_len_s = 330;
@@ -54,7 +55,8 @@ void ocxo_sim_init(ocxo_sim_t *s, const ocxo_sim_params_t *p, uint64_t seed,
                    uint16_t initial_pwm) {
   memset(s, 0, sizeof(*s));
   s->p = *p;
-  s->v = initial_pwm; // already settled at power-up
+  // already settled at power-up
+  s->v = initial_pwm;
   s->rng = seed * 0x9E3779B97F4A7C15ULL + 0x632BE59BD9B4E019ULL;
   if (s->rng == 0) {
     s->rng = 1;
@@ -104,10 +106,11 @@ bool ocxo_sim_tick(ocxo_sim_t *s, uint16_t pwm, int64_t *phase_ps) {
       s->v = pwm;
     }
     s->t += dt;
-    s->x += (efc_offset(p, s->v) + environment_offset(s)) *
-            dt; // the OCXO sees the filtered EFC value
+    // the OCXO sees the filtered EFC value
+    s->x += (efc_offset(p, s->v) + environment_offset(s)) * dt;
   }
-  s->x += p->wfm_sigma * gauss(&s->rng); // white FM: random walk of phase
+  // white FM: random walk of phase
+  s->x += p->wfm_sigma * gauss(&s->rng);
   if (p->rwfm_sigma > 0) {
     s->y_rw += p->rwfm_sigma * gauss(&s->rng);
   }
@@ -156,7 +159,8 @@ bool ocxo_sim_tick(ocxo_sim_t *s, uint16_t pwm, int64_t *phase_ps) {
     meas += p->glitch_s;
   }
   if (p->gps_step_at_s >= 0 && sec >= p->gps_step_at_s) {
-    meas -= p->gps_step_s; // GPS PPS later = local clock appears earlier
+    // GPS PPS later = local clock appears earlier
+    meas -= p->gps_step_s;
   }
   if (p->sawtooth_s > 0) {
     s->saw_phase += p->sawtooth_rate;

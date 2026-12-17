@@ -71,6 +71,7 @@ void app_factory_reset(void) __attribute__((noreturn));
 // Manual EFC (runtime only, not saved): on stops the loop and keeps the
 // PWM; off restarts the loop (or the calibration if none is stored)
 void app_set_manual(bool on);
-void app_set_manual_pwm(uint16_t pwm); // only in MODE_MANUAL
+// only in MODE_MANUAL
+void app_set_manual_pwm(uint16_t pwm);
 
 #endif

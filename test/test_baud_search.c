@@ -54,9 +54,10 @@ int main(void) {
 
   // A search that ends at the configured rate clears the adoption
   t += BAUD_SEARCH_NO_DATA_MS;
-  CHECK_EQ_INT(baud_search_poll(&b, t),
-               9600);           // every search starts after the configured rate
-  for (int i = 0; i < 6; i++) { // 115200, 460800, 57600, 19200, 230400, 38400
+  // every search starts after the configured rate
+  CHECK_EQ_INT(baud_search_poll(&b, t), 9600);
+  // 115200, 460800, 57600, 19200, 230400, 38400
+  for (int i = 0; i < 6; i++) {
     t += BAUD_SEARCH_DWELL_MS;
     baud_search_poll(&b, t);
   }

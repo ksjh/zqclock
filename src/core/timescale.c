@@ -2,8 +2,8 @@
 
 #include "units.h"
 
-#define TICKS_MOD_2_16                                                         \
-  ((uint32_t)(TS_TICKS_PER_SECOND % 65536L)) // 7552 at 70 MHz, 57600 at 100 MHz
+// 7552 at 70 MHz, 57600 at 100 MHz
+#define TICKS_MOD_2_16 ((uint32_t)(TS_TICKS_PER_SECOND % 65536L))
 
 int32_t ts_phase_delta(uint16_t cap, uint16_t prev_cap, uint32_t seconds) {
   const uint16_t expected = (uint16_t)((seconds & 0xFFFFu) * TICKS_MOD_2_16);
@@ -32,7 +32,8 @@ void ts_offset_split(int32_t offset_ps, int32_t *ticks, int32_t *rest_ps) {
 }
 
 int64_t ts_wrap_second(int64_t ticks) {
-  ticks %= TS_TICKS_PER_SECOND; // (-f, f)
+  // (-f, f)
+  ticks %= TS_TICKS_PER_SECOND;
   if (ticks > TS_TICKS_PER_SECOND / 2) {
     ticks -= TS_TICKS_PER_SECOND;
   } else if (ticks <= -TS_TICKS_PER_SECOND / 2) {

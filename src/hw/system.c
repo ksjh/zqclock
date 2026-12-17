@@ -26,16 +26,20 @@ char system_reset_cause(void) { return reset_cause; }
 void system_watchdog_start(void) {
   read_reset_cause();
   DBGMCU->CR |= DBGMCU_CR_DBG_IWDG_STOP;
-  IWDG->KR = 0xCCCCu; // start (also starts LSI)
-  IWDG->KR = 0x5555u; // unlock PR and RLR
-  IWDG->PR = 5u; // /128: 3.2 ms per count at 40 kHz, 4 s with the reload below
+  // start (also starts LSI)
+  IWDG->KR = 0xCCCCu;
+  // unlock PR and RLR
+  IWDG->KR = 0x5555u;
+  // /128: 3.2 ms per count at 40 kHz, 4 s with the reload below
+  IWDG->PR = 5u;
   IWDG->RLR = 1250u - 1u;
   // The new values reach the LSI domain within a few LSI cycles; until
   // then the default timeout (/4, 4095: about 0.4 s) applies
   for (uint32_t i = 0; (IWDG->SR & (IWDG_SR_PVU | IWDG_SR_RVU)) && i < 100000u;
        i++) {
   }
-  IWDG->KR = 0xAAAAu; // reload
+  // reload
+  IWDG->KR = 0xAAAAu;
 }
 
 void system_watchdog_kick(void) { IWDG->KR = 0xAAAAu; }
@@ -45,7 +49,8 @@ bool system_clock_init(void) {
   RCC->CR |= RCC_CR_HSEBYP;
   RCC->CR |= RCC_CR_HSEON;
   for (uint32_t i = 0; !(RCC->CR & RCC_CR_HSERDY); i++) {
-    if (i > 200000u) { // some 100 ms on HSI
+    // some 100 ms on HSI
+    if (i > 200000u) {
       RCC->CR &= ~(RCC_CR_HSEON | RCC_CR_HSEBYP);
       SystemCoreClock = 8000000u;
       return false;
@@ -105,7 +110,8 @@ void system_tick_init(void (*tick_hook)(void)) {
   hook = tick_hook;
   SysTick->LOAD = SystemCoreClock / 1000u - 1u;
   SysTick->VAL = 0;
-  NVIC_SetPriority(SysTick_IRQn, 3); // lowest of the interrupts used
+  // lowest of the interrupts used
+  NVIC_SetPriority(SysTick_IRQn, 3);
   SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk |
                   SysTick_CTRL_ENABLE_Msk;
 }

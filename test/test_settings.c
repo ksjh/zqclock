@@ -114,7 +114,8 @@ int main(void) {
   s.pps_format = 7;
   CHECK(settings_sanitize(&s));
   CHECK_EQ_INT(s.pps_format, PPS_FORMAT_100MS);
-  s.pps_format = PPS_FORMAT_500MS; // the highest code is valid
+  // the highest code is valid
+  s.pps_format = PPS_FORMAT_500MS;
   CHECK(!settings_sanitize(&s));
   s.pps_format = PPS_FORMAT_100MS;
   CHECK_EQ_INT(settings_pps_width_ms(PPS_FORMAT_10MS), 10);
@@ -137,8 +138,8 @@ int main(void) {
     a.pwm0 = 40000;
     b = a;
     CHECK_EQ_INT(settings_set(&a, "XX", "1"), SETTINGS_SET_KEY);
-    CHECK_EQ_INT(settings_set(&a, "tm", "600"),
-                 SETTINGS_SET_KEY); // keys are upper case
+    // keys are upper case
+    CHECK_EQ_INT(settings_set(&a, "tm", "600"), SETTINGS_SET_KEY);
     static const char *const bad[][2] = {
         {"UO", "15"},       {"UO", "-15"},      {"UO", ""},
         {"UO", "+"},        {"UO", "1h"},       {"DF", "dd-mm-yy"},
@@ -211,22 +212,27 @@ int main(void) {
     settings_defaults(&v6);
     v6.cal_valid = 1;
     v6.k_ppt_e3 = 4242;
-    v6.pps_offset_ps = -453; // the field held ns in version 6
+    // the field held ns in version 6
+    v6.pps_offset_ps = -453;
     settings_t r6;
     write_version(&v6, 6);
     settings_loc_t l6 = load(&r6);
     CHECK(l6.found);
     CHECK_EQ_INT(r6.pps_offset_ps, -453000);
-    CHECK_EQ_INT(r6.k_ppt_e3, 4242); // the calibration survives the update
+    // the calibration survives the update
+    CHECK_EQ_INT(r6.k_ppt_e3, 4242);
     CHECK_EQ_INT(r6.cal_valid, 1);
-    v6.pps_offset_ps = 200000; // 200 us: valid then, beyond the new range: 0
+    // 200 us: valid then, beyond the new range: 0
+    v6.pps_offset_ps = 200000;
     write_version(&v6, 6);
     CHECK(load(&r6).found);
     CHECK_EQ_INT(r6.pps_offset_ps, 0);
     CHECK_EQ_INT(r6.k_ppt_e3, 4242);
-    write_version(&v6, 5); // older versions stay unread
+    // older versions stay unread
+    write_version(&v6, 5);
     CHECK(!load(&r6).found);
-    write_version(&v6, 8); // and newer ones
+    // and newer ones
+    write_version(&v6, 8);
     CHECK(!load(&r6).found);
   }
   {

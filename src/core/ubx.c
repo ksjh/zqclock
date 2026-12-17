@@ -40,7 +40,8 @@ ubx_result_t ubx_parser_byte(ubx_parser_t *p, uint8_t c) {
     return UBX_BUSY;
   case S_PAYLOAD:
     if (p->pos < UBX_PAYLOAD_MAX) {
-      p->payload[p->pos] = c; // longer payloads are counted, not stored
+      // longer payloads are counted, not stored
+      p->payload[p->pos] = c;
     }
     checksum(p, c);
     if (++p->pos == p->len) {
@@ -51,7 +52,8 @@ ubx_result_t ubx_parser_byte(ubx_parser_t *p, uint8_t c) {
     p->ck_a_ok = (c == p->ck_a);
     p->state = S_CK_B;
     return UBX_BUSY;
-  default: // S_CK_B
+  // S_CK_B
+  default:
     return (p->ck_a_ok && c == p->ck_b && p->len <= UBX_PAYLOAD_MAX) ? UBX_FRAME
                                                                      : UBX_BAD;
   }

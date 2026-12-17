@@ -70,7 +70,8 @@ int main(void) {
     const double truth =
         truth0 + floor(5000 + n * F * (1 + 1e-6)) - floor(5000) - n * F;
     raw.cap16 = capture_at(n, 1e-6, 5000);
-    raw.ms = 1000 + (uint32_t)n * 1000 + (n % 7); // ms jitter
+    // ms jitter
+    raw.ms = 1000 + (uint32_t)n * 1000 + (n % 7);
     raw.phase_abs_ticks = ts_wrap_second((int64_t)truth);
     const ts_result_t r = ts_track(&tr, &raw, &phase, &secs);
     if (r != TS_OK || phase != (int64_t)truth || secs != 1) {
@@ -141,7 +142,8 @@ int main(void) {
   CHECK_EQ_INT(a.wrap, 0x1233);
   CHECK_EQ_INT(a.compare, 0x0010);
   CHECK(a.early);
-  a = ts_arm_plan(0x00000005u); // wraps around the 16-bit period counter
+  // wraps around the 16-bit period counter
+  a = ts_arm_plan(0x00000005u);
   CHECK_EQ_INT(a.wrap, 0xFFFF);
   CHECK(a.early);
 
@@ -162,7 +164,8 @@ int main(void) {
       const uint32_t b0 = k ? 0xFFFFFFFFu - F / 2 : 0x10000000u;
       const int32_t ofs = 1234;
       int32_t step = 0;
-      ts_sched_t s = {b0, p.n}; // start with a new second
+      // start with a new second
+      ts_sched_t s = {b0, p.n};
       ts_next_t n = ts_schedule_next(&s, &p, ofs, &step, b0);
       CHECK(n.first && n.high && !n.force_low);
       const uint32_t rise = EDGE_T(n);
@@ -189,8 +192,8 @@ int main(void) {
     // asks for the output to be forced low; scheduling continues with
     // the next second.
     int32_t step = 0;
-    ts_sched_t s = {0x20000000u,
-                    1}; // the fall of the second at 0x20000000 is next
+    // the fall of the second at 0x20000000 is next
+    ts_sched_t s = {0x20000000u, 1};
     const uint32_t fall = 0x20000000u + F / 10;
     ts_next_t n = ts_schedule_next(&s, &p, 0, &step, fall - 0x10000u);
     CHECK(n.force_low && n.first && n.high);
@@ -237,8 +240,10 @@ int main(void) {
     int32_t ticks, rest;
     ts_offset_split(-452600, &ticks, &rest);
 #if ZQ_SYSCLK_MHZ == 70
-    CHECK_EQ_INT(ticks, -32); // -457.1 ns
-    CHECK_EQ_INT(rest, 4543); // the loop moves the remaining +4.5 ns
+    // -457.1 ns
+    CHECK_EQ_INT(ticks, -32);
+    // the loop moves the remaining +4.5 ns
+    CHECK_EQ_INT(rest, 4543);
 #else
     CHECK_EQ_INT(ticks, -45);
     CHECK_EQ_INT(rest, -2600);

@@ -34,7 +34,8 @@ static void collect_keys(const char *sentence, char *acc, size_t size) {
     snprintf(padded, sizeof(padded), "%s ", acc);
     if (!strstr(padded, key)) {
       strncat(acc, key, size - strlen(acc) - 1);
-      acc[strlen(acc) - 1] = '\0'; // drop the trailing blank of the key
+      // drop the trailing blank of the key
+      acc[strlen(acc) - 1] = '\0';
     }
     const char *semi = strchr(eq, ';');
     const char *star = strchr(eq, '*');

@@ -57,10 +57,12 @@ int main(int argc, char **argv) {
 
   settings_t s;
   settings_defaults(&s);
-  put(exp, &s, 0, 0, 1, 0); // defaults, before a calibration
+  // defaults, before a calibration
+  put(exp, &s, 0, 0, 1, 0);
 
   s.cal_valid = 1;
-  s.k_ppt_e3 = -10123; // negative slope, three decimals
+  // negative slope, three decimals
+  s.k_ppt_e3 = -10123;
   s.pwm0 = 65535;
   s.cal_settle_s = 12;
   put(exp, &s, 0, 1, 2, 0);
@@ -69,7 +71,8 @@ int main(int argc, char **argv) {
   s.utc_offset_h = -5;
   s.date_format = 5;
   s.contrast = 70;
-  s.pps_offset_ps = -452600; // -452.6 ns
+  // -452.6 ns
+  s.pps_offset_ps = -452600;
   s.pps_format = PPS_FORMAT_IRIG_H;
   s.tau_max_s = 600;
   s.gps_baud = 460800;

@@ -47,10 +47,10 @@
 #define QERR_WINDOW 60
 #define QERR_PAIRING_MARGIN_PCT 80
 #define QERR_SERIES 7
-#define QERR_UNIT_PS 100 // statistics resolution
-#define QERR_CLAMP                                                             \
-  (100 * PS_PER_US /                                                           \
-   QERR_UNIT_PS) // per-second change clamp: 100 us, in QERR_UNIT_PS
+// statistics resolution
+#define QERR_UNIT_PS 100
+// per-second change clamp: 100 us, in QERR_UNIT_PS
+#define QERR_CLAMP (100 * PS_PER_US / QERR_UNIT_PS)
 
 typedef struct {
   bool used;

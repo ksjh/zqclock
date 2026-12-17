@@ -27,7 +27,8 @@ void fmt_deg_min(char *buf, size_t size, int32_t coord_deg_e7) {
   // Fraction of a degree (< 1e7) * 60 fits in 32 bits. Rounded to 1e-5
   // minutes; the maximum (9999999 * 60 + 50) / 100 = 5999999 never reaches 60'.
   const uint32_t minutes_e5 = ((a % 10000000) * 60 + 50) / 100;
-  char tmp[32]; // generous: the compiler cannot see that degrees <= 180
+  // generous: the compiler cannot see that degrees <= 180
+  char tmp[32];
   snprintf(tmp, sizeof(tmp), "%lu%02lu.%05lu", (unsigned long)degrees,
            (unsigned long)(minutes_e5 / 100000),
            (unsigned long)(minutes_e5 % 100000));

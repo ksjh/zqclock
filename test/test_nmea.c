@@ -38,14 +38,15 @@ static void test_split(void) {
                      &s),
                NMEA_ERR_CHECKSUM);
 
-  CHECK_EQ_INT(split("GPGGA,1*00", &s), NMEA_ERR_FRAMING); // no '$'
-  CHECK_EQ_INT(split("$GPGGA,092750.000", &s),
-               NMEA_ERR_FRAMING); // truncated, no '*'
+  // no '$'
+  CHECK_EQ_INT(split("GPGGA,1*00", &s), NMEA_ERR_FRAMING);
+  // truncated, no '*'
+  CHECK_EQ_INT(split("$GPGGA,092750.000", &s), NMEA_ERR_FRAMING);
   CHECK_EQ_INT(split("$GPGGA*", &s), NMEA_ERR_FRAMING);
   CHECK_EQ_INT(split("$GPGGA*7", &s), NMEA_ERR_FRAMING);
   CHECK_EQ_INT(split("$GPGGA*7G", &s), NMEA_ERR_FRAMING);
-  CHECK_EQ_INT(split("$A*41xyz", &s),
-               NMEA_ERR_FRAMING); // garbage after checksum
+  // garbage after checksum
+  CHECK_EQ_INT(split("$A*41xyz", &s), NMEA_ERR_FRAMING);
   CHECK_EQ_INT(split("", &s), NMEA_ERR_FRAMING);
 
   // 25 fields ('A' ^ ',' repeated 24 times cancels out -> checksum 'A' = 0x41)
@@ -69,15 +70,18 @@ static void test_fixed(void) {
   CHECK(nmea_parse_fixed("61.7", 1, &v) && v == 617);
   CHECK(nmea_parse_fixed("-3.4", 1, &v) && v == -34);
   CHECK(nmea_parse_fixed("-0.5", 1, &v) && v == -5);
-  CHECK(nmea_parse_fixed("1.03", 1, &v) && v == 10); // truncated
+  // truncated
+  CHECK(nmea_parse_fixed("1.03", 1, &v) && v == 10);
   CHECK(nmea_parse_fixed("2", 2, &v) && v == 200);
   CHECK(nmea_parse_fixed("2.", 2, &v) && v == 200);
   CHECK(!nmea_parse_fixed("", 1, &v));
   CHECK(!nmea_parse_fixed("-", 1, &v));
   CHECK(!nmea_parse_fixed(".5", 1, &v));
   CHECK(!nmea_parse_fixed("1.2x", 1, &v));
-  CHECK(!nmea_parse_fixed("1234567890", 0, &v)); // more than 9 integer digits
-  CHECK(!nmea_parse_fixed("999999999", 2, &v));  // exceeds int32
+  // more than 9 integer digits
+  CHECK(!nmea_parse_fixed("1234567890", 0, &v));
+  // exceeds int32
+  CHECK(!nmea_parse_fixed("999999999", 2, &v));
   CHECK(!nmea_parse_fixed("1", 10, &v));
 }
 
@@ -94,8 +98,10 @@ static void test_gga(void) {
   CHECK_EQ_INT(g.time.minute, 27);
   CHECK_EQ_INT(g.time.second, 50);
   CHECK(g.position_valid);
-  CHECK_EQ_INT(g.lat_deg_e7, 533613367); // 53 + 21.6802/60
-  CHECK_EQ_INT(g.lon_deg_e7, -65056200); // -(6 + 30.3372/60)
+  // 53 + 21.6802/60
+  CHECK_EQ_INT(g.lat_deg_e7, 533613367);
+  // -(6 + 30.3372/60)
+  CHECK_EQ_INT(g.lon_deg_e7, -65056200);
   CHECK_EQ_INT(g.fix_quality, 1);
   CHECK_EQ_INT(g.num_sats, 8);
   CHECK(g.hdop_valid);

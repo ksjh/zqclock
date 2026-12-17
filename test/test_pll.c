@@ -150,8 +150,8 @@ int main(void) {
          "", mean_theory, sp.drift_per_s * cfg.tau_max_s * cfg.tau_max_s * 1e9,
          0.13 * tick_ns, expected);
   CHECK_EQ_INT(r.steps, 1);
-  CHECK(r.lock_s > 0 &&
-        r.lock_s < 2000); // 3 * (60 + 120 + 240) s of gear shifting
+  // 3 * (60 + 120 + 240) s of gear shifting
+  CHECK(r.lock_s > 0 && r.lock_s < 2000);
   CHECK(fabs(r.mean_true_ns - mean_theory) < 1.0);
   CHECK(r.sd_true_ns < 1.5 * expected && r.sd_true_ns > 0.5 * expected);
   CHECK(r.max_true_ns < 12);
@@ -205,7 +205,8 @@ int main(void) {
   sp.dropout_len_s = 1800;
   r = run_loop(&sp, &cfg, 1, 1.0, 20000, 10000);
   print_run("holdover 30 min", &r);
-  CHECK_EQ_INT(r.steps, 1); // no re-alignment needed
+  // no re-alignment needed
+  CHECK_EQ_INT(r.steps, 1);
   CHECK(r.holdover_s >= 1790 && r.holdover_s <= 1800);
   CHECK(r.max_true_ns < 100);
 
@@ -379,8 +380,9 @@ int main(void) {
     int steps[2] = {0, 0};
     for (int fll = 0; fll < 2; fll++) {
       pll_config_t c = cfg;
+      // steps without measuring the frequency first
       if (!fll)
-        c.fll_max_iter = 0; // steps without measuring the frequency first
+        c.fll_max_iter = 0;
       ocxo_sim_params_t q;
       ocxo_sim_default_params(&q);
       q.warmup_amp = 3e-7;
@@ -389,9 +391,8 @@ int main(void) {
       ocxo_sim_init(&sim, &q, 4, 50000);
       ocxo_sim_step_phase(&sim, 300000000000LL);
       pll_t pll;
-      pll_start(
-          &pll, &c, 10000,
-          50000); // stored calibration: K and PWM0 right for the warm OCXO
+      // stored calibration: K and PWM0 right for the warm OCXO
+      pll_start(&pll, &c, 10000, 50000);
       uint16_t pwm = 50000;
       for (int t = 1; t <= 4 * 3600; t++) {
         int64_t ph;
@@ -402,7 +403,8 @@ int main(void) {
           steps[fll]++;
         }
         pwm = out.pwm;
-        if (t > 600) { // from 10 min on
+        // from 10 min on
+        if (t > 600) {
           const double e = fabs(ocxo_sim_true_phase(&sim)) * 1e9;
           if (e > worst[fll])
             worst[fll] = e;
@@ -413,8 +415,10 @@ int main(void) {
            "from 10 min %.0f ns (%d steps) "
            "without, %.0f ns (%d steps) with frequency-assisted acquisition\n",
            worst[0], steps[0], worst[1], steps[1]);
-    CHECK(worst[0] > 10000); // the problem is real in this scenario
-    CHECK(worst[1] < 1000);  // pulled in after one alignment
+    // the problem is real in this scenario
+    CHECK(worst[0] > 10000);
+    // pulled in after one alignment
+    CHECK(worst[1] < 1000);
     CHECK_EQ_INT(steps[1], 1);
   }
 
@@ -422,25 +426,26 @@ int main(void) {
   // acquisition corrections of a cold start
   {
     pll_config_t c = cfg;
-    pll_t p = kr_power_up(&c, 6700, 3e-7, 5); // off by default: K stays
+    // off by default: K stays
+    pll_t p = kr_power_up(&c, 6700, 3e-7, 5);
     CHECK_EQ_INT(pll_k_ppt_e3(&p), 6700);
     CHECK_EQ_INT(p.k_updates, 0);
 
     c.kr_min_ppt = 50000;
-    p = kr_power_up(&c, 6700, 3e-7, 5); // K 33 % low
+    // K 33 % low
+    p = kr_power_up(&c, 6700, 3e-7, 5);
     printf("K refinement: K 6700 -> %d (true 10000) after one cold start, %u "
            "updates\n",
            (int)pll_k_ppt_e3(&p), (unsigned)p.k_updates);
     CHECK(p.k_updates >= 1);
     CHECK(abs((int)pll_k_ppt_e3(&p) - 10000) < 600);
 
-    p = kr_power_up(&c, 6700, 2e-9,
-                    5); // warm restart: corrections below the threshold
+    // warm restart: corrections below the threshold
+    p = kr_power_up(&c, 6700, 2e-9, 5);
     CHECK_EQ_INT(pll_k_ppt_e3(&p), 6700);
 
-    p = kr_power_up(
-        &c, 3300, 8e-8,
-        5); // K a factor 3 low (PWM within range): implausible, K kept
+    // K a factor 3 low (PWM within range): implausible, K kept
+    p = kr_power_up(&c, 3300, 8e-8, 5);
     printf("K refinement, K 3300: %u rejected, %u updates, K %d\n",
            (unsigned)p.k_rejects, (unsigned)p.k_updates, (int)pll_k_ppt_e3(&p));
     CHECK(p.k_rejects >= 1);
@@ -473,8 +478,8 @@ int main(void) {
           stepped += out.phase_step_ps * 1e-12;
         }
         pwm = out.pwm;
-        xo[t] =
-            ocxo_sim_true_phase(&sim) - stepped; // 10 MHz phase, steps removed
+        // 10 MHz phase, steps removed
+        xo[t] = ocxo_sim_true_phase(&sim) - stepped;
       }
       double sum = 0;
       int k = 0;
@@ -506,8 +511,8 @@ int main(void) {
     int64_t x = 0;
     for (int t = 0; t < 600; t++) {
       o = pll_update(&p, true, x);
-      x += 100000 + (int64_t)(o.pwm - 30000) * 1520 / 1000 +
-           o.phase_step_ps; // ps per second
+      // ps per second
+      x += 100000 + (int64_t)(o.pwm - 30000) * 1520 / 1000 + o.phase_step_ps;
     }
     CHECK_EQ_INT(pll_efc_limit(&p), -1);
     // Small offset well within the range: never clipped

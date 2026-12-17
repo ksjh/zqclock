@@ -27,8 +27,8 @@ int main(void) {
   CHECK(feed(&v, "GPGSV,2,2,06,13,20,100,30,15,15,250,", 1000));
   CHECK(feed(&v, "GLGSV,1,1,03,65,40,100,35,66,20,150,30,72,10,300,", 1000));
   CHECK(feed(&v, "GAGSV,1,1,02,02,30,090,33,11,45,200,40", 1000));
-  CHECK_EQ_INT(sats_view_total(&v, 1000),
-               6 + 3 + 2); // Galileo 02 is not GPS 02
+  // Galileo 02 is not GPS 02
+  CHECK_EQ_INT(sats_view_total(&v, 1000), 6 + 3 + 2);
   CHECK(!feed(&v,
               "GNGGA,123519,4807.038,N,01131.000,E,1,08,0.9,545.4,M,46.9,M,,",
               1000));
@@ -81,12 +81,16 @@ int main(void) {
 
   // Window: satellites seen within the last 5..10 s
   sats_view_init(&v);
-  CHECK(feed(&v, "GPGSV,1,1,02,02,45,123,40,05,30,200,38", 1000)); // window 0
-  CHECK(feed(&v, "GPGSV,1,1,01,07,45,123,40", 6000));              // window 1
-  CHECK_EQ_INT(sats_view_total(&v, 6000),
-               3); // 02 05 still in the previous window
-  CHECK_EQ_INT(sats_view_total(&v, 11000), 1);  // window 2: only 07 remains
-  CHECK_EQ_INT(sats_view_total(&v, 16000), -1); // window 3: nothing
+  // window 0
+  CHECK(feed(&v, "GPGSV,1,1,02,02,45,123,40,05,30,200,38", 1000));
+  // window 1
+  CHECK(feed(&v, "GPGSV,1,1,01,07,45,123,40", 6000));
+  // 02 05 still in the previous window
+  CHECK_EQ_INT(sats_view_total(&v, 6000), 3);
+  // window 2: only 07 remains
+  CHECK_EQ_INT(sats_view_total(&v, 11000), 1);
+  // window 3: nothing
+  CHECK_EQ_INT(sats_view_total(&v, 16000), -1);
   // A long gap clears both windows at once
   CHECK(feed(&v, "GPGSV,1,1,01,09,45,123,40", 30000));
   CHECK_EQ_INT(sats_view_total(&v, 30000), 1);
@@ -107,8 +111,8 @@ int main(void) {
   CHECK(feed(&v, "GBGSV,1,1,02,19,50,100,40,20,40,200,38,3", 1000));
   CHECK(feed(&v, "GAGSV,1,1,01,11,45,200,40,7", 1000));
   CHECK(feed(&v, "GNGSA,A,3,02,05,09,13,,,,,,,,,1.0,0.6,0.8,1", 1000));
-  CHECK_EQ_INT(sats_view_system_total(&v, SATS_GPS, 1000),
-               6); // 02 05 07 09 13 30
+  // 02 05 07 09 13 30
+  CHECK_EQ_INT(sats_view_system_total(&v, SATS_GPS, 1000), 6);
   CHECK_EQ_INT(sats_view_system_used(&v, SATS_GPS, 1000), 4);
   CHECK_EQ_INT(sats_view_system_total(&v, SATS_BEIDOU, 1000), 2);
   CHECK_EQ_INT(sats_view_system_used(&v, SATS_BEIDOU, 1000), 0);
@@ -118,7 +122,8 @@ int main(void) {
   // Sorted: GPS 1, GPS 8, Galileo 7, BeiDou 3
   CHECK(sig[0].sys == SATS_GPS && sig[0].signal == '1');
   CHECK_EQ_INT(sig[0].in_view, 5);
-  CHECK_EQ_INT(sig[0].tracked, 4); // 07 without C/N0
+  // 07 without C/N0
+  CHECK_EQ_INT(sig[0].tracked, 4);
   CHECK(sig[1].sys == SATS_GPS && sig[1].signal == '8');
   CHECK_EQ_INT(sig[1].tracked, 2);
   CHECK(sig[2].sys == SATS_GALILEO && sig[3].sys == SATS_BEIDOU);

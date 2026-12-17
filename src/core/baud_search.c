@@ -1,7 +1,8 @@
 #include "baud_search.h"
 
 #define ORDER_N 7u
-#define CANDIDATES (ORDER_N + 1u) // the configured rate, then the others
+// the configured rate, then the others
+#define CANDIDATES (ORDER_N + 1u)
 
 // Candidate i: the configured rate first, then the others in this order,
 // the configured one skipped where it appears again
@@ -21,7 +22,8 @@ static uint32_t candidate(const baud_search_t *b, uint8_t i) {
       return order[j];
     }
   }
-  return 0; // i beyond the list (configured rate not among them)
+  // i beyond the list (configured rate not among them)
+  return 0;
 }
 
 void baud_search_init(baud_search_t *b, uint32_t configured, uint32_t now_ms) {
@@ -78,7 +80,8 @@ bool baud_search_restore(baud_search_t *b, uint32_t now_ms) {
   b->restore_tries++;
   b->current = b->configured;
   b->adopted = false;
-  b->last_data_ms = now_ms; // a full NO_DATA_MS for the receiver to answer
+  // a full NO_DATA_MS for the receiver to answer
+  b->last_data_ms = now_ms;
   return true;
 }
 

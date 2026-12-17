@@ -21,12 +21,15 @@ int main(void) {
   // (units 1 = 1000, tens 2 = 01), day 173 (units 3 = 1100, tens 7 = 1110,
   // hundreds 1 = 10), weights least significant first
   static const uint16_t expect[60] = {
-      M, Z, Z, Z, Z, Z, Z, Z, Z, M, // Pr, index markers, P1
-      Z, Z, Z, O, Z, O, Z, Z, Z, M, // minutes 8 | index | 10 | index, P2
-      O, Z, Z, Z, Z, Z, O, Z, Z, M, // hours 1 | index | 20 | index, P3
-      O, O, Z, Z, Z, O, O, O, Z, M, // day 3 | index | 70 | P4
-      O, Z, Z, Z, Z, Z, Z, Z, Z, M, // day 100 | index markers, P5
-      Z, Z, Z, Z, Z, Z, Z, Z, Z, M, // control functions (0), P0
+      // Pr, index markers, P1
+      // minutes 8 | index | 10 | index, P2
+      // hours 1 | index | 20 | index, P3
+      // day 3 | index | 70 | P4
+      // day 100 | index markers, P5
+      // control functions (0), P0
+      M, Z, Z, Z, Z, Z, Z, Z, Z, M, Z, Z, Z, O, Z, O, Z, Z, Z, M,
+      O, Z, Z, Z, Z, Z, O, Z, Z, M, O, O, Z, Z, Z, O, O, O, Z, M,
+      O, Z, Z, Z, Z, Z, Z, Z, Z, M, Z, Z, Z, Z, Z, Z, Z, Z, Z, M,
   };
   frame(2026, 6, 22, 21, 18, w);
   for (int n = 0; n < 60; n++) {
@@ -40,16 +43,16 @@ int main(void) {
   civil_time_t t = {2024, 12, 31, 23, 59, 0};
   CHECK_EQ_INT(day_of_year(&t), 366);
   frame(2024, 12, 31, 23, 59, w);
-  static const uint16_t day366[12] = {Z, O, O, Z, Z, Z,
-                                      O, O, Z, M, O, O}; // indices 30..41
+  // indices 30..41
+  static const uint16_t day366[12] = {Z, O, O, Z, Z, Z, O, O, Z, M, O, O};
   for (int i = 0; i < 12; i++)
     CHECK_EQ_INT(w[30 + i], day366[i]);
-  static const uint16_t minute59[8] = {O, Z, Z, O, Z,
-                                       O, Z, O}; // 10..17: 9 = 1001, 50 = 101
+  // 10..17: 9 = 1001, 50 = 101
+  static const uint16_t minute59[8] = {O, Z, Z, O, Z, O, Z, O};
   for (int i = 0; i < 8; i++)
     CHECK_EQ_INT(w[10 + i], minute59[i]);
-  static const uint16_t hour23[7] = {O, O, Z, Z,
-                                     Z, Z, O}; // 20..26: 3 = 1100, 20 = 01
+  // 20..26: 3 = 1100, 20 = 01
+  static const uint16_t hour23[7] = {O, O, Z, Z, Z, Z, O};
   for (int i = 0; i < 7; i++)
     CHECK_EQ_INT(w[20 + i], hour23[i]);
 
@@ -75,7 +78,8 @@ int main(void) {
   // GPS second e-1 arrives 300 ms after edge e-1 and says "UTC at the next
   // PPS" = T0 + e (the time of edge e).
   {
-    const int64_t T0 = 1800000000; // POSIX seconds
+    // POSIX seconds
+    const int64_t T0 = 1800000000;
     irig_labels_t l = {0};
     int64_t label;
     // Edge 1: nothing seen before, so no sentence counts as fresh yet

@@ -45,7 +45,8 @@ nmea_status_t nmea_split(char *line, nmea_sentence_t *s) {
     return NMEA_ERR_CHECKSUM;
   }
 
-  *p = '\0'; // cut off "*hh\r\n"
+  // cut off "*hh\r\n"
+  *p = '\0';
   char *f = line + 1;
   for (;;) {
     if (s->count == NMEA_MAX_FIELDS) {
@@ -83,7 +84,8 @@ bool nmea_parse_fixed(const char *str, unsigned decimals, int32_t *out) {
     str++;
   }
   if (!is_digit(*str)) {
-    return false; // also rejects empty fields
+    // also rejects empty fields
+    return false;
   }
 
   int64_t v = 0;

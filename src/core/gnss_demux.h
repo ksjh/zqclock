@@ -28,7 +28,8 @@
 #define GNSS_LINE_MAX 128
 #define CASIC_SYNC1 0xBA
 #define CASIC_SYNC2 0xCE
-#define CASIC_LENGTH_MAX 512 // a longer length field is taken as noise
+// a longer length field is taken as noise
+#define CASIC_LENGTH_MAX 512
 
 typedef enum {
   DEMUX_NONE,

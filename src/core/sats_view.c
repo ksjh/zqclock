@@ -46,7 +46,8 @@ static int system_of_talker(const char *t) {
     return SATS_QZSS;
   if (t[0] == 'G' && t[1] == 'I')
     return SATS_NAVIC;
-  return SATS_UNKNOWN; // GN and others
+  // GN and others
+  return SATS_UNKNOWN;
 }
 
 // NMEA 4.10+ system ID (GSA field 18): 1 GPS, 2 GLONASS, 3 Galileo,
@@ -100,7 +101,8 @@ bool sats_view_update(sats_view_t *v, const nmea_sentence_t *s,
     for (unsigned f = 4; f + 3 < s->count; f += 4) {
       mark(&v->view, sys, s->field[f]);
       if (s->field[f][0] && s->field[f + 3][0]) {
-        tracked++; // C/N0 present: the satellite is tracked on this signal
+        // C/N0 present: the satellite is tracked on this signal
+        tracked++;
       }
     }
     v->view.any[0] = true;
@@ -119,7 +121,8 @@ bool sats_view_update(sats_view_t *v, const nmea_sentence_t *s,
         }
         e->tracked_acc = (uint8_t)(e->tracked_acc + tracked);
         if (msg == msgs) {
-          e->tracked = e->tracked_acc; // set complete
+          // set complete
+          e->tracked = e->tracked_acc;
         }
         e->in_view = (uint8_t)n;
         e->ms = now_ms;
@@ -227,7 +230,8 @@ const char *sats_signal_name(int sys, char signal) {
     return "-";
   }
   if (signal == '0') {
-    return "all"; // NMEA 4.11: all signals
+    // NMEA 4.11: all signals
+    return "all";
   }
   static const char *const gps[] = {"L1",   "L1P",  "L1M", "L2P",
                                     "L2CM", "L2CL", "L5I", "L5Q"};

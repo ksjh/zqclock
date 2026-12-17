@@ -89,7 +89,8 @@ static void evaluate_window(qerr_t *q) {
   } else {
     const int64_t v_corr = q->sign > 0 ? v_minus : v_plus;
     if (10 * v_corr > 11 * v_raw || q->pairing_suspect) {
-      q->sign = 0; // correction no longer helps, or pairing doubtful
+      // correction no longer helps, or pairing doubtful
+      q->sign = 0;
     }
   }
   reset_window(q);
@@ -102,8 +103,9 @@ int64_t qerr_apply(qerr_t *q, uint32_t capture_ms, int64_t phase_ps) {
     if (!q->entry[i].used)
       continue;
     const int32_t age = (int32_t)(capture_ms - q->entry[i].rx_ms);
+    // for a later pulse
     if (age <= 0)
-      continue; // for a later pulse
+      continue;
     if ((uint32_t)age <= QERR_MAX_AGE_MS &&
         (best < 0 || (int32_t)(q->entry[i].rx_ms - q->entry[best].rx_ms) > 0)) {
       best = i;

@@ -44,7 +44,8 @@
 #include <string.h>
 
 #define RUN_S (36 * 3600)
-#define EVAL_S (12 * 3600) // metrics from here to the end
+// metrics from here to the end
+#define EVAL_S (12 * 3600)
 #define TICK_PS (1e12 / (double)TS_TICKS_PER_SECOND)
 
 typedef enum {
@@ -72,7 +73,8 @@ static const char *const ctrl_name[] = {
     "inindev PI"};
 #define IS_PI(c) ((c) <= CTRL_PI_NOHOLD)
 
-static int lpf_div_override = -1; // for the low-pass sweep
+// for the low-pass sweep
+static int lpf_div_override = -1;
 
 typedef struct {
   const char *name;
@@ -108,7 +110,8 @@ typedef struct {
 
 // One second of the inindev loop with the per-second count error
 static void inindev_step(fork_t *f, int32_t err) {
-  const uint32_t target = 300; // correction factor (time constant) default
+  // correction factor (time constant) default
+  const uint32_t target = 300;
   if (f->tau == 0) {
     f->x_counts = 0;
     f->integ = f->pwm;
@@ -153,7 +156,8 @@ static void inindev_step(fork_t *f, int32_t err) {
 
   f->settle++;
   if (f->tau < target && f->settle >= 3u * f->tau && abs(f->x_counts) < 7) {
-    f->integ -= kp * x; // fold the P term in
+    // fold the P term in
+    f->integ -= kp * x;
     f->x_counts = 0;
     f->tau = f->tau * 2 > target ? target : f->tau * 2;
     f->settle = 0;
@@ -191,7 +195,8 @@ static int32_t fork_ppb100(const fork_t *f) {
 static int64_t fork_pps(fork_t *f, bool valid, int64_t ph) {
   f->uptime++;
   if (!valid) {
-    f->have_prev = false; // the fork skips the first capture after a gap
+    // the fork skips the first capture after a gap
+    f->have_prev = false;
     return 0;
   }
   int64_t step = 0;
@@ -211,7 +216,8 @@ static int64_t fork_pps(fork_t *f, bool valid, int64_t ph) {
       f->shift_count = 0;
     }
 
-    int32_t err = (int32_t)llround((ph - f->prev_ph) / TICK_PS); // count - 70e6
+    // count - 70e6
+    int32_t err = (int32_t)llround((ph - f->prev_ph) / TICK_PS);
     if (err > 2000 || err < -2000)
       err = 0;
     if (f->uptime > f->warmup_s) {
@@ -304,7 +310,8 @@ static result_t run(const scenario_t *sc, ctrl_t ctrl, uint64_t seed) {
   static double xosc[RUN_S + 1], tie[RUN_S + 1];
   ocxo_sim_t s;
   ocxo_sim_init(&s, &sc->p, seed, sc->start_pwm);
-  ocxo_sim_step_phase(&s, 300000000000LL); // PPS output starts 0.3 s off
+  // PPS output starts 0.3 s off
+  ocxo_sim_step_phase(&s, 300000000000LL);
 
   fork_t f = {0};
   zq_t z = {0};
@@ -336,13 +343,14 @@ static result_t run(const scenario_t *sc, ctrl_t ctrl, uint64_t seed) {
     f.factor = ctrl == CTRL_ERIC_H ? 300 : 10;
     f.pwm = sc->start_pwm;
     f.warmup_s = ctrl == CTRL_ININDEV ? 100 : 70;
-    f.k = ocxo_sim_slope(&sc->p, sc->p.pwm0) *
-          1.03; // stored calibration, as zqclock's warm restart
+    // stored calibration, as zqclock's warm restart
+    f.k = ocxo_sim_slope(&sc->p, sc->p.pwm0) * 1.03;
     if (ctrl == CTRL_ININDEV)
       r.loop_start_s = 101;
   }
 
-  double steps = 0; // sum of phase steps [s], to recover the 10 MHz phase
+  // sum of phase steps [s], to recover the 10 MHz phase
+  double steps = 0;
   for (int t = 1; t <= RUN_S; t++) {
     const uint16_t pwm = IS_PI(ctrl) ? z.pwm : (uint16_t)f.pwm;
     int64_t ph;
@@ -507,8 +515,8 @@ int main(int argc, char **argv) {
   int n = 0;
 
   ocxo_sim_params_t base;
-  ocxo_sim_default_params(
-      &base); // K 1e-11/step, pwm0 50000, 1e-9/day, 30 ns PPS noise
+  // K 1e-11/step, pwm0 50000, 1e-9/day, 30 ns PPS noise
+  ocxo_sim_default_params(&base);
 
   sc[n] = (scenario_t){"First start: PWM unknown (32768, 172 ppb off), "
                        "ATGM-like PPS noise 30 ns",
@@ -548,7 +556,8 @@ int main(int argc, char **argv) {
   sc[n].name = "Steeper EFC: K = 4e-11/step (e.g. open-drain 0-5 V), warm";
   sc[n].p.k_per_lsb = 4e-11;
   n++;
-  const int poor = n; // poor reception: compared with the loop before the hold
+  // poor reception: compared with the loop before the hold
+  const int poor = n;
   sc[n] = sc[1];
   sc[n].name = "Poor reception (indoors): wander 90 ns rms, +-1.5 us for 1-10 "
                "min every 2 h, outages, warm";
@@ -598,7 +607,8 @@ int main(int argc, char **argv) {
     printf("|---|---|---|---|---|---|---|---|---|\n");
     scenario_t cold_warm = sc[3];
     cold_warm.warm = true;
-    sc[n] = cold_warm; // not printed elsewhere
+    // not printed elsewhere
+    sc[n] = cold_warm;
     const int pick[] = {0, 3, n};
     for (int j = 0; j < 3; j++) {
       for (int v = 0; v < (j == 2 ? 1 : 2); v++) {

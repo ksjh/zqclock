@@ -22,7 +22,8 @@ static int open_loop(double rate, int conv, int lag, bool valid, int seconds,
   timing_receiver(&p, rate);
   p.wfm_sigma = 0;
   ocxo_sim_t s;
-  ocxo_sim_init(&s, &p, 3, 50010); // 0.1 ppb off
+  // 0.1 ppb off
+  ocxo_sim_init(&s, &p, 3, 50010);
   qerr_t q;
   qerr_init(&q);
 
@@ -40,7 +41,8 @@ static int open_loop(double rate, int conv, int lag, bool valid, int seconds,
     // TIM-TP arrives some 400 ms before the pulse it describes
     qerr_on_tim_tp(&q, cap - 400u, (int32_t)lround(conv * rep * 1e12), valid);
     const int64_t corr = qerr_apply(&q, cap, ph);
-    if (t > seconds / 2) { // second half: statistics of 1 s changes
+    // second half: statistics of 1 s changes
+    if (t > seconds / 2) {
       const double dr = (double)(ph - prev_raw) / 1000.0,
                    dc = (double)(corr - prev_corr) / 1000.0;
       s1r += dr;
@@ -108,13 +110,17 @@ int main(void) {
   // Pairing by receive time
   qerr_t q;
   qerr_init(&q);
-  qerr_on_tim_tp(&q, 1600, 5000, true); // for the pulse at 2000
-  qerr_on_tim_tp(&q, 2050, 7000, true); // already for the pulse at 3000
+  // for the pulse at 2000
+  qerr_on_tim_tp(&q, 1600, 5000, true);
+  // already for the pulse at 3000
+  qerr_on_tim_tp(&q, 2050, 7000, true);
   q.sign = 1;
   CHECK_EQ_INT(qerr_apply(&q, 2000, 100000), 95000);
   CHECK_EQ_INT(qerr_apply(&q, 3000, 100000), 93000);
-  CHECK_EQ_INT(qerr_apply(&q, 4000, 100000), 100000); // nothing for this pulse
-  qerr_on_tim_tp(&q, 2000, 9000, true); // stale: older than 1.5 s at 4000
+  // nothing for this pulse
+  CHECK_EQ_INT(qerr_apply(&q, 4000, 100000), 100000);
+  // stale: older than 1.5 s at 4000
+  qerr_on_tim_tp(&q, 2000, 9000, true);
   CHECK_EQ_INT(qerr_apply(&q, 4000, 100000), 100000);
   CHECK_EQ_INT(q.matched, 2);
 
@@ -126,8 +132,8 @@ int main(void) {
       printf("rate %.3f convention %+d: sign %+d, sd of 1 s phase change %.2f "
              "-> %.2f ns\n",
              rates[r], conv, sign, raw, corr);
-      CHECK_EQ_INT(sign, conv); // model: qErr = conv * saw-tooth, so phase -
-                                // conv * qErr removes it
+      // model: qErr = conv * saw-tooth, so phase - conv * qErr removes it
+      CHECK_EQ_INT(sign, conv);
       CHECK(corr < raw);
     }
   }

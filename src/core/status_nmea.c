@@ -32,8 +32,8 @@ size_t status_sentence_part(char *out, size_t size, unsigned total,
     if (!valid_text_char(text[i]))
       return 0;
   }
-  char body[112]; // the numbers are two digits (checked above); the compiler
-                  // assumes up to ten
+  // the numbers are two digits (checked above); the compiler assumes up to ten
+  char body[112];
   snprintf(body, sizeof(body), "ZQTXT,%02u,%02u,%02u,%s", total, part, text_id,
            text);
   uint8_t sum = 0;
@@ -108,7 +108,8 @@ size_t status_build(char *out, size_t size, unsigned text_id,
     text[0] = '\0';
     for (int i = 0; i < 6; i++) {
       if (r->sys_view[i] <= 0 && r->sys_used[i] <= 0) {
-        continue; // not reported
+        // not reported
+        continue;
       }
       // Keys "S" + RINEX letter, unique across all status sentences
       const int u =
@@ -119,7 +120,8 @@ size_t status_build(char *out, size_t size, unsigned text_id,
                             n ? ";" : "", letters[i], u, w);
     }
     if (n == 0) {
-      return 0; // nothing to report
+      // nothing to report
+      return 0;
     }
     break;
   }
@@ -134,8 +136,8 @@ size_t status_build(char *out, size_t size, unsigned text_id,
         (r->cal_state && strchr("VNCWF", r->cal_state)) ? r->cal_state : 'N';
     char k[16] = "", z[8] = "", kt[8] = "";
     if (ks == 'V') {
-      fmt_fixed(k, sizeof(k), r->k_ppt_e3,
-                3); // 1e-15 per step = 0.001 ppt per step
+      // 1e-15 per step = 0.001 ppt per step
+      fmt_fixed(k, sizeof(k), r->k_ppt_e3, 3);
       snprintf(z, sizeof(z), "%u", r->pwm0);
       snprintf(kt, sizeof(kt), "%u", r->cal_settle_s);
     }
@@ -162,7 +164,8 @@ char status_query(const char *line) {
   nmea_sentence_t s;
   if (nmea_split(buf, &s) != NMEA_OK || s.count != 2)
     return 0;
-  const char *a = s.field[0]; // ttZQQ
+  // ttZQQ
+  const char *a = s.field[0];
   if (strlen(a) != 5 || memcmp(a + 2, "ZQQ", 3) != 0)
     return 0;
   if (strcmp(s.field[1], "TXT") == 0)
@@ -194,8 +197,9 @@ size_t status_build_settings(char *out, size_t size, unsigned part,
       snprintf(pf, sizeof(pf), "%u", settings_pps_width_ms(s->pps_format));
     }
     char po[12];
+    // ns, one decimal
     fmt_fixed(po, sizeof(po), s->pps_offset_ps / SETTINGS_PPS_OFFSET_STEP_PS,
-              1); // ns, one decimal
+              1);
     snprintf(text, sizeof(text), "UO=%d;DF=%s;CT=%u;PO=%s;PF=%s",
              s->utc_offset_h, settings_date_name(s->date_format), s->contrast,
              po, pf);

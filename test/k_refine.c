@@ -81,7 +81,8 @@ static cycle_t cycle(const ocxo_sim_params_t *p, int32_t k_ppt_e3,
                      uint16_t pwm0, uint64_t seed, int32_t kr_min_ppt) {
   ocxo_sim_t s;
   ocxo_sim_init(&s, p, seed, pwm0);
-  ocxo_sim_step_phase(&s, 300000000000LL); // timescale 0.3 s off at power-up
+  // timescale 0.3 s off at power-up
+  ocxo_sim_step_phase(&s, 300000000000LL);
   pll_config_t pc;
   pll_default_config(&pc);
   pc.kr_min_ppt = kr_min_ppt;
@@ -109,7 +110,8 @@ static cycle_t cycle(const ocxo_sim_params_t *p, int32_t k_ppt_e3,
     }
   }
   c.k_ppt_e3 = pll_k_ppt_e3(&pll);
-  c.pwm0 = pll_holdover_pwm(&pll); // saved while locked
+  // saved while locked
+  c.pwm0 = pll_holdover_pwm(&pll);
   c.updates = pll.k_updates;
   c.rejects = pll.k_rejects;
   return c;
@@ -117,7 +119,8 @@ static cycle_t cycle(const ocxo_sim_params_t *p, int32_t k_ppt_e3,
 
 int main(int argc, char **argv) {
   const int seeds = argc > 1 ? atoi(argv[1]) : 8;
-  const int32_t kr_min = argc > 2 ? atoi(argv[2]) : 50000; // ppt
+  // ppt
+  const int32_t kr_min = argc > 2 ? atoi(argv[2]) : 50000;
   const double nls[] = {0, 0.1, 0.3};
 
   printf("# K refinement experiment (%d seeds, threshold %.0f ppb)\n", seeds,

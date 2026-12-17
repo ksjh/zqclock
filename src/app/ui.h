@@ -34,13 +34,15 @@
 #define UI_H
 
 void ui_init(void);
-void ui_update(void); // call from the main loop
+// call from the main loop
+void ui_update(void);
 // A command from the host changed the state or settings: an open edit is
 // closed without applying it, and the display is redrawn
 void ui_external_change(void);
 
-const char *ui_menu_item_name(int i); // NULL past the last item
-const char *
-ui_screen_name(int i); // status screens in turning order, NULL past the last
+// NULL past the last item
+const char *ui_menu_item_name(int i);
+// status screens in turning order, NULL past the last
+const char *ui_screen_name(int i);
 
 #endif

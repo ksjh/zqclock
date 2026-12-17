@@ -38,23 +38,29 @@
 #define PWM0_SAVE_PERIOD_S (6u * 3600u)
 #define ID_PERIOD_S 60u
 #define DIAG_PERIOD_S 10u
-#define MCU_UID_ADDRESS 0x1FFFF7E8u // 96-bit unique device ID (RM0008 30.2)
+// 96-bit unique device ID (RM0008 30.2)
+#define MCU_UID_ADDRESS 0x1FFFF7E8u
 
 app_t app;
 
 static ts_tracker_t tracker;
-static uint32_t last_sample_ms; // time of the last sample fed (valid or not)
-static uint32_t invalid_fed;    // invalid samples fed since the last capture
+// time of the last sample fed (valid or not)
+static uint32_t last_sample_ms;
+// invalid samples fed since the last capture
+static uint32_t invalid_fed;
 static uint32_t last_capture_ms;
-static uint32_t gps_ok_s; // consecutive valid seconds in WAIT_GPS
+// consecutive valid seconds in WAIT_GPS
+static uint32_t gps_ok_s;
 static bool save_requested;
-static bool settings_report_due; // send sentence 99 with the next status
+// send sentence 99 with the next status
+static bool settings_report_due;
 static uint32_t save_after_edge;
 static uint32_t last_pwm0_save_s;
 static uint32_t last_uptime_ms;
-static uint32_t status_count; // status reports sent
-static uint32_t
-    sample_count; // samples fed: one per second of the local timescale
+// status reports sent
+static uint32_t status_count;
+// samples fed: one per second of the local timescale
+static uint32_t sample_count;
 
 // ---------------------------------------------------------------- settings
 
@@ -95,7 +101,8 @@ static void save_if_due(void) {
   if (!save_requested || timebase_edge_count() == save_after_edge) {
     return;
   }
-  const uint32_t since = system_ms() - timebase_edge_ms(); // one 32-bit read
+  // one 32-bit read
+  const uint32_t since = system_ms() - timebase_edge_ms();
   if (since >= SAVE_WINDOW_FROM_MS && since < SAVE_WINDOW_TO_MS) {
     save_requested = false;
     settings_write();
@@ -127,7 +134,8 @@ void app_apply_settings(const settings_t *s) {
     gnss_set_baud(n.gps_baud);
   }
   if (n.tau_max_s != app.settings.tau_max_s && app.mode == MODE_RUNNING) {
-    app.pll.cfg.tau_max_s = n.tau_max_s; // takes effect at the next gear change
+    // takes effect at the next gear change
+    app.pll.cfg.tau_max_s = n.tau_max_s;
     if (app.pll.tau > n.tau_max_s) {
       app.pll.tau = n.tau_max_s;
     }
@@ -178,26 +186,33 @@ static void start_pll(void) {
 
 // ---------------------------------------------------------------- manual EFC
 
-#define MANUAL_WINDOW_S 600u             // fit window; restarted when full
-#define MANUAL_MIN_S 30u                 // samples before a frequency is shown
-#define MANUAL_JUMP_PS (1LL * PS_PER_US) // phase jump that restarts the fit
+// fit window; restarted when full
+#define MANUAL_WINDOW_S 600u
+// samples before a frequency is shown
+#define MANUAL_MIN_S 30u
+// phase jump that restarts the fit
+#define MANUAL_JUMP_PS (1LL * PS_PER_US)
 
 static linfit_t manual_fit;
-static int32_t manual_t;       // seconds into the fit window
-static uint32_t manual_settle; // samples still to skip after a PWM change
+// seconds into the fit window
+static int32_t manual_t;
+// samples still to skip after a PWM change
+static uint32_t manual_settle;
 static int64_t manual_last_ps;
 
 static void manual_restart_fit(void) {
   linfit_reset(&manual_fit);
   manual_t = 0;
-  manual_settle = app.settings.cal_settle_s > 10u ? app.settings.cal_settle_s
-                                                  : 10u; // EFC filter
+  // EFC filter
+  manual_settle =
+      app.settings.cal_settle_s > 10u ? app.settings.cal_settle_s : 10u;
 }
 
 static void manual_feed(bool valid, int64_t phase_ps) {
   if (!valid) {
     if (manual_settle == 0 && manual_t > 0) {
-      manual_t++; // a gap: the time index keeps counting
+      // a gap: the time index keeps counting
+      manual_t++;
     }
     return;
   }
@@ -209,12 +224,13 @@ static void manual_feed(bool valid, int64_t phase_ps) {
   const int64_t d = phase_ps - manual_last_ps;
   manual_last_ps = phase_ps;
   if (manual_t > 0 && (d > MANUAL_JUMP_PS || d < -MANUAL_JUMP_PS)) {
-    linfit_reset(&manual_fit); // timescale resync or phase wrap
+    // timescale resync or phase wrap
+    linfit_reset(&manual_fit);
     manual_t = 0;
   }
   if ((uint32_t)manual_t >= MANUAL_WINDOW_S) {
-    linfit_reset(
-        &manual_fit); // keep the last result until the new window has enough
+    // keep the last result until the new window has enough
+    linfit_reset(&manual_fit);
     manual_t = 0;
   }
   linfit_add(&manual_fit, manual_t++, phase_ps);
@@ -238,11 +254,13 @@ void app_set_manual(bool on) {
     app.holdover = false;
     app.mode = MODE_MANUAL;
     app.manual_freq_valid = false;
-    manual_restart_fit(); // the PWM stays where it is
+    // the PWM stays where it is
+    manual_restart_fit();
   } else if (app.settings.cal_valid) {
     start_pll();
   } else {
-    app.mode = MODE_WAIT_GPS; // calibration was interrupted: start over
+    // calibration was interrupted: start over
+    app.mode = MODE_WAIT_GPS;
     gps_ok_s = 0;
   }
 }
@@ -258,7 +276,8 @@ void app_set_manual_pwm(uint16_t pwm) {
 
 void app_factory_reset(void) {
   settings_defaults(&app.settings);
-  settings_write(); // now, not after the next edge: the restart follows
+  // now, not after the next edge: the restart follows
+  settings_write();
   lcd_print(0, 0, "Settings", LCD_COLS);
   lcd_print(0, 1, "reset", LCD_COLS);
   NVIC_SystemReset();
@@ -270,7 +289,8 @@ void app_factory_reset(void) {
 #define RESET_HOLD_MS 5000u
 
 static void power_up_reset_check(void) {
-  delay_ms(50); // debounce needs 20 ms of the 1 ms tick
+  // debounce needs 20 ms of the 1 ms tick
+  delay_ms(50);
   if (!input_button_down()) {
     return;
   }
@@ -286,23 +306,25 @@ static void power_up_reset_check(void) {
       settings_write();
       lcd_print(0, 0, "Settings", LCD_COLS);
       lcd_print(0, 1, "reset", LCD_COLS);
-      while (input_button_down()) { // wait for the release
+      // wait for the release
+      while (input_button_down()) {
         system_watchdog_kick();
         delay_ms(20);
       }
       break;
     }
-    const unsigned left =
-        (unsigned)((RESET_HOLD_MS - held + 999u) / 1000u); // 1..5
+    // 1..5
+    const unsigned left = (unsigned)((RESET_HOLD_MS - held + 999u) / 1000u);
     char r1[LCD_COLS + 1] = "hold 0s";
     r1[5] = (char)('0' + (left > 9u ? 9u : left));
     lcd_print(0, 0, "Reset?", LCD_COLS);
     lcd_print(0, 1, r1, LCD_COLS);
     delay_ms(100);
   }
-  timebase_set_contrast(
-      app.settings.contrast); // defaults after a reset, else the stored value
-  (void)input_button(); // the hold produced a long press: not for the menu
+  // defaults after a reset, else the stored value
+  timebase_set_contrast(app.settings.contrast);
+  // the hold produced a long press: not for the menu
+  (void)input_button();
   (void)input_rotation();
 }
 
@@ -398,7 +420,8 @@ static void feed(bool valid, int64_t phase_ps) {
       start_pll();
     } else if (s == CALIB_FAILED) {
       app.last_cal_error = calib_error(&app.cal);
-      app.mode = MODE_WAIT_GPS; // retry
+      // retry
+      app.mode = MODE_WAIT_GPS;
       gps_ok_s = 0;
       set_pwm(app.settings.pwm0);
     }
@@ -411,8 +434,8 @@ static void feed(bool valid, int64_t phase_ps) {
       const int64_t ticks = ts_ps_to_ticks(out.phase_step_ps);
       ts_tracker_step(&tracker, ticks);
       timebase_step(ticks);
-      qerr_gap(
-          gnss_qerr()); // the phase difference across the step is meaningless
+      // the phase difference across the step is meaningless
+      qerr_gap(gnss_qerr());
     }
     set_pwm(out.pwm);
     const bool lock_started = update_lock_history();
@@ -457,7 +480,8 @@ static char state_char(void) {
 // The calibration fields of a report (sentence 97)
 static void fill_cal(status_report_t *r) {
   if (app.mode == MODE_CALIBRATING) {
-    r->cal_state = "CWFDX"[calib_stage(&app.cal)]; // as on the display
+    // as on the display
+    r->cal_state = "CWFDX"[calib_stage(&app.cal)];
   } else {
     r->cal_state = app.settings.cal_valid ? 'V' : 'N';
   }
@@ -567,7 +591,8 @@ static void send_status(void) {
     gnss_host_send(s);
   if (status_count % DIAG_PERIOD_S == 0 &&
       status_build(s, sizeof(s), STATUS_SATS_TEXT_ID, &r)) {
-    gnss_host_send(s); // only built while constellations are reported
+    // only built while constellations are reported
+    gnss_host_send(s);
   }
   status_count++;
 }
@@ -623,13 +648,15 @@ static void process_pps(void) {
     app.missing_pps++;
     feed(false, 0);
     send_status();
-    last_sample_ms -= 500u; // next timeout 1 s later
+    // next timeout 1 s later
+    last_sample_ms -= 500u;
   }
 }
 
 // ---------------------------------------------------------------- IRIG-H
 
-static irig_labels_t labels; // see core/irig.h
+// see core/irig.h
+static irig_labels_t labels;
 
 // Once per on-time edge e (noticed within ~1 ms of its arming): the pulse
 // width of edge e+1
@@ -655,7 +682,8 @@ static void on_output_edge(uint32_t e, uint32_t now_ms) {
 // ---------------------------------------------------------------- host
 // commands
 
-static host_confirm_t confirm; // pending RECAL/RESET token (core/host_cmd.h)
+// pending RECAL/RESET token (core/host_cmd.h)
+static host_confirm_t confirm;
 
 // Four upper-case hex digits
 static void hex16(char out[5], uint16_t v) {
@@ -701,7 +729,8 @@ static void handle_host_line(const char *line) {
   }
   host_cmd_t c;
   if (!host_cmd_parse(line, &c)) {
-    return; // not a sentence: ignored
+    // not a sentence: ignored
+    return;
   }
   const uint32_t now = system_ms();
   switch (c.kind) {
@@ -717,7 +746,8 @@ static void handle_host_line(const char *line) {
     break;
   case HOST_CMD_EFC:
     if (app.mode != MODE_MANUAL) {
-      reply(c.word, "ERR", "STATE"); // only with the loop open
+      // only with the loop open
+      reply(c.word, "ERR", "STATE");
       return;
     }
     app_set_manual_pwm((uint16_t)c.value);
@@ -736,7 +766,8 @@ static void handle_host_line(const char *line) {
     }
     if (c.kind == HOST_CMD_RESET) {
       reply(c.word, "OK", "1");
-      flush_host(); // the reply goes out before the restart
+      // the reply goes out before the restart
+      flush_host();
       app_factory_reset();
     }
     app_recalibrate();
@@ -768,7 +799,8 @@ static void handle_host_line(const char *line) {
     }
     app_set_calibration(c.value, c.pwm0, c.settle_s);
     reply(c.word, "OK", "1");
-    send_cal(); // the new state at once
+    // the new state at once
+    send_cal();
     ui_external_change();
     return;
   }
@@ -780,7 +812,8 @@ static void handle_host_line(const char *line) {
       return;
     }
     if (settings_user_equal(&n, &app.settings)) {
-      break; // nothing to change: no flash write
+      // nothing to change: no flash write
+      break;
     }
     if (n.gps_baud != app.settings.gps_baud) {
       // The host port follows the receiver's rate: the reply has
@@ -801,9 +834,10 @@ static void handle_host_line(const char *line) {
 
 // ---------------------------------------------------------------- main
 
-#define HSE_STABLE_MS 1000u // 10 MHz back for this long: restart cleanly
-#define HSE_START_MS                                                           \
-  10000u // at power-up, "Wait / 10MHz" this long before the error
+// 10 MHz back for this long: restart cleanly
+#define HSE_STABLE_MS 1000u
+// at power-up, "Wait / 10MHz" this long before the error
+#define HSE_START_MS 10000u
 
 // No 10 MHz (at start-up or lost while running): outputs off, show the error
 // and wait for the OCXO; once its clock is back and stable, restart, as
@@ -839,7 +873,8 @@ static void no_clock_loop(bool at_startup) {
 static void tick_1ms(void) { input_tick(); }
 
 int main(void) {
-  system_watchdog_start(); // first: also catches a hang in the start-up below
+  // first: also catches a hang in the start-up below
+  system_watchdog_start();
   const bool clock_ok = system_clock_init();
   board_gpio_init();
   system_tick_init(tick_1ms);
@@ -850,13 +885,15 @@ int main(void) {
   app.uid = settings_crc32((const uint8_t *)MCU_UID_ADDRESS, 12);
   settings_read();
   if (!clock_ok) {
-    no_clock_loop(true); // timers not started yet: halting them is harmless
+    // timers not started yet: halting them is harmless
+    no_clock_loop(true);
   }
 
   app.mode = MODE_WAIT_GPS;
   app.pwm = app.settings.pwm0;
   timebase_init(app.pwm, app.settings.contrast);
-  power_up_reset_check(); // may replace app.settings by the defaults
+  // may replace app.settings by the defaults
+  power_up_reset_check();
   app.pwm = app.settings.pwm0;
   timebase_set_pwm(app.pwm);
   apply_pps_offset();
@@ -895,8 +932,8 @@ int main(void) {
 
     char line[HOST_FILTER_LINE_MAX + 1];
     while (gnss_take_host_line(line, sizeof(line))) {
-      handle_host_line(
-          line); // answered even with the periodic output switched off
+      // answered even with the periodic output switched off
+      handle_host_line(line);
     }
     ui_update();
     save_if_due();
