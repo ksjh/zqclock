@@ -44,9 +44,9 @@ jobs:
         pip install platformio
         pio run -v -e zqclock -e zqclock-100mhz > pio.log 2>&1 || { cat pio.log; exit 1; }
         # the compiler and linker command lines, and the sizes
-        grep -m1 -E ' -c [^ ]*ui\.c' pio.log
-        grep -m1 -E ' -o \S*zqclock\.elf' pio.log
-        grep -E '^(RAM|Flash):' pio.log
+        grep -m1 -E 'ui\.c\s*$' pio.log || true
+        grep -m1 -E 'zqclock\.elf ' pio.log || true
+        grep -E '^(RAM|Flash):' pio.log || true
         ls -l .pio/build/*/*.bin
         # the two system clocks must give different images
         ! cmp -s .pio/build/zqclock/zqclock.bin .pio/build/zqclock-100mhz/zqclock-100mhz.bin
