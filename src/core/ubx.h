@@ -17,8 +17,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define UBX_SYNC1       0xB5
-#define UBX_SYNC2       0x62
+#define UBX_SYNC1 0xB5
+#define UBX_SYNC2 0x62
 #define UBX_PAYLOAD_MAX 160 // longer frames are skipped (still kept in sync)
 
 #define UBX_CLASS_ACK 0x05
@@ -33,48 +33,50 @@
 
 // CFG-MSGOUT-UBX_TIM_TP_UART1 (F9/F10 configuration interface)
 #define UBX_KEY_MSGOUT_TIM_TP_UART1 0x2091017Eu
-#define UBX_KEY_UART1_BAUDRATE      0x40520001u
+#define UBX_KEY_UART1_BAUDRATE 0x40520001u
 
 typedef enum { UBX_BUSY, UBX_FRAME, UBX_BAD } ubx_result_t;
 
 typedef struct {
-    uint8_t  state;
-    uint8_t  cls, id;
-    uint16_t len, pos;
-    uint8_t  ck_a, ck_b;
-    bool     ck_a_ok;
-    uint8_t  payload[UBX_PAYLOAD_MAX];
+  uint8_t state;
+  uint8_t cls, id;
+  uint16_t len, pos;
+  uint8_t ck_a, ck_b;
+  bool ck_a_ok;
+  uint8_t payload[UBX_PAYLOAD_MAX];
 } ubx_parser_t;
 
 // Starts a frame after the two sync bytes have been seen
-void         ubx_parser_start(ubx_parser_t* p);
+void ubx_parser_start(ubx_parser_t *p);
 // Feeds the bytes after the sync bytes; UBX_FRAME: a valid frame is in p
-ubx_result_t ubx_parser_byte(ubx_parser_t* p, uint8_t c);
+ubx_result_t ubx_parser_byte(ubx_parser_t *p, uint8_t c);
 
 // Builds a frame; returns its length (8 + len) or 0 if out is too small
-size_t ubx_build(uint8_t* out, size_t size, uint8_t cls, uint8_t id, const uint8_t* payload, uint16_t len);
+size_t ubx_build(uint8_t *out, size_t size, uint8_t cls, uint8_t id,
+                 const uint8_t *payload, uint16_t len);
 
 typedef struct {
-    uint32_t tow_ms;
-    int32_t  qerr_ps;
-    uint16_t week;
-    bool     qerr_valid;
+  uint32_t tow_ms;
+  int32_t qerr_ps;
+  uint16_t week;
+  bool qerr_valid;
 } ubx_tim_tp_t;
 
-bool ubx_decode_tim_tp(const ubx_parser_t* p, ubx_tim_tp_t* out);
+bool ubx_decode_tim_tp(const ubx_parser_t *p, ubx_tim_tp_t *out);
 
 // True if a MON-VER reply names timing firmware ("FWVER=TIM ..." extension)
-bool ubx_mon_ver_is_timing(const ubx_parser_t* p);
+bool ubx_mon_ver_is_timing(const ubx_parser_t *p);
 
 // Configuration frames that enable TIM-TP once per second on the port the
-// receiver gets them on (M8: CFG-MSG) or on UART1 (F9/F10: CFG-VALSET, RAM layer)
-size_t ubx_build_enable_tim_tp_m8(uint8_t* out, size_t size);
-size_t ubx_build_enable_tim_tp_valset(uint8_t* out, size_t size);
-size_t ubx_build_poll_mon_ver(uint8_t* out, size_t size);
+// receiver gets them on (M8: CFG-MSG) or on UART1 (F9/F10: CFG-VALSET, RAM
+// layer)
+size_t ubx_build_enable_tim_tp_m8(uint8_t *out, size_t size);
+size_t ubx_build_enable_tim_tp_valset(uint8_t *out, size_t size);
+size_t ubx_build_poll_mon_ver(uint8_t *out, size_t size);
 
 // Baud rate of UART1, RAM layer only: u-blox 6/7/8 (CFG-PRT: 8N1, input
 // UBX+NMEA+RTCM, output UBX+NMEA) and F9/F10 (CFG-VALSET)
-size_t ubx_build_set_baud_prt(uint8_t* out, size_t size, uint32_t baud);
-size_t ubx_build_set_baud_valset(uint8_t* out, size_t size, uint32_t baud);
+size_t ubx_build_set_baud_prt(uint8_t *out, size_t size, uint32_t baud);
+size_t ubx_build_set_baud_valset(uint8_t *out, size_t size, uint32_t baud);
 
 #endif

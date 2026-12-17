@@ -19,17 +19,19 @@
 #include <stdbool.h>
 
 typedef struct {
-    nmea_date_t date;     // date of the last RMC with a valid date
-    uint32_t    date_sod; // that RMC's time of day in seconds
+  nmea_date_t date;  // date of the last RMC with a valid date
+  uint32_t date_sod; // that RMC's time of day in seconds
 } display_clock_t;
 
 // Feed every RMC (time and date of the same sentence).
-void display_clock_set_date(display_clock_t* clock, const nmea_date_t* date, const nmea_time_t* time);
+void display_clock_set_date(display_clock_t *clock, const nmea_date_t *date,
+                            const nmea_time_t *time);
 
 // Local time to display at the next PPS for a received UTC time of day.
 // Returns false if the time is invalid. *date_valid tells whether the date
 // part of *out is meaningful (false until the first RMC with a date).
-bool display_clock_next_pps(const display_clock_t* clock, const nmea_time_t* time, int32_t offset_seconds,
-                            civil_time_t* out, bool* date_valid);
+bool display_clock_next_pps(const display_clock_t *clock,
+                            const nmea_time_t *time, int32_t offset_seconds,
+                            civil_time_t *out, bool *date_valid);
 
 #endif

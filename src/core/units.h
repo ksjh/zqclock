@@ -12,10 +12,10 @@
 #ifndef UNITS_H
 #define UNITS_H
 
-#define PS_PER_NS   1000
-#define PS_PER_US   1000000
-#define PS_PER_MS   1000000000
-#define MS_PER_S    1000
+#define PS_PER_NS 1000
+#define PS_PER_US 1000000
+#define PS_PER_MS 1000000000
+#define MS_PER_S 1000
 #define PPT_PER_PPB 1000
 
 #define E3 1000

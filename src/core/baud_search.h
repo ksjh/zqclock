@@ -23,39 +23,39 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BAUD_SEARCH_NO_DATA_MS    10000u
-#define BAUD_SEARCH_DWELL_MS      3000u
+#define BAUD_SEARCH_NO_DATA_MS 10000u
+#define BAUD_SEARCH_DWELL_MS 3000u
 #define BAUD_SEARCH_RESTORE_TRIES 3u
 
 typedef enum {
-    BAUD_DATA_OK,          // data at the rate in use, nothing to do
-    BAUD_DATA_FOUND_OTHER, // search ended at a rate other than the configured one
+  BAUD_DATA_OK,          // data at the rate in use, nothing to do
+  BAUD_DATA_FOUND_OTHER, // search ended at a rate other than the configured one
 } baud_data_t;
 
 typedef struct {
-    uint32_t configured;     // rate from the settings
-    uint32_t current;        // rate the GPS UART runs at
-    bool     searching;
-    bool     adopted;        // keeping a rate other than the configured one
-    uint8_t  index;          // position in the candidate order
-    uint8_t  restore_tries;
-    uint32_t last_data_ms;   // last valid data, or start of the current wait
-    uint32_t last_switch_ms; // last rate change during a search
+  uint32_t configured; // rate from the settings
+  uint32_t current;    // rate the GPS UART runs at
+  bool searching;
+  bool adopted;  // keeping a rate other than the configured one
+  uint8_t index; // position in the candidate order
+  uint8_t restore_tries;
+  uint32_t last_data_ms;   // last valid data, or start of the current wait
+  uint32_t last_switch_ms; // last rate change during a search
 } baud_search_t;
 
-void baud_search_init(baud_search_t* b, uint32_t configured, uint32_t now_ms);
+void baud_search_init(baud_search_t *b, uint32_t configured, uint32_t now_ms);
 
 // Valid sentence or UBX frame received at the current rate
-baud_data_t baud_search_data(baud_search_t* b, uint32_t now_ms);
+baud_data_t baud_search_data(baud_search_t *b, uint32_t now_ms);
 
 // Returns the rate to switch the GPS UART to, or 0 for no change
-uint32_t baud_search_poll(baud_search_t* b, uint32_t now_ms);
+uint32_t baud_search_poll(baud_search_t *b, uint32_t now_ms);
 
 // After BAUD_DATA_FOUND_OTHER. Restore: true if another attempt to switch
 // the receiver back is allowed; the caller sends the command and switches
 // the UART to b->configured (b->current is updated here). Adopt: keep the
 // rate found.
-bool baud_search_restore(baud_search_t* b, uint32_t now_ms);
-void baud_search_adopt(baud_search_t* b);
+bool baud_search_restore(baud_search_t *b, uint32_t now_ms);
+void baud_search_adopt(baud_search_t *b);
 
 #endif

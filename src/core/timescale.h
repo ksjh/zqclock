@@ -28,8 +28,8 @@
 #define TS_TICKS_PER_SECOND ZQ_SYSCLK_HZ
 // Beyond this gap d could exceed the 16-bit range at 1 ppm (468 s at
 // 70 MHz, 328 s at 100 MHz, with some margin)
-#define TS_MAX_GAP_S        (ZQ_SYSCLK_MHZ == 70 ? 400 : 280)
-#define TS_MISMATCH_LIMIT   3
+#define TS_MAX_GAP_S (ZQ_SYSCLK_MHZ == 70 ? 400 : 280)
+#define TS_MISMATCH_LIMIT 3
 
 // Phase change in ticks between two captures `seconds` apart.
 int32_t ts_phase_delta(uint16_t cap, uint16_t prev_cap, uint32_t seconds);
@@ -42,38 +42,39 @@ int64_t ts_ps_to_ticks(int64_t ps);
 // Splits a PPS output offset into whole ticks for the output compare and
 // the remainder below one tick (|*rest_ps| <= half a tick), which the loop
 // takes as its phase target: ticks * tick + rest = offset_ps (to 1 ps)
-void ts_offset_split(int32_t offset_ps, int32_t* ticks, int32_t* rest_ps);
+void ts_offset_split(int32_t offset_ps, int32_t *ticks, int32_t *rest_ps);
 
 // Reduces a tick difference to (-f/2, f/2], i.e. modulo one second
 int64_t ts_wrap_second(int64_t ticks);
 
 // Raw capture data from the driver
 typedef struct {
-    uint16_t cap16;           // TIM1 capture register
-    uint32_t ms;              // millisecond clock when the capture was read
-    int64_t  phase_abs_ticks; // latency-dependent phase estimate, (-f/2, f/2]
-    bool     overcapture;     // a capture was lost before this one was read
+  uint16_t cap16;          // TIM1 capture register
+  uint32_t ms;             // millisecond clock when the capture was read
+  int64_t phase_abs_ticks; // latency-dependent phase estimate, (-f/2, f/2]
+  bool overcapture;        // a capture was lost before this one was read
 } ts_raw_t;
 
 typedef enum {
-    TS_OK,     // *phase and *seconds valid, phase continuous with the previous
-    TS_FIRST,  // first capture or resynchronised: phase valid, but not continuous
-    TS_IGNORE, // second capture within the same second (glitch): no output
+  TS_OK,     // *phase and *seconds valid, phase continuous with the previous
+  TS_FIRST,  // first capture or resynchronised: phase valid, but not continuous
+  TS_IGNORE, // second capture within the same second (glitch): no output
 } ts_result_t;
 
 typedef struct {
-    bool     init;
-    uint16_t prev_cap;
-    uint32_t prev_ms;
-    int64_t  phase;   // continuous phase in ticks
-    uint8_t  mismatch;
-    uint32_t resyncs; // diagnostics
+  bool init;
+  uint16_t prev_cap;
+  uint32_t prev_ms;
+  int64_t phase; // continuous phase in ticks
+  uint8_t mismatch;
+  uint32_t resyncs; // diagnostics
 } ts_tracker_t;
 
-void        ts_tracker_reset(ts_tracker_t* t);
-ts_result_t ts_track(ts_tracker_t* t, const ts_raw_t* raw, int64_t* phase_ticks, uint32_t* seconds);
+void ts_tracker_reset(ts_tracker_t *t);
+ts_result_t ts_track(ts_tracker_t *t, const ts_raw_t *raw, int64_t *phase_ticks,
+                     uint32_t *seconds);
 // Shift the phase by a timescale step (the driver moves the output edges)
-void        ts_tracker_step(ts_tracker_t* t, int64_t step_ticks);
+void ts_tracker_step(ts_tracker_t *t, int64_t step_ticks);
 
 /*
  * Arming of an output edge at absolute time `t` of the 32-bit output
@@ -84,12 +85,14 @@ void        ts_tracker_step(ts_tracker_t* t, int64_t step_ticks);
  * driver waits until TIM3 has passed TS_ARM_MIN before loading `compare`,
  * so the match happens in the following period.
  */
-#define TS_ARM_MIN 4096 // ticks, 58 us: more than the worst interrupt latency outside flash writes
+#define TS_ARM_MIN                                                             \
+  4096 // ticks, 58 us: more than the worst interrupt latency outside flash
+       // writes
 
 typedef struct {
-    uint16_t wrap;
-    uint16_t compare;
-    bool     early;
+  uint16_t wrap;
+  uint16_t compare;
+  bool early;
 } ts_arm_t;
 
 ts_arm_t ts_arm_plan(uint32_t t);
@@ -114,33 +117,34 @@ ts_arm_t ts_arm_plan(uint32_t t);
 #define TS_MAX_EDGES 4
 
 typedef struct {
-    int32_t offset; // ticks from the second boundary, 0 <= offset < one second
-    bool    high;   // level after the edge
+  int32_t offset; // ticks from the second boundary, 0 <= offset < one second
+  bool high;      // level after the edge
 } ts_edge_t;
 
 typedef struct {
-    ts_edge_t edge[TS_MAX_EDGES];
-    uint8_t   n;
+  ts_edge_t edge[TS_MAX_EDGES];
+  uint8_t n;
 } ts_pattern_t;
 
 // PPS: rising at the boundary, falling after pulse_ms
-void ts_pattern_pps(ts_pattern_t* p, uint32_t pulse_ms);
+void ts_pattern_pps(ts_pattern_t *p, uint32_t pulse_ms);
 
 typedef struct {
-    uint32_t boundary; // boundary of the second the next edge belongs to
-    uint8_t  index;    // that edge's index in the pattern
+  uint32_t boundary; // boundary of the second the next edge belongs to
+  uint8_t index;     // that edge's index in the pattern
 } ts_sched_t;
 
 typedef struct {
-    ts_arm_t arm;
-    bool     high;      // level to set on the match
-    bool     first;     // the on-time edge (index 0)
-    bool     force_low; // a falling edge was skipped: set the output low now
+  ts_arm_t arm;
+  bool high;      // level to set on the match
+  bool first;     // the on-time edge (index 0)
+  bool force_low; // a falling edge was skipped: set the output low now
 } ts_next_t;
 
 // Called with s->index pointing past the edge just armed (or at the pattern
 // size to start a new second). `output_offset` shifts all edges.
-ts_next_t ts_schedule_next(ts_sched_t* s, const ts_pattern_t* p, int32_t output_offset, int32_t* pending_step,
+ts_next_t ts_schedule_next(ts_sched_t *s, const ts_pattern_t *p,
+                           int32_t output_offset, int32_t *pending_step,
                            uint32_t now);
 
 #endif

@@ -39,7 +39,8 @@ void ui_update(void); // call from the main loop
 // closed without applying it, and the display is redrawn
 void ui_external_change(void);
 
-const char* ui_menu_item_name(int i); // NULL past the last item
-const char* ui_screen_name(int i);    // status screens in turning order, NULL past the last
+const char *ui_menu_item_name(int i); // NULL past the last item
+const char *
+ui_screen_name(int i); // status screens in turning order, NULL past the last
 
 #endif

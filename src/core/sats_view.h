@@ -35,55 +35,67 @@
 
 #define SATS_WINDOW_MS 5000u
 
-enum { SATS_GPS, SATS_GLONASS, SATS_GALILEO, SATS_BEIDOU, SATS_QZSS, SATS_NAVIC, SATS_UNKNOWN, SATS_SYSTEMS };
+enum {
+  SATS_GPS,
+  SATS_GLONASS,
+  SATS_GALILEO,
+  SATS_BEIDOU,
+  SATS_QZSS,
+  SATS_NAVIC,
+  SATS_UNKNOWN,
+  SATS_SYSTEMS
+};
 
 typedef struct {
-    uint32_t bits[2][SATS_SYSTEMS][16]; // [current, previous window][system][IDs 1..511]
-    bool     any[2];                   // a sentence of this kind arrived in the window
+  uint32_t bits[2][SATS_SYSTEMS]
+               [16]; // [current, previous window][system][IDs 1..511]
+  bool any[2];       // a sentence of this kind arrived in the window
 } sats_set_t;
 
 // Per signal (one GSV set): satellites in view and tracked (with C/N0)
 #define SATS_SIGNAL_SLOTS 32
 
 typedef struct {
-    uint8_t  sys;         // SATS_* constellation
-    char     signal;      // NMEA 4.10+ signal ID ('1'..'9', 'A'..), '\0' if none
-    uint8_t  in_view;     // total of the set (field 3)
-    uint8_t  tracked;     // satellites with C/N0 in the last complete set
-    uint8_t  tracked_acc; // accumulating over the messages of the current set
-    bool     used;
-    uint32_t ms;          // last update
+  uint8_t sys;         // SATS_* constellation
+  char signal;         // NMEA 4.10+ signal ID ('1'..'9', 'A'..), '\0' if none
+  uint8_t in_view;     // total of the set (field 3)
+  uint8_t tracked;     // satellites with C/N0 in the last complete set
+  uint8_t tracked_acc; // accumulating over the messages of the current set
+  bool used;
+  uint32_t ms; // last update
 } sats_signal_t;
 
 typedef struct {
-    sats_set_t    view, used;
-    sats_signal_t signal[SATS_SIGNAL_SLOTS];
-    uint32_t   epoch; // window number (now / SATS_WINDOW_MS) of `current`
-    bool       started;
+  sats_set_t view, used;
+  sats_signal_t signal[SATS_SIGNAL_SLOTS];
+  uint32_t epoch; // window number (now / SATS_WINDOW_MS) of `current`
+  bool started;
 } sats_view_t;
 
-void sats_view_init(sats_view_t* v);
+void sats_view_init(sats_view_t *v);
 
 // Takes GSV and GSA sentences (others are ignored); returns true if used
-bool sats_view_update(sats_view_t* v, const nmea_sentence_t* s, uint32_t now_ms);
+bool sats_view_update(sats_view_t *v, const nmea_sentence_t *s,
+                      uint32_t now_ms);
 
 // Satellites in view / used; -1 if no GSV / GSA within the last 5..10 s
-int sats_view_total(sats_view_t* v, uint32_t now_ms);
-int sats_view_used(sats_view_t* v, uint32_t now_ms);
+int sats_view_total(sats_view_t *v, uint32_t now_ms);
+int sats_view_used(sats_view_t *v, uint32_t now_ms);
 
 // Per constellation (SATS_GPS .. SATS_NAVIC): satellites in view / used,
 // -1 if no GSV / GSA within the window
-int sats_view_system_total(sats_view_t* v, int sys, uint32_t now_ms);
-int sats_view_system_used(sats_view_t* v, int sys, uint32_t now_ms);
+int sats_view_system_total(sats_view_t *v, int sys, uint32_t now_ms);
+int sats_view_system_used(sats_view_t *v, int sys, uint32_t now_ms);
 
 // Signal sets reported within the window, sorted by constellation and
 // signal ID; returns how many were copied to out (at most max)
-int sats_view_signals(sats_view_t* v, uint32_t now_ms, sats_signal_t* out, int max);
+int sats_view_signals(sats_view_t *v, uint32_t now_ms, sats_signal_t *out,
+                      int max);
 
 // Short name of a signal in RINEX style, e.g. "L1", "L5", "E5a", "B1C";
 // "all" for ID 0, "?" for an unknown ID and "-" without a signal ID
 // (NMEA before 4.10)
-const char* sats_signal_name(int sys, char signal);
+const char *sats_signal_name(int sys, char signal);
 
 // RINEX constellation letter: G R E C J I, '?' for unknown
 char sats_system_letter(int sys);

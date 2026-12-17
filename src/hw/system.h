@@ -7,8 +7,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Switches to HSE bypass (OCXO) x7 = 70 MHz (or x10 = 100 MHz, core/clock.h). Returns false if the 10 MHz
-// input is missing; the MCU then stays on the internal 8 MHz oscillator.
+// Switches to HSE bypass (OCXO) x7 = 70 MHz (or x10 = 100 MHz, core/clock.h).
+// Returns false if the 10 MHz input is missing; the MCU then stays on the
+// internal 8 MHz oscillator.
 bool system_clock_init(void);
 
 // SysTick at 1 kHz; `tick_hook` is called from the SysTick interrupt
@@ -37,12 +38,13 @@ void system_watchdog_start(void);
 void system_watchdog_kick(void);
 
 // Cause of the last reset, read by system_watchdog_start (the flags are
-// then cleared): 'W' watchdog, 'S' software (restart after the 10 MHz returned, or factory reset),
-// 'P' power-on, 'X' reset pin (button, programmer), 'L' low-power, 'U' unknown
+// then cleared): 'W' watchdog, 'S' software (restart after the 10 MHz returned,
+// or factory reset), 'P' power-on, 'X' reset pin (button, programmer), 'L'
+// low-power, 'U' unknown
 char system_reset_cause(void);
 
 uint32_t system_ms(void);
-void     delay_us(uint32_t us);
-void     delay_ms(uint32_t ms);
+void delay_us(uint32_t us);
+void delay_ms(uint32_t ms);
 
 #endif

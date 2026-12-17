@@ -42,47 +42,49 @@
 
 #include "units.h"
 
-#define QERR_SLOTS      3
+#define QERR_SLOTS 3
 #define QERR_MAX_AGE_MS 1500u
-#define QERR_WINDOW     60
+#define QERR_WINDOW 60
 #define QERR_PAIRING_MARGIN_PCT 80
-#define QERR_SERIES  7
-#define QERR_UNIT_PS 100        // statistics resolution
-#define QERR_CLAMP   (100 * PS_PER_US / QERR_UNIT_PS) // per-second change clamp: 100 us, in QERR_UNIT_PS
+#define QERR_SERIES 7
+#define QERR_UNIT_PS 100 // statistics resolution
+#define QERR_CLAMP                                                             \
+  (100 * PS_PER_US /                                                           \
+   QERR_UNIT_PS) // per-second change clamp: 100 us, in QERR_UNIT_PS
 
 typedef struct {
-    bool     used;
-    bool     valid;
-    uint32_t rx_ms;
-    int32_t  q_ps;
+  bool used;
+  bool valid;
+  uint32_t rx_ms;
+  int32_t q_ps;
 } qerr_entry_t;
 
 typedef struct {
-    qerr_entry_t entry[QERR_SLOTS];
-    int8_t       sign; // +1: phase - qErr, -1: phase + qErr, 0: no correction
+  qerr_entry_t entry[QERR_SLOTS];
+  int8_t sign; // +1: phase - qErr, -1: phase + qErr, 0: no correction
 
-    // Consecutive matched seconds: phase and qErr of the last one, and
-    // the previous change d (phase) and e (qErr)
-    uint8_t history; // 0, 1 (prev valid), 2 (prev and its change valid)
-    int64_t prev_x, prev_q; // in QERR_UNIT_PS
-    int64_t prev_d, prev_e;
-    // Window sums: index 0 raw, then for pairing lag -1/0/+1 and sign -/+
-    int64_t sum[QERR_SERIES], sumsq[QERR_SERIES];
-    int32_t n;
-    bool    pairing_suspect; // last window: a shifted pairing fitted better
+  // Consecutive matched seconds: phase and qErr of the last one, and
+  // the previous change d (phase) and e (qErr)
+  uint8_t history;        // 0, 1 (prev valid), 2 (prev and its change valid)
+  int64_t prev_x, prev_q; // in QERR_UNIT_PS
+  int64_t prev_d, prev_e;
+  // Window sums: index 0 raw, then for pairing lag -1/0/+1 and sign -/+
+  int64_t sum[QERR_SERIES], sumsq[QERR_SERIES];
+  int32_t n;
+  bool pairing_suspect; // last window: a shifted pairing fitted better
 
-    // Diagnostics
-    uint32_t matched;   // captures with a valid qErr
-    uint32_t corrected; // captures corrected
-    int32_t  last_q_ps; // last matched qErr
-    uint32_t pairing_alarms;
+  // Diagnostics
+  uint32_t matched;   // captures with a valid qErr
+  uint32_t corrected; // captures corrected
+  int32_t last_q_ps;  // last matched qErr
+  uint32_t pairing_alarms;
 } qerr_t;
 
-void    qerr_init(qerr_t* q);
-void    qerr_on_tim_tp(qerr_t* q, uint32_t rx_ms, int32_t q_ps, bool valid);
+void qerr_init(qerr_t *q);
+void qerr_on_tim_tp(qerr_t *q, uint32_t rx_ms, int32_t q_ps, bool valid);
 // Phase of a PPS captured at capture_ms; returns the corrected phase
-int64_t qerr_apply(qerr_t* q, uint32_t capture_ms, int64_t phase_ps);
+int64_t qerr_apply(qerr_t *q, uint32_t capture_ms, int64_t phase_ps);
 // A second without PPS: the next capture starts a new difference
-void    qerr_gap(qerr_t* q);
+void qerr_gap(qerr_t *q);
 
 #endif

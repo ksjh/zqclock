@@ -11,9 +11,10 @@
 
 #define FLASH_SETTINGS_PAGE0 0x0800F800u
 #define FLASH_SETTINGS_PAGE1 0x0800FC00u
-#define FLASH_PAGE_SIZE      1024u
+#define FLASH_PAGE_SIZE 1024u
 
 bool flash_erase_page(uint32_t address);
-bool flash_program(uint32_t address, const uint8_t* data, uint32_t len); // len even
+bool flash_program(uint32_t address, const uint8_t *data,
+                   uint32_t len); // len even
 
 #endif

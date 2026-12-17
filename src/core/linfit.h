@@ -18,19 +18,19 @@
 #include <stdint.h>
 
 typedef struct {
-    int32_t n;
-    int64_t x0;  // phase of the first sample
-    int64_t st;  // sum t
-    int64_t stt; // sum t^2
-    int64_t sx;  // sum (x - x0)
-    int64_t stx; // sum t * (x - x0)
+  int32_t n;
+  int64_t x0;  // phase of the first sample
+  int64_t st;  // sum t
+  int64_t stt; // sum t^2
+  int64_t sx;  // sum (x - x0)
+  int64_t stx; // sum t * (x - x0)
 } linfit_t;
 
-void linfit_reset(linfit_t* f);
-void linfit_add(linfit_t* f, int32_t t, int64_t phase_ps);
+void linfit_reset(linfit_t *f);
+void linfit_add(linfit_t *f, int32_t t, int64_t phase_ps);
 
 // Slope in ps/s (= ppt), rounded to nearest. False with fewer than two
 // distinct time indices or if the result does not fit into int32.
-bool linfit_slope(const linfit_t* f, int32_t* slope_ppt);
+bool linfit_slope(const linfit_t *f, int32_t *slope_ppt);
 
 #endif

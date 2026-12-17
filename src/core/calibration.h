@@ -71,117 +71,122 @@
 #define CALIB_K_MAX_PPT_E3 (1 * PPT_PER_PPB * E3)
 
 typedef struct {
-    uint16_t pwm_min, pwm_max;
-    uint16_t settle_s;            // wait after a PWM change before measuring
-    uint16_t settle_max_s;
-    uint16_t coarse_tau_s;        // window length in the coarse stage
-    uint16_t drift_tau_s;         // window length in the warm-up gate
-    uint16_t fine_tau_s;          // initial window length in the fine stage
-    uint16_t fine_tau_max_s;
-    uint16_t coarse_initial_step; // first PWM step of the secant search
-    uint8_t  coarse_max_iter;
-    uint8_t  consistency_ratio;
-    uint8_t  settle_ratio;
-    uint8_t  max_missing_s;       // consecutive seconds without PPS before aborting
-    uint8_t  max_jumps;           // windows discarded for reference jumps before aborting
-    int64_t  jump_ps;             // largest second difference of consecutive samples
-    int32_t  coarse_ok_ppt;       // coarse stage ends below this offset
-    int32_t  coarse_min_dy_ppt;   // minimum response to accept a secant step
-    int32_t  drift_max_ppt;       // max frequency change between drift windows
-    int32_t  fine_step_ppt;       // target frequency step D * K
-    uint32_t warmup_timeout_s;
-    bool     coarse_only;         // experimental, not used by the firmware: done after the coarse
-                                  // stage (no warm-up gate, no fine stage), see doc/loop-comparison.md
+  uint16_t pwm_min, pwm_max;
+  uint16_t settle_s; // wait after a PWM change before measuring
+  uint16_t settle_max_s;
+  uint16_t coarse_tau_s; // window length in the coarse stage
+  uint16_t drift_tau_s;  // window length in the warm-up gate
+  uint16_t fine_tau_s;   // initial window length in the fine stage
+  uint16_t fine_tau_max_s;
+  uint16_t coarse_initial_step; // first PWM step of the secant search
+  uint8_t coarse_max_iter;
+  uint8_t consistency_ratio;
+  uint8_t settle_ratio;
+  uint8_t max_missing_s; // consecutive seconds without PPS before aborting
+  uint8_t max_jumps; // windows discarded for reference jumps before aborting
+  int64_t jump_ps;   // largest second difference of consecutive samples
+  int32_t coarse_ok_ppt;     // coarse stage ends below this offset
+  int32_t coarse_min_dy_ppt; // minimum response to accept a secant step
+  int32_t drift_max_ppt;     // max frequency change between drift windows
+  int32_t fine_step_ppt;     // target frequency step D * K
+  uint32_t warmup_timeout_s;
+  bool coarse_only; // experimental, not used by the firmware: done after the
+                    // coarse stage (no warm-up gate, no fine stage), see
+                    // doc/loop-comparison.md
 } calib_config_t;
 
 typedef enum {
-    CALIB_RUNNING,
-    CALIB_DONE,
-    CALIB_FAILED,
+  CALIB_RUNNING,
+  CALIB_DONE,
+  CALIB_FAILED,
 } calib_status_t;
 
 typedef enum {
-    CALIB_STAGE_COARSE,
-    CALIB_STAGE_WARMUP,
-    CALIB_STAGE_FINE,
-    CALIB_STAGE_DONE,
-    CALIB_STAGE_FAILED,
+  CALIB_STAGE_COARSE,
+  CALIB_STAGE_WARMUP,
+  CALIB_STAGE_FINE,
+  CALIB_STAGE_DONE,
+  CALIB_STAGE_FAILED,
 } calib_stage_t;
 
 typedef enum {
-    CALIB_ERR_NONE,
-    CALIB_ERR_NO_PPS,         // PPS missing for too long during a window
-    CALIB_ERR_NO_RESPONSE,    // frequency does not follow the PWM
-    CALIB_ERR_OUT_OF_RANGE,   // nominal frequency outside the PWM range
-    CALIB_ERR_NO_CONVERGENCE, // coarse search did not converge
-    CALIB_ERR_WARMUP_TIMEOUT, // drift did not settle
-    CALIB_ERR_NOISY,          // fine stage inconsistent even at fine_tau_max
-    CALIB_ERR_NOT_SETTLED,    // EFC response still settling at settle_max (check EFC filter)
-    CALIB_ERR_REFERENCE,      // the PPS jumped too often (receiver's time solution unreliable)
+  CALIB_ERR_NONE,
+  CALIB_ERR_NO_PPS,         // PPS missing for too long during a window
+  CALIB_ERR_NO_RESPONSE,    // frequency does not follow the PWM
+  CALIB_ERR_OUT_OF_RANGE,   // nominal frequency outside the PWM range
+  CALIB_ERR_NO_CONVERGENCE, // coarse search did not converge
+  CALIB_ERR_WARMUP_TIMEOUT, // drift did not settle
+  CALIB_ERR_NOISY,          // fine stage inconsistent even at fine_tau_max
+  CALIB_ERR_NOT_SETTLED, // EFC response still settling at settle_max (check EFC
+                         // filter)
+  CALIB_ERR_REFERENCE,   // the PPS jumped too often (receiver's time solution
+                         // unreliable)
 } calib_error_t;
 
 typedef struct {
-    int32_t  k_ppt_e3; // fractional frequency change per PWM step, 1e-15, signed
-    uint16_t pwm0;  // PWM value for nominal frequency
-    uint16_t tau_s;    // fine window length that was needed
-    uint16_t settle_s; // settling time that was needed
+  int32_t k_ppt_e3;  // fractional frequency change per PWM step, 1e-15, signed
+  uint16_t pwm0;     // PWM value for nominal frequency
+  uint16_t tau_s;    // fine window length that was needed
+  uint16_t settle_s; // settling time that was needed
 } calib_result_t;
 
 typedef struct {
-    calib_config_t cfg;
-    uint8_t        state;
-    calib_error_t  error;
-    calib_result_t result;
-    uint32_t       elapsed_s; // total running time
+  calib_config_t cfg;
+  uint8_t state;
+  calib_error_t error;
+  calib_result_t result;
+  uint32_t elapsed_s; // total running time
 
-    // Current measurement window
-    uint16_t pwm;
-    uint16_t settle_left;
-    uint16_t tau;
-    uint16_t window_s;
-    uint16_t window_valid;
-    uint8_t  missing;
-    linfit_t fit;
-    linfit_t half[2];    // first and second half of the window
-    int32_t  half_diff;  // second minus first half, valid when the window is done
-    int64_t  prev_x[2];  // last two consecutive samples of the window (jump check)
-    uint8_t  prev_n;     // how many of them are valid
-    uint8_t  jumps;      // windows discarded for reference jumps
-    int64_t  d2_mean;    // mean |second difference| of accepted samples, ps (running, 1/64)
+  // Current measurement window
+  uint16_t pwm;
+  uint16_t settle_left;
+  uint16_t tau;
+  uint16_t window_s;
+  uint16_t window_valid;
+  uint8_t missing;
+  linfit_t fit;
+  linfit_t half[2];  // first and second half of the window
+  int32_t half_diff; // second minus first half, valid when the window is done
+  int64_t prev_x[2]; // last two consecutive samples of the window (jump check)
+  uint8_t prev_n;    // how many of them are valid
+  uint8_t jumps;     // windows discarded for reference jumps
+  int64_t d2_mean; // mean |second difference| of accepted samples, ps (running,
+                   // 1/64)
 
-    // Coarse stage: secant points a and b
-    uint16_t pa, pb, step;
-    int32_t  ya, yb;
-    uint8_t  iter;
-    int64_t  k_coarse_ppt_e3;
-    uint16_t limit_wait_s; // time spent re-measuring at a range limit
-    int32_t  y_limit;      // previous measurement there
+  // Coarse stage: secant points a and b
+  uint16_t pa, pb, step;
+  int32_t ya, yb;
+  uint8_t iter;
+  int64_t k_coarse_ppt_e3;
+  uint16_t limit_wait_s; // time spent re-measuring at a range limit
+  int32_t y_limit;       // previous measurement there
 
-    // Warm-up gate
-    int32_t  drift_prev;
-    bool     drift_has_prev;
-    uint8_t  drift_ok;
-    uint32_t warmup_s;
+  // Warm-up gate
+  int32_t drift_prev;
+  bool drift_has_prev;
+  uint8_t drift_ok;
+  uint32_t warmup_s;
 
-    // Fine stage
-    uint16_t pwm0, delta, fine_settle, fine_tau;
-    int32_t  y[3];
-    int32_t  half_diff_fine[3];
+  // Fine stage
+  uint16_t pwm0, delta, fine_settle, fine_tau;
+  int32_t y[3];
+  int32_t half_diff_fine[3];
 } calib_t;
 
-void calib_default_config(calib_config_t* cfg);
+void calib_default_config(calib_config_t *cfg);
 
-void           calib_start(calib_t* c, const calib_config_t* cfg, uint16_t start_pwm);
-calib_status_t calib_update(calib_t* c, bool pps_valid, int64_t phase_ps);
+void calib_start(calib_t *c, const calib_config_t *cfg, uint16_t start_pwm);
+calib_status_t calib_update(calib_t *c, bool pps_valid, int64_t phase_ps);
 
-uint16_t              calib_pwm(const calib_t* c);
-calib_stage_t         calib_stage(const calib_t* c);
-calib_error_t         calib_error(const calib_t* c);
-const calib_result_t* calib_result(const calib_t* c); // valid after CALIB_DONE
+uint16_t calib_pwm(const calib_t *c);
+calib_stage_t calib_stage(const calib_t *c);
+calib_error_t calib_error(const calib_t *c);
+const calib_result_t *calib_result(const calib_t *c); // valid after CALIB_DONE
 
 // Could the calibration process have produced these values? (K not 0 and
 // within CALIB_K_MAX_PPT_E3, pwm0 within the PWM limits, the settling time
 // one the fine stage can end with: settle_s doubled up to settle_max_s)
-bool calib_plausible(const calib_config_t* cfg, int32_t k_ppt_e3, uint16_t pwm0, uint16_t settle_s);
+bool calib_plausible(const calib_config_t *cfg, int32_t k_ppt_e3, uint16_t pwm0,
+                     uint16_t settle_s);
 
 #endif

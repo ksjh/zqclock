@@ -14,9 +14,10 @@
  *       both are placed to the tick; the width is set per second
  *       (default 100 ms).
  *
- * Local timescale: second boundaries every TS_TICKS_PER_SECOND ticks of TIM2:TIM3. The
- * output edge is a boundary plus the configured offset. TIM3 runs a few
- * ticks behind TIM1 (trigger delay); this constant is part of that offset.
+ * Local timescale: second boundaries every TS_TICKS_PER_SECOND ticks of
+ * TIM2:TIM3. The output edge is a boundary plus the configured offset. TIM3
+ * runs a few ticks behind TIM1 (trigger delay); this constant is part of that
+ * offset.
  *
  * Interrupt priorities: TIM2 (arming) 0, TIM1 (capture) 1, SysTick 3.
  * Flash erase stalls the CPU, interrupts included, for ~20-40 ms, so
@@ -35,7 +36,7 @@
 void timebase_init(uint16_t pwm, uint8_t contrast_percent);
 
 // Latest GPS PPS capture; true if new since the last call
-bool timebase_poll_capture(ts_raw_t* raw);
+bool timebase_poll_capture(ts_raw_t *raw);
 
 // Moves the local timescale by step_ticks (phase += step_ticks); the output
 // edges follow from the next unarmed edge on
