@@ -163,6 +163,16 @@ release files; CMake is the reference build.
 pio run -e zqclock -t upload   # build and flash with an ST-Link
 ```
 
+A trial build with clang (LLVM) compiles with clang and links with the
+newlib and binutils of arm-none-eabi-gcc, which must be installed too. Its
+images carry `-clang` in their names and are about 7 KB smaller; they are
+not tested as thoroughly as the GCC images, which stay the reference:
+
+```sh
+cmake -B build-clang -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/clang-arm-none-eabi.cmake
+cmake --build build-clang      # build-clang/zqclock-clang.elf and .bin
+```
+
 Host tests and documentation checks (CMake only):
 
 ```sh
