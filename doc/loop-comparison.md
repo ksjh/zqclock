@@ -173,9 +173,11 @@ reference.
 
 A receiver indoors (navigation receiver, few satellites, multipath) keeps
 reporting a fix while its time solution wanders and jumps; on a stock unit
-with an ATGM336H the loop lost its lock about once an hour that way, and
-the indoor calibration stored a PWM value for nominal frequency clamped at
-the end of the range. Model (`ocxo_sim_poor_reception` in
+with an ATGM336H the loop lost its lock about once an hour that way.
+Earlier code also clamped a calibration result to the PWM range, so a
+calibration disturbed by such jumps could store a value at the end of the
+range (not observed on that unit: its flash held 34939 from the
+calibration and 34891–34929 from later saves). Model (`ocxo_sim_poor_reception` in
 `test/sim/ocxo_sim.c`): wander of about 90 ns rms with a 10 min
 correlation time, jumps of up to ±1.5 µs for 1–10 min about every 2 h,
 outages of 5–15 min about every 4 h, on top of the 30 ns PPS noise.

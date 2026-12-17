@@ -505,7 +505,9 @@ the phase without ever locking. The firmware reports this:
 
 Both mean "a correction was clipped at that end since the loop last
 locked"; they clear once the loop locks. A calibration that finds the
-nominal frequency outside the PWM range ends with error 3 instead.
+nominal frequency outside the PWM range ends with error 3 instead. Right
+after a cold start, `HI` or `LO` is normal for a while: a cold OCXO can be
+further off than the EFC range until it has warmed up.
 
 ## Manual EFC (loop open)
 

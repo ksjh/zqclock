@@ -97,7 +97,10 @@ GPS") shortens the calibration to the warm case; it is not required.
    it, and repeats until it is within 5 ppb (or gives up after six
    corrections), then **steps the PPS output once** to align it with the
    GPS PPS. Before this step the PPS output can be anywhere within the
-   second.
+   second. A cold OCXO can be further off than the EFC range: the PWM then
+   sits at 65535 (`HI` on the EFC screen) or 0 (`LO`) until the OCXO has
+   warmed up far enough. This is normal after a cold start; the stored
+   value is not affected, since it is saved only in `L`.
 4. **Tracking** (`T`): the loop pulls the remaining time error in with a
    time constant of 60 s and doubles it after 3 time constants with a
    time error below 100 ns: 60 → 120 → 240 → 300 s (the `Tau max`

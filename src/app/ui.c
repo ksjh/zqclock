@@ -661,7 +661,9 @@ static void apply_edit(void)
     if (it == I_EFC) {
         return; // already applied while turning
     }
-    app_apply_settings(&edit);
+    if (!settings_user_equal(&edit, &app.settings)) {
+        app_apply_settings(&edit); // saved only if something changed, as for SET
+    }
 }
 
 static void leave_to_main_screen(void)
