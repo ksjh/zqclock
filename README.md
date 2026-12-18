@@ -122,44 +122,42 @@ OpenOCD or `st-flash`.
 2. Bend the four pins of the Bluepill's SWD header upwards, so that
    jumper wires fit:
    ![SWD connection (photo: fredzo)](doc/st-link-connection.jpg)
-3. Back up the stock firmware first (see below), so you can go back to it.
+3. Back up the firmware that is on the unit now (see below), so you can go
+   back to it.
 4. Flash `zqclock.bin` (from the releases or your own build) to address
    0x08000000, e.g. `st-flash write zqclock.bin 0x8000000`.
 
-### Backing up and restoring the stock firmware
+### Backing up and restoring the previous firmware
 
-The stock firmware is not read-protected. Read **128 KB**, not 64 KB: it
-keeps its settings (contrast, `OFFSET`, the PWM value stored with
-`PWMSET`) at 0x0801F800, in the upper half of the flash that most
-STM32F103C8 chips have although they declare only 64 KB (address found in
-the stock firmware's code, `doc/stock-firmware.md`):
+Whatever runs on the unit now (the stock firmware, fredzo's or inindev's),
+back it up before flashing zqclock. None of them is read-protected. Read
+**128 KB**, not 64 KB, so the backup holds the code and the settings of
+any of them:
 
-```sh
-st-flash read stock-128k.bin 0x08000000 0x20000
-tail -c 2048 stock-128k.bin | xxd | head
-```
-
-The second line shows the settings pages; on a unit whose settings were
-ever saved they are not all `ff`.
-
-To go back to the stock firmware, write the whole backup:
+- the stock firmware keeps its settings (contrast, `OFFSET`, the PWM value
+  stored with `PWMSET`) at 0x0801F800, in the upper half of the flash that
+  most STM32F103C8 chips have although they declare only 64 KB (address
+  found in its code, `doc/stock-firmware.md`);
+- fredzo's firmware (as in ksjh/gpsdo-fw, EEPROM emulation nimaltd/ee in
+  its automatic configuration) and inindev/gpsdo-fw keep theirs in the
+  last page of the declared 64 KB, 0x0800FC00.
 
 ```sh
-st-flash --flash=128k write stock-128k.bin 0x8000000
+st-flash read backup-128k.bin 0x08000000 0x20000
 ```
 
-This restores the code and the stock settings as they were at the time of
-the backup, and erases zqclock's settings (the backup has `ff` there).
-zqclock itself stays within the declared 64 KB, so the stock settings are
-still there after an update with `st-flash write`; a full-chip erase
-removes them.
+To go back, write the whole backup:
 
-The same 128 KB backup also keeps other firmware for this unit complete
-with its settings. fredzo's firmware (as in ksjh/gpsdo-fw, EEPROM
-emulation nimaltd/ee in its automatic configuration) and inindev/gpsdo-fw
-keep theirs in the last page of the declared 64 KB, 0x0800FC00. That page
-is one of zqclock's two settings pages, so zqclock replaces those
-settings the first time it saves its own: back up before switching.
+```sh
+st-flash --flash=128k write backup-128k.bin 0x8000000
+```
+
+This restores the code and the settings as they were at the time of the
+backup, and erases zqclock's settings. zqclock itself stays within the
+declared 64 KB: the stock settings in the upper half survive an update
+with `st-flash write` (a full-chip erase removes them), but 0x0800FC00 is
+one of zqclock's two settings pages, so fredzo's or inindev's settings
+are replaced the first time zqclock saves its own.
 
 The settings and the calibration live in the last two flash pages; an
 update with `st-flash write` keeps them, a full-chip erase does not. To

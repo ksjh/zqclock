@@ -103,7 +103,7 @@ Consequences, inferred:
   with its defaults: two 1 KB pages ending at 128 KB, because the header
   assumes an STM32F103RB, and the page status 0xEEEE (receiving data) of
   ST's AN2594 scheme, which the stock firmware also uses. Backing up all 128 KB: "Backing up and restoring
-  the stock firmware" in the README.
+  the previous firmware" in the README.
 - **EFC at power-up:** the stored PWM value, at once and without GPS, so
   a calibrated unit runs at its frequency as soon as the OCXO is warm.
 - **Menu:** `CONTRAST`, `OFFSET`, `PWMSET`, `EXIT!!`; the main screen
