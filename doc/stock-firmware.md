@@ -97,7 +97,12 @@ Consequences, inferred:
   `PWMSET`. A missing marker resets contrast and offset to 0. The
   emulation uses the 2 KB at 0x0801F800, beyond the 64 KB the
   STM32F103C8 declares (both dumped versions); a 64 KB dump therefore
-  has no settings in it. Backing up all 128 KB: "Backing up and restoring
+  has no settings in it. Probably, but not confirmed, this is the EEPROM
+  library of the Arduino_STM32 core
+  (rogerclarkmelbourne/Arduino_STM32:STM32F1/libraries/EEPROM/EEPROM.h)
+  with its defaults: two 1 KB pages ending at 128 KB, because the header
+  assumes an STM32F103RB, and the page status 0xEEEE (receiving data) of
+  ST's AN2594 scheme, which the stock firmware also uses. Backing up all 128 KB: "Backing up and restoring
   the stock firmware" in the README.
 - **EFC at power-up:** the stored PWM value, at once and without GPS, so
   a calibrated unit runs at its frequency as soon as the OCXO is warm.
