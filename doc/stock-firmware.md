@@ -31,13 +31,7 @@ GPS**: on first use the antenna stays connected for about 30 minutes
 while the display shows the measured offset in ppb and the PWM value;
 once the offset stays within about ±1 ppb, the user stores the PWM value
 by hand (`PWMSET`). Afterwards the unit can run without antenna at the
-stored value. This mode depends entirely on the stored PWM value
-surviving a power cycle, and the firmware stores it at 0x0801F800,
-beyond the 64 KB the STM32F103C8 declares, without checking the flash
-size (see "Start-up and settings"): the design assumes a chip with a
-usable upper 64 KB. On a chip without it the unit would forget the value;
-with the antenna connected that goes unnoticed, since the loop then sets
-the PWM anyway. It is not a disciplined oscillator in the usual sense, and
+stored value (kept at 0x0801F800, see "Start-up and settings"). It is not a disciplined oscillator in the usual sense, and
 it has no PPS output aligned to UTC: the rear "1PPS" connector is on the
 receiver's own PPS line (the node leading to PA8, without a buffer,
 according to the schematic traced in
