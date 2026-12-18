@@ -140,7 +140,10 @@ tail -c 2048 stock-128k.bin | xxd | head
 ```
 
 The second line shows the settings pages; on a unit whose settings were
-ever saved they are not all `ff`. A 64 KB backup has the code only.
+ever saved they are not all `ff`. If reading 128 KB fails (a clone chip
+without the upper half), back up 64 KB (`0x10000`) instead: that is the
+code only, and after restoring it the stock settings are set again in
+its menu (contrast, `OFFSET`, `PWMSET`).
 
 To go back to the stock firmware, write the whole backup:
 
@@ -150,9 +153,10 @@ st-flash --flash=128k write stock-128k.bin 0x8000000
 
 This restores the code and the stock settings as they were at the time of
 the backup, and erases zqclock's settings (the backup has `ff` there).
-zqclock itself does not touch the upper 64 KB, so the stock settings are
-still there after an update with `st-flash write`; a full-chip erase
-removes them.
+zqclock itself stays within the declared 64 KB (its settings are at
+0x0800F800), so it runs on Bluepills without the upper half, and the
+stock settings are still there after an update with `st-flash write`; a
+full-chip erase removes them.
 
 The settings and the calibration live in the last two flash pages; an
 update with `st-flash write` keeps them, a full-chip erase does not. To
