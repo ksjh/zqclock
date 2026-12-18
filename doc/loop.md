@@ -6,9 +6,11 @@ the user sees them are in `doc/operation.md`, the simulated figures in
 `doc/loop-comparison.md`; the code is `src/core/pll.c` and
 `src/core/calibration.c`, whose header comments go into more detail.
 
-> Not yet verified on real hardware. The values come from engineering
-> judgement and the simulation (`test/`); behaviour measured on real units
-> will be added here.
+> Partially tested, not fully verified ([issue #7](https://github.com/ksjh/zqclock/issues/7)): the loop
+> calibrates and locks on a stock unit, but its performance has not been
+> measured yet. The values come from engineering judgement and the
+> simulation (`test/`); behaviour measured on real units will be added
+> here.
 
 ```mermaid
 flowchart LR

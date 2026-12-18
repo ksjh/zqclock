@@ -3,9 +3,15 @@
 Open firmware for the BH3SAP GPSDO, the GPS-disciplined 10 MHz OCXO built
 around an STM32F103 "Bluepill" board and sold under various names.
 
-> **Status:** under development, **not yet verified on real hardware.**
-> The control loop, calibration and protocol handling are tested on the
-> host against a simulation model (see `test/`). Use at your own risk.
+> **Status:** under development, **partially tested, not fully verified.**
+> zqclock runs on a reflashed stock unit: it calibrates and locks, also
+> with poor GNSS reception indoors, and stayed locked for 25 h on a roof
+> antenna without losing lock. Its performance (PPS output against a
+> reference, long runs, holdover) has not been measured yet, and the
+> 100 MHz build and modified units are still untested.
+> [Issue #7](https://github.com/ksjh/zqclock/issues/7) lists what has been tested and what is open. The control
+> loop, calibration and protocol handling are also tested on the host
+> against a simulation model (see `test/`).
 
 The name comes from the NMEA 0183 talker ID `ZQ` ("timekeeper, quartz"),
 which the firmware uses for its own status sentences.
@@ -208,8 +214,8 @@ All code and documentation of the zqclock redesign were written by an AI
 system, Anthropic's **Claude** (Claude Opus 5.5, via Claude Code); none of it
 was written by hand. ksjh set the requirements and design decisions and
 reviewed the results. Claude's commits are marked with a `Co-Authored-By:
-Claude` trailer. As stated above, the firmware has not yet been verified on
-real hardware.
+Claude` trailer. As stated above, the firmware is partially tested on
+hardware and not fully verified yet ([issue #7](https://github.com/ksjh/zqclock/issues/7)).
 
 ## License
 

@@ -7,9 +7,10 @@ status sentences is `doc/firmware.md`, how the control loop works is in
 `doc/loop.md`; measuring a unit's OCXO for the project is described in
 `doc/characterisation.md`.
 
-> The firmware has not yet been verified on real hardware. The waiting
-> times below come from the simulation (`test/`) with a model OCXO; real
-> OCXOs, in particular their warm-up, may differ considerably.
+> The firmware is partially tested, not fully verified
+> ([issue #7](https://github.com/ksjh/zqclock/issues/7)). The waiting times below come from the simulation
+> (`test/`) with a model OCXO; real OCXOs, in particular their warm-up,
+> may differ considerably.
 
 ## Status screens
 

@@ -5,7 +5,8 @@ against the three correction algorithms of the earlier alternative
 firmware (fredzo's fork as in `ksjh/gpsdo-fw`: "Eric-H", its default, plus
 "Fredzo" and "Dankar") and against the PI loop of `inindev/gpsdo-fw`,
 driving the same simulated OCXO with the same random seeds. **Simulation
-only**; nothing here has been measured on hardware yet.
+only**; none of these figures has been measured on hardware yet (hardware
+tests: [issue #7](https://github.com/ksjh/zqclock/issues/7)).
 
 Reproduce: build the host tests (70 MHz) and run `build-test/loop_compare 8`
 (source `test/loop_compare.c`; eight seeds, 36 h per run, metrics from
