@@ -154,6 +154,13 @@ zqclock itself stays within the declared 64 KB, so the stock settings are
 still there after an update with `st-flash write`; a full-chip erase
 removes them.
 
+The same 128 KB backup also keeps other firmware for this unit complete
+with its settings. fredzo's firmware (as in ksjh/gpsdo-fw, EEPROM
+emulation nimaltd/ee in its automatic configuration) and inindev/gpsdo-fw
+keep theirs in the last page of the declared 64 KB, 0x0800FC00. That page
+is one of zqclock's two settings pages, so zqclock replaces those
+settings the first time it saves its own: back up before switching.
+
 The settings and the calibration live in the last two flash pages; an
 update with `st-flash write` keeps them, a full-chip erase does not. To
 see what is stored, read the two pages and list them:
