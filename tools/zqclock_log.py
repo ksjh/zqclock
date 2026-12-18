@@ -87,6 +87,16 @@ stores it with the CAL command, confirms with the token by itself, and
 checks sentence 97 afterwards; a file of another calibration format (KF)
 is refused. The loop then starts over with the loaded calibration.
 
+--send-file FILE sends messages to the GNSS receiver through the unit's
+host passthrough: NMEA sentences and u-blox UBX messages, one per line
+(format in tools/zqclock_receiver.py, example in
+tools/receiver/m8t-survey-in.txt). Checksums are added where missing and
+checked where given; the whole file is checked before anything is sent.
+For each UBX CFG message the script waits for the receiver's ACK and stops
+at a NAK or when none comes. --check-file FILE only checks the file and
+prints the bytes that would be sent, with warnings for messages that work
+against the firmware (the receiver's baud rate, TIM-TP off).
+
 --characterise runs the measurements of doc/characterisation.md in one go
 while logging to -o <name>.csv: the EFC sweep (after --wait-locked seconds
 locked), a free-running stretch at the PWM the loop left (--hold seconds,
@@ -106,6 +116,8 @@ Usage: zqclock_log.py /dev/ttyUSB0 [--baud 9600|auto] [--query] [-o status.csv]
        zqclock_log.py /dev/ttyUSB0 --load-settings unit.txt
        zqclock_log.py /dev/ttyUSB0 --save-calibration board-a.cal
        zqclock_log.py /dev/ttyUSB0 --load-calibration board-a.cal
+       zqclock_log.py --check-file m8t-survey-in.txt
+       zqclock_log.py /dev/ttyUSB0 --send-file m8t-survey-in.txt
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep 2000:62000:10000
        zqclock_log.py /dev/ttyUSB0 -o status.csv --sweep hold --dwell 86400
        zqclock_log.py /dev/ttyUSB0 -o unit.csv --characterise
@@ -124,6 +136,7 @@ from functools import reduce
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from zqclock_flash_settings import SETTING_HELP, SETTING_KEYS, check_setting  # noqa: E402
+import zqclock_receiver  # noqa: E402
 
 SIGNATURE = "ksjh/zqclock"
 SUPPORTED_PROTO = 1
@@ -1009,7 +1022,7 @@ def selftest() -> int:
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
     print("selftest", "OK" if ok else "FAILED", records)
     return ((0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_list() | selftest_baud() | selftest_sweep() | selftest_settings()
-            | selftest_calibration() | selftest_plan())
+            | selftest_calibration() | selftest_plan() | zqclock_receiver.selftest())
 
 
 class FakePort:
@@ -1534,6 +1547,8 @@ def main() -> int:
     ap.add_argument("--load-settings", metavar="FILE", help="set the unit's settings from FILE")
     ap.add_argument("--save-calibration", metavar="FILE", help="write the unit's calibration to FILE")
     ap.add_argument("--load-calibration", metavar="FILE", help="store the calibration of FILE in the unit")
+    ap.add_argument("--send-file", metavar="FILE", help="send the NMEA/UBX messages of FILE to the receiver")
+    ap.add_argument("--check-file", metavar="FILE", help="check FILE for --send-file and print what would be sent")
     ap.add_argument("--sweep", metavar="PWM", help='while logging: open the loop and set these PWM values, '
                     '"start:stop:step", "a,b,c" or "hold"; then close the loop and exit')
     ap.add_argument("--dwell", type=int, default=300, metavar="S", help="seconds per sweep value (default 300)")
@@ -1560,6 +1575,17 @@ def main() -> int:
             return 2
     if args.evaluate:
         return evaluate(args.evaluate)
+    receiver_messages = None
+    for option, path in (("--check-file", args.check_file), ("--send-file", args.send_file)):
+        if path:
+            try:
+                with open(path) as f:
+                    receiver_messages = zqclock_receiver.parse_file(f.read())
+            except (OSError, ValueError) as e:
+                ap.error("%s %s: %s" % (option, path, e))
+    if args.check_file:
+        print(zqclock_receiver.describe(receiver_messages))
+        return 0
     if not args.port:
         ap.error("port required")
     if args.baud != "auto":
@@ -1622,6 +1648,9 @@ def main() -> int:
     if args.cmd:
         with open_port(0.5) as port:
             return run_command(port, args.cmd, args.yes)
+    if args.send_file:
+        with open_port(0.5) as port:
+            return zqclock_receiver.send_messages(port, receiver_messages, log=lambda s: print(s, file=sys.stderr))
     if args.save_calibration:
         with open_port(0.5) as port:
             return save_calibration(port, args.save_calibration)

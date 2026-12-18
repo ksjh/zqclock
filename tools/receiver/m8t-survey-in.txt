@@ -1,0 +1,23 @@
+# u-blox M8T (e.g. on a TS-8 or RCB board): survey-in, then position hold
+# Send with: zqclock_log.py <port> --send-file m8t-survey-in.txt
+# Check first: zqclock_log.py --check-file m8t-survey-in.txt
+#
+# UBX-CFG-TMODE2 (0x06 0x3D), 28 bytes, little endian (see the u-blox 8 /
+# u-blox M8 protocol specification, UBX-13003221):
+#   timeMode     1 byte   0 disabled, 1 survey-in, 2 fixed position
+#   reserved     1 byte
+#   flags        2 bytes  bit 0: position as lat/lon/alt instead of ECEF
+#   pos X/Y/Z    3 x 4    unused for survey-in
+#   fixedPosAcc  4 bytes  unused for survey-in
+#   svinMinDur   4 bytes  minimum duration, s: here 3600 (10 0E 00 00)
+#   svinAccLimit 4 bytes  position accuracy limit, mm: here 5000 (88 13 00 00)
+# The receiver switches to position hold once both limits are met; the
+# progress shows in UBX-TIM-SVIN. Its PPS may move a little when it does.
+UBX CFG-TMODE2 01 00 0000 00000000 00000000 00000000 00000000 100E0000 88130000
+
+# TIM-SVIN once per second, to follow the survey-in (optional; the host
+# port at 9600 baud may then drop messages, see HD in sentence 96)
+# UBX CFG-MSG 0D 04 01
+
+# Save everything to BBR, flash and EEPROM, so it survives a power cycle
+B5 62 06 09 0D 00 00 00 00 00 FF FF 00 00 00 00 00 00 17 31 BF

@@ -35,8 +35,10 @@ which the firmware uses for its own status sentences.
   queries for them.
 - **Logger** (`tools/zqclock_log.py`): CSV log with an evaluation, saving
   and restoring of the settings and of the calibration in text files
-  (e.g. when changing the Bluepill), an EFC sweep, and an automatic
-  characterisation of the OCXO (`doc/characterisation.md`).
+  (e.g. when changing the Bluepill), an EFC sweep, an automatic
+  characterisation of the OCXO (`doc/characterisation.md`), and sending
+  NMEA and UBX messages from a file to the receiver (e.g. survey-in on an
+  M8T, `tools/receiver/m8t-survey-in.txt`).
 - **Settings in flash** (`tools/zqclock_flash_settings.py`): lists every
   settings record in a dump of the two settings pages, with what changed
   from one save to the next and which record is in use; no host port

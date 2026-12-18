@@ -367,6 +367,21 @@ checks the result, so a documented configuration can be restored.
 the same for the calibration, in a file of its own (`KF`, `K`, `Z`, `KT`);
 loading confirms the `CAL` command by itself and checks the result.
 
+`--send-file receiver.txt` configures the receiver through the
+passthrough: NMEA sentences and UBX messages, one per line, with
+checksums added where missing and checked where given (format in
+`tools/zqclock_receiver.py`, example `tools/receiver/m8t-survey-in.txt`
+for survey-in and position hold on an M8T). For each UBX CFG message it
+waits for the receiver's ACK and stops at a NAK or when none comes, so the
+receiver must send UBX on this port. `--check-file receiver.txt` only
+checks the file and prints the bytes. Changing the receiver's baud rate or
+turning TIM-TP off this way gives a warning: the firmware's baud search
+sets the rate back (use `GB`), and without TIM-TP there is no qErr
+correction. A receiver switching to position hold may move its PPS by a
+few nanoseconds (a position error of a few metres is about 10 ns); that
+is far below the outlier limit of 500 ns, so the loop follows it as a
+small phase step.
+
 The sentences are inserted between receiver sentences, never inside one,
 and only as a whole. At 9600 baud the port carries the receiver's own output
 plus about 140 bytes/s of status (sentence 99 adds about 120 bytes once a
@@ -626,7 +641,8 @@ e.g. when one receiver feeds several devices through a serial splitter.
   only changes the GPSDO's own ports; the receiver must already use it.
 - To get the qErr correction listen-only, configure the receiver once (e.g.
   with u-center from the configuring device on the splitter, or through
-  the GPSDO's host passthrough) to output TIM-TP on that port, and save
+  the GPSDO's host passthrough, e.g. with `zqclock_log.py --send-file`)
+  to output TIM-TP on that port, and save
   the configuration in the receiver's non-volatile memory.
 - Host passthrough to the receiver (host port → receiver) is not affected
   by this setting.
