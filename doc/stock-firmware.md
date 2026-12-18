@@ -116,9 +116,10 @@ Consequences, inferred:
   comes, the MCU waits before the display is initialised. That would
   explain the blank display and the units that sometimes do not start,
   as reported in the EEVblog thread *(inferred, not reproduced here)*.
-  zqclock uses HSE bypass, which does not need the crystal circuit to
-  start (it also runs with the factory wiring, README "OCXO wiring"), and
-  shows `Wait` / `10MHz` while it waits.
+  zqclock uses HSE bypass, like fredzo's and inindev's firmware: no
+  oscillator to start, but it needs a larger signal at OSC_IN than crystal
+  mode (README "OCXO wiring"); it shows `Wait` / `10MHz` while it waits
+  and `NO 10MHz / OCXO?` after a timeout.
 
 ## Compared with zqclock
 

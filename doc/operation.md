@@ -24,9 +24,9 @@ are skipped. What each field means: the screen table in `doc/firmware.md`.
 
 ## Before the first start
 
-- **Hardware:** a unit that runs with the stock firmware runs with
-  zqclock (on later units with the Bowei OCXO see "OCXO wiring" in the
-  README). For the disciplined PPS, PB1 has to be brought out (README,
+- **Hardware:** on later units with the Bowei OCXO see "OCXO wiring" in
+  the README: zqclock uses HSE bypass, unlike the stock firmware, and may
+  need the OCXO wire moved to OSC_IN. For the disciplined PPS, PB1 has to be brought out (README,
   "Disciplined PPS output"); without it the PPS socket passes on the
   receiver's PPS. For logging, the host UART (PA2/PA3, 3.3 V) is needed
   as well.

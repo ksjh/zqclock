@@ -105,12 +105,18 @@ connections and 5 V tolerance: section "Bluepill pin usage".
 
 On later units with the Bowei OCXO the OCXO wire under the Bluepill was
 found soldered to the crystal pad on the OSC_OUT side instead of OSC_IN,
-and its weaker output may not drive the Bluepill's crystal circuit
-reliably. Moving the wire to the other crystal pad (C13 side) is
-recommended, but not required: a reflashed stock unit with the wire on
-the factory pad runs zqclock without problems ([issue #7](https://github.com/ksjh/zqclock/issues/7); one unit
-so far). A unit that runs with the stock firmware can be expected to run
-with zqclock too. Found and documented by fredzo:
+so the OCXO reaches OSC_IN only through the 8 MHz crystal. The stock
+firmware starts the clock in crystal mode, whose amplifier copes with
+that; fredzo's and inindev's firmware and zqclock use HSE bypass, which
+needs a larger signal at OSC_IN, and on the units reported on the forum
+fredzo's firmware did not get the Bowei's weaker signal through
+(inindev/gpsdo-fw:README.md). So a unit that runs with the stock
+firmware does not necessarily run with zqclock. Moving the wire to the
+other crystal pad (C13 side) is recommended; it is not always required:
+a reflashed stock unit with a Bowei OCXO and the factory wiring runs
+zqclock without problems
+([issue #7](https://github.com/ksjh/zqclock/issues/7); one unit so far).
+Found and documented by fredzo:
 
 | Wrong | Fixed |
 |---|---|
