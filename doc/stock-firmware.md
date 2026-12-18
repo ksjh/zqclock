@@ -94,7 +94,11 @@ Consequences, inferred:
 
 - **Settings:** four values in the framework's flash EEPROM emulation: a
   marker, the contrast, the `OFFSET` and the PWM value stored with
-  `PWMSET`. A missing marker resets contrast and offset to 0.
+  `PWMSET`. A missing marker resets contrast and offset to 0. The
+  emulation uses the 2 KB at 0x0801F800, beyond the 64 KB the
+  STM32F103C8 declares (both dumped versions); a 64 KB dump therefore
+  has no settings in it. Backing up all 128 KB: "Backing up and restoring
+  the stock firmware" in the README.
 - **EFC at power-up:** the stored PWM value, at once and without GPS, so
   a calibrated unit runs at its frequency as soon as the OCXO is warm.
 - **Menu:** `CONTRAST`, `OFFSET`, `PWMSET`, `EXIT!!`; the main screen

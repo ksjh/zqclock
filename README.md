@@ -122,8 +122,37 @@ OpenOCD or `st-flash`.
 2. Bend the four pins of the Bluepill's SWD header upwards, so that
    jumper wires fit:
    ![SWD connection (photo: fredzo)](doc/st-link-connection.jpg)
-3. Flash `zqclock.bin` (from the releases or your own build) to address
+3. Back up the stock firmware first (see below), so you can go back to it.
+4. Flash `zqclock.bin` (from the releases or your own build) to address
    0x08000000, e.g. `st-flash write zqclock.bin 0x8000000`.
+
+### Backing up and restoring the stock firmware
+
+The stock firmware is not read-protected. Read **128 KB**, not 64 KB: it
+keeps its settings (contrast, `OFFSET`, the PWM value stored with
+`PWMSET`) at 0x0801F800, in the upper half of the flash that most
+STM32F103C8 chips have although they declare only 64 KB (address found in
+the stock firmware's code, `doc/stock-firmware.md`):
+
+```sh
+st-flash read stock-128k.bin 0x08000000 0x20000
+tail -c 2048 stock-128k.bin | xxd | head
+```
+
+The second line shows the settings pages; on a unit whose settings were
+ever saved they are not all `ff`. A 64 KB backup has the code only.
+
+To go back to the stock firmware, write the whole backup:
+
+```sh
+st-flash --flash=128k write stock-128k.bin 0x8000000
+```
+
+This restores the code and the stock settings as they were at the time of
+the backup, and erases zqclock's settings (the backup has `ff` there).
+zqclock itself does not touch the upper 64 KB, so the stock settings are
+still there after an update with `st-flash write`; a full-chip erase
+removes them.
 
 The settings and the calibration live in the last two flash pages; an
 update with `st-flash write` keeps them, a full-chip erase does not. To
