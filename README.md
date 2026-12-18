@@ -79,31 +79,38 @@ and how its frequency loop works is in [`doc/stock-firmware.md`](doc/stock-firmw
 The BH3SAP GPSDO consists of a base board with an OCXO (Isotemp 143-141 in
 early units, Bowei OX256B in later ones), an OPA692 output buffer, a GNSS
 module (ATGM336H or a NEO-6M) on USART3 and a Bluepill board
-(STM32F103C8). The OCXO drives the MCU's OSC_IN directly; the MCU runs at
+(STM32F103C8). The OCXO clocks the MCU (HSE bypass); the MCU runs at
 70 MHz from it, captures the receiver's PPS with TIM1 and steers the OCXO
 with a filtered PWM voltage.
 
-### Required modification: PPS output
+### Disciplined PPS output (optional modification)
 
-The firmware's main time output, the disciplined PPS derived from the
-OCXO, appears on **PB1**, which the stock device does not bring out (its
-PPS socket carries the GNSS module's own PPS). Bring PB1 out to its own
+zqclock runs on an unmodified unit: it disciplines the 10 MHz, shows the
+lock state on the display and in the status output, and the PPS socket
+passes on the GNSS module's own PPS, as with the stock firmware. The
+firmware's disciplined PPS, derived from the OCXO (what a PTP grandmaster
+or a time interval measurement needs), appears on **PB1**, which the
+stock device does not bring out. To use it, bring PB1 out to its own
 connector, at least through a series resistor of about 33 Ω; for
 50 Ω loads use a buffer. Further optional signals: host UART (PA2 TX,
 PA3 RX, 3.3 V, not 5 V tolerant) and the lock outputs PA0/PA1 (not
 connected on a stock unit, which has no lock LEDs; the lock state is on
 the display and in the status output). Details:
-`doc/firmware.md`, sections "Required hardware modification" and
+`doc/firmware.md`, sections "Hardware modification for the disciplined
+PPS" and
 "Hardware assumptions to check"; all Bluepill pins with their board
 connections and 5 V tolerance: section "Bluepill pin usage".
 
 ### OCXO wiring on later units
 
-Later units with the Bowei OCXO have a weaker output that cannot drive the
-Bluepill's crystal circuit. On these units the OCXO wire under the Bluepill
-was found soldered to the crystal pad on the OSC_OUT side instead of
-OSC_IN; moving it to the other crystal pad (C13 side) fixes it. Found and
-documented by fredzo:
+On later units with the Bowei OCXO the OCXO wire under the Bluepill was
+found soldered to the crystal pad on the OSC_OUT side instead of OSC_IN,
+and its weaker output may not drive the Bluepill's crystal circuit
+reliably. Moving the wire to the other crystal pad (C13 side) is
+recommended, but not required: a reflashed stock unit with the wire on
+the factory pad runs zqclock without problems ([issue #7](https://github.com/ksjh/zqclock/issues/7); one unit
+so far). A unit that runs with the stock firmware can be expected to run
+with zqclock too. Found and documented by fredzo:
 
 | Wrong | Fixed |
 |---|---|

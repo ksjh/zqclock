@@ -24,10 +24,11 @@ are skipped. What each field means: the screen table in `doc/firmware.md`.
 
 ## Before the first start
 
-- **Hardware:** the 10 MHz must reach OSC_IN (on later units with the
-  Bowei OCXO see "OCXO wiring" in the README), and the disciplined PPS
-  output PB1 has to be brought out to be of any use (README, "Required
-  modification"). For logging, the host UART (PA2/PA3, 3.3 V) is needed
+- **Hardware:** a unit that runs with the stock firmware runs with
+  zqclock (on later units with the Bowei OCXO see "OCXO wiring" in the
+  README). For the disciplined PPS, PB1 has to be brought out (README,
+  "Disciplined PPS output"); without it the PPS socket passes on the
+  receiver's PPS. For logging, the host UART (PA2/PA3, 3.3 V) is needed
   as well.
 - **GPS:** the internal receiver (ATGM336H or NEO-6M) with its antenna, or
   an external receiver whose PPS arrives at PA8 as 3.3 V logic and whose

@@ -58,7 +58,7 @@ used: `doc/operation.md`. In short:
    H (holdover: no PPS, or a locked loop holding on a doubtful PPS for up
    to 10 min) plus its duration, since the last time error is stale. The frequency lock output (PA1) is active in L
    (an internal pin, not connected on a stock unit; see the table under
-   "Required hardware modification").
+   "Hardware modification for the disciplined PPS").
    The loop sees the time error through a low-pass with a tenth of its
    time constant (6 s at 60 s, 30 s at 300 s), so the noise of the GPS
    PPS does not reach the EFC second by second. Before it aligns the PPS
@@ -744,7 +744,7 @@ Limits:
   values near half the grid period against the opposite sign and keep the
   one that matches the expected 1 s phase change.
 
-## Required hardware modification: PPS output
+## Hardware modification for the disciplined PPS
 
 The disciplined, OCXO-derived PPS is the main time output of this
 firmware: it is what a PTP grandmaster (e.g. ts2phc with an i210 SDP
@@ -753,8 +753,10 @@ cannot replace it. It is generated on **PB1** (TIM3 CH4), a Bluepill pin
 that the stock device does not bring out. The PPS SMA of the stock
 device carries the GPS receiver's own PPS, not the disciplined one.
 
-So every unit needs this modification, with the stock internal receiver
-too: PB1 to its own connector on the enclosure, through a buffer (e.g. a
+Without the modification the unit works as with the stock firmware: the
+10 MHz is disciplined, and the PPS socket passes on the receiver's PPS.
+For the disciplined PPS, with the stock internal receiver too, bring PB1
+to its own connector on the enclosure, through a buffer (e.g. a
 single-gate LVC driver with series termination for 50 Ω) and ESD
 protection; PB1 itself is a bare 3.3 V MCU pin. The output only steps
 its phase while acquiring (error above 1 µs). The constant delay of the
@@ -766,7 +768,7 @@ signal for this is accessible on the stock device either:
 
 | Signal | Pins | Use | Modification |
 |---|---|---|---|
-| Disciplined PPS | PB1 | time output | required |
+| Disciplined PPS | PB1 | time output | for the disciplined PPS |
 | Host UART | PA2 (TX), PA3 (RX) | ZQTXT status (state, time error), receiver passthrough, configuration tools | recommended (e.g. a USB-UART inside or a header) |
 | Frequency lock | PA1, active low | lock state as a level, e.g. for a grandmaster host or an LED | optional |
 | GPS lock | PA0, active low | fix and PPS present, LED | optional |
@@ -879,7 +881,7 @@ and `src/hw/board.h`; the stock firmware's pin modes are in
 | PA14 | yes | Bluepill SWD header (SWCLK) | SWD, left enabled |
 | PA15 | yes | none traced | not used (JTAG disabled, so a plain GPIO) |
 | PB0 | no | none traced | not used; planned: IRIG-B output, TIM3 CH3 (see "Planned extensions") |
-| PB1 | no | none traced (to be brought out, see "Required hardware modification") | disciplined PPS output, TIM3 CH4 output compare, AF push-pull |
+| PB1 | no | none traced (to be brought out, see "Hardware modification for the disciplined PPS") | disciplined PPS output, TIM3 CH4 output compare, AF push-pull |
 | PB2 | yes | Bluepill BOOT1 jumper | not used |
 | PB3 | yes | front panel P1: LCD RW | push-pull output, held low (write only); freed from JTDO by disabling JTAG |
 | PB4 | yes | front panel P1: LCD D4 | push-pull output; freed from JNTRST by disabling JTAG |
@@ -894,7 +896,7 @@ and `src/hw/board.h`; the stock firmware's pin modes are in
 | PC13 | no | Bluepill LED, lit when low | push-pull output, toggles with the PPS output edges |
 | PC14, PC15 | no | Bluepill 32.768 kHz crystal | not used (LSE off) |
 | PD0 (OSC_IN) | no | OCXO 10 MHz through R4 (270 Ω) and C10, wired to the crystal pad (see the README, "OCXO wiring on later units") | HSE bypass input |
-| PD1 (OSC_OUT) | no | crystal pad on the OSC_OUT side; must not carry the OCXO | not used |
+| PD1 (OSC_OUT) | no | crystal pad on the OSC_OUT side; carries the OCXO on units with the factory wiring, which reaches OSC_IN through the crystal (works on one unit, see the README) | not used |
 
 Pins marked "not used" are never configured and stay in their reset
 state, a floating input. Points that matter when the hardware is
