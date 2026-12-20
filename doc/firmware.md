@@ -895,7 +895,7 @@ and `src/hw/board.h`; the stock firmware's pin modes are in
 | PB12–PB15 | yes | none traced | not used |
 | PC13 | no | Bluepill LED, lit when low | push-pull output, toggles with the PPS output edges |
 | PC14, PC15 | no | Bluepill 32.768 kHz crystal | not used (LSE off) |
-| PD0 (OSC_IN) | no | OCXO 10 MHz through C10 (DC block) and R4 (value differs between units: 1 kΩ and 1.5 kΩ seen), wired to the crystal pad (see the README, "OCXO wiring on later units") | HSE bypass input |
+| PD0 (OSC_IN) | no | OCXO 10 MHz through C10 (DC block, 100 nF) and R4 (value differs between units: 270 Ω, 1 kΩ and 1.5 kΩ seen), wired to the crystal pad (see the README, "OCXO wiring on later units") | HSE bypass input |
 | PD1 (OSC_OUT) | no | crystal pad on the OSC_OUT side; carries the OCXO on units with the factory wiring, which reaches OSC_IN through the crystal (works on one unit, see the README) | not used |
 
 Pins marked "not used" are never configured and stay in their reset
