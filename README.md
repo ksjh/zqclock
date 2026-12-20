@@ -142,7 +142,7 @@ OpenOCD or `st-flash`.
 
 ### Backing up and restoring the previous firmware
 
-Whatever runs on the unit now (the stock firmware, fredzo's or inindev's),
+Whatever runs on the unit now (the stock firmware, fredzo's or a fork of it),
 back it up before flashing zqclock. None of them is read-protected. Read
 **128 KB**, not 64 KB, so the backup holds the code and the settings of
 any of them:
@@ -152,8 +152,9 @@ any of them:
   most STM32F103C8 chips have although they declare only 64 KB (address
   found in its code, `doc/stock-firmware.md`);
 - fredzo's firmware (as in ksjh/gpsdo-fw, EEPROM emulation nimaltd/ee in
-  its automatic configuration) and inindev/gpsdo-fw keep theirs in the
-  last page of the declared 64 KB, 0x0800FC00.
+  its automatic configuration) and the forks derived from it, such as
+  inindev/gpsdo-fw and ESS-1/gpsdo-fw, keep theirs in the last page of
+  the declared 64 KB, 0x0800FC00.
 
 ```sh
 st-flash read backup-128k.bin 0x08000000 0x20000
@@ -169,7 +170,7 @@ This restores the code and the settings as they were at the time of the
 backup, and erases zqclock's settings. zqclock itself stays within the
 declared 64 KB: the stock settings in the upper half survive an update
 with `st-flash write` (a full-chip erase removes them), but 0x0800FC00 is
-one of zqclock's two settings pages, so fredzo's or inindev's settings
+one of zqclock's two settings pages, so the settings of these firmwares
 are replaced the first time zqclock saves its own.
 
 The settings and the calibration live in the last two flash pages; an
