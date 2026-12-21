@@ -401,9 +401,9 @@ the EFC curve and the free-running OCXO (see `doc/characterisation.md`).
 
 ### Host port and passthrough
 
-The host port (USART2, PA2/PA3) runs at the rate the receiver talks at:
-normally the configured GPS baud rate (see "Receiver baud rate" for the
-exception). Receiver → host: everything the receiver sends (NMEA and
+The host port (USART2, PA2/PA3; wiring: README, "Host port") runs at
+the rate the receiver talks at: normally the configured GPS baud rate
+(see "Receiver baud rate" for the exception). Receiver → host: everything the receiver sends (NMEA and
 binary), with the ZQTXT sentences inserted between complete
 sentences/frames.
 
@@ -769,7 +769,7 @@ signal for this is accessible on the stock device either:
 | Signal | Pins | Use | Modification |
 |---|---|---|---|
 | Disciplined PPS | PB1 | time output | for the disciplined PPS |
-| Host UART | PA2 (TX), PA3 (RX) | ZQTXT status (state, time error), receiver passthrough, configuration tools | recommended (e.g. a USB-UART inside or a header) |
+| Host UART | PA2 (TX), PA3 (RX) | ZQTXT status (state, time error), receiver passthrough, configuration tools | recommended (e.g. a USB-UART inside or a header; wiring: README, "Host port") |
 | Frequency lock | PA1, active low | lock state as a level, e.g. for a grandmaster host or an LED | optional |
 | GPS lock | PA0, active low | fix and PPS present, LED | optional |
 

@@ -12,7 +12,7 @@ that, together with the way to do it by hand.
 ## What you need
 
 - The host UART (PA2 TX, PA3 RX, 3.3 V) connected to a computer, e.g.
-  through a USB-UART adapter; see the README.
+  through a USB-UART adapter; see the README, section "Host port".
 - Python 3 with pyserial (`pip install pyserial`). On Windows the port is
   `COM3` or similar instead of `/dev/ttyUSB0`.
 - The baud rate of the receiver, 9600 by default (`--baud` otherwise).

@@ -93,13 +93,42 @@ or a time interval measurement needs), appears on **PB1**, which the
 stock device does not bring out. To use it, bring PB1 out to its own
 connector, at least through a series resistor of about 33 Ω; for
 50 Ω loads use a buffer. Further optional signals: host UART (PA2 TX,
-PA3 RX, 3.3 V, not 5 V tolerant) and the lock outputs PA0/PA1 (not
+PA3 RX, 3.3 V, not 5 V tolerant; see "Host port" below) and the lock
+outputs PA0/PA1 (not
 connected on a stock unit, which has no lock LEDs; the lock state is on
 the display and in the status output). Details:
 `doc/firmware.md`, sections "Hardware modification for the disciplined
 PPS" and
 "Hardware assumptions to check"; all Bluepill pins with their board
 connections and 5 V tolerance: section "Bluepill pin usage".
+
+### Host port (optional, recommended)
+
+The host port carries the status output, the commands and the
+passthrough to the receiver; `tools/zqclock_log.py` and the settings
+tools use it. A stock unit has nothing connected there. Connect a USB-UART
+adapter with 3.3 V logic (CH340/CH343, CP2102, FT232R and the like), for
+example by soldering wires to the Bluepill's pins labelled A2, A3 and G:
+
+| Adapter | Bluepill |
+|---|---|
+| GND | G |
+| TX | A3 (PA3, USART2 RX) |
+| RX | A2 (PA2, USART2 TX) |
+
+- 3.3 V logic only: PA2 and PA3 are not 5 V tolerant.
+- Leave the adapter's 3.3 V and 5 V pins unconnected; the unit runs from
+  its own supply.
+- A resistor of about 1 kΩ in each signal line is worthwhile: it keeps
+  the adapter from feeding the MCU through its input protection while
+  the unit is switched off.
+- The port runs at the receiver's baud rate, 9600 by default; the adapter
+  has to support it. `tools/zqclock_log.py <port> --baud auto` finds the
+  rate.
+
+What the port sends and accepts: `doc/firmware.md`, sections "Status
+output on the host port", "Commands on the host port" and "Host port and
+passthrough".
 
 ### OCXO wiring on later units
 

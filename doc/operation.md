@@ -29,7 +29,7 @@ are skipped. What each field means: the screen table in `doc/firmware.md`.
   need the OCXO wire moved to OSC_IN. For the disciplined PPS, PB1 has to be brought out (README,
   "Disciplined PPS output"); without it the PPS socket passes on the
   receiver's PPS. For logging, the host UART (PA2/PA3, 3.3 V) is needed
-  as well.
+  as well (README, "Host port").
 - **GPS:** the internal receiver (ATGM336H or NEO-6M) with its antenna, or
   an external receiver whose PPS arrives at PA8 as 3.3 V logic and whose
   NMEA output (TTL) reaches USART3. For an external receiver or an external
