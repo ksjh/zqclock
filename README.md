@@ -107,8 +107,9 @@ connections and 5 V tolerance: section "Bluepill pin usage".
 The host port carries the status output, the commands and the
 passthrough to the receiver; `tools/zqclock_log.py` and the settings
 tools use it. A stock unit has nothing connected there. Connect a USB-UART
-adapter with 3.3 V logic (CH340/CH343, CP2102, FT232R and the like), for
-example by soldering wires to the Bluepill's pins labelled A2, A3 and G:
+adapter with 3.3 V logic (CH340/CH343, CP2102, FT232R and the like). The
+Bluepill sits in a socket header on the base board, so the wires can be
+soldered to the top of its pins labelled A2, A3 and G:
 
 | Adapter | Bluepill |
 |---|---|
