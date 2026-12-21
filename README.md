@@ -92,15 +92,22 @@ firmware's disciplined PPS, derived from the OCXO (what a PTP grandmaster
 or a time interval measurement needs), appears on **PB1**, which the
 stock device does not bring out. To use it, bring PB1 out to its own
 connector, at least through a series resistor of about 33 Ω; for
-50 Ω loads use a buffer. Further optional signals: host UART (PA2 TX,
-PA3 RX, 3.3 V, not 5 V tolerant; see "Host port" below) and the lock
-outputs PA0/PA1 (not
-connected on a stock unit, which has no lock LEDs; the lock state is on
-the display and in the status output). Details:
-`doc/firmware.md`, sections "Hardware modification for the disciplined
-PPS" and
-"Hardware assumptions to check"; all Bluepill pins with their board
-connections and 5 V tolerance: section "Bluepill pin usage".
+50 Ω loads use a buffer. PB1 (marked PPS) and GND on the Bluepill:
+
+![Disciplined PPS: PB1 and GND on the Bluepill (photo: fredzo)](doc/pps-output.jpg)
+
+Further optional signals: the host UART (PA2 TX, PA3 RX, 3.3 V, not 5 V
+tolerant; see "Host port" below) and the lock outputs, PA0 for GPS lock
+and PA1 for frequency lock, both active low. A stock unit has no lock
+LEDs and nothing connected to these pins; the lock state is on the
+display and in the status output.
+
+![Lock outputs: A0 (GPS lock) and A1 (frequency lock) on the Bluepill (photo: fredzo)](doc/gps-gpsdo-lock-output.png)
+
+Details: `doc/firmware.md`, sections "Hardware modification for the
+disciplined PPS" and "Hardware assumptions to check"; all Bluepill pins
+with their board connections and 5 V tolerance: section "Bluepill pin
+usage".
 
 ### Host port (optional, recommended)
 
@@ -152,7 +159,9 @@ Found and documented by fredzo:
 
 | Wrong | Fixed |
 |---|---|
-| ![Wrong pin](doc/gpsdo-wrong-pin.jpg) | ![Fixed pin](doc/gpsdo-fix-pin.jpg) |
+| ![Wrong pin (photo: fredzo)](doc/gpsdo-wrong-pin.jpg) | ![Fixed pin (photo: fredzo)](doc/gpsdo-fix-pin.jpg) |
+
+Photos: fredzo.
 
 Without a usable 10 MHz the firmware shows `NO 10MHz / OCXO?` (at power-up
 after `Wait / 10MHz` for up to 10 s, the time a cold OCXO may need to start).
