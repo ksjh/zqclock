@@ -129,9 +129,12 @@ soldered to the top of its pins labelled A2, A3 and G:
 - 3.3 V logic only: PA2 and PA3 are not 5 V tolerant.
 - Leave the adapter's 3.3 V and 5 V pins unconnected; the unit runs from
   its own supply.
-- A resistor of about 1 kΩ in each signal line is worthwhile: it keeps
-  the adapter from feeding the MCU through its input protection while
-  the unit is switched off.
+- A resistor of about 1 kΩ in each signal line, close to the Bluepill,
+  is worthwhile: it keeps the adapter from feeding the MCU through its
+  input protection while the unit is switched off, and it limits the
+  current if a 5 V adapter is connected by mistake. It does not make a
+  5 V adapter safe to use. With a connector fitted to the case (e.g. a
+  TRS jack), fit these resistors.
 - The port runs at the receiver's baud rate, 9600 by default; the adapter
   has to support it. `tools/zqclock_log.py <port> --baud auto` finds the
   rate.
