@@ -117,6 +117,8 @@ soldered to the top of its pins labelled A2, A3 and G:
 | TX | A3 (PA3, USART2 RX) |
 | RX | A2 (PA2, USART2 TX) |
 
+![Host port: A2/A3 and G on the Bluepill (photo: fredzo)](doc/gps-passthrough.jpg)
+
 - 3.3 V logic only: PA2 and PA3 are not 5 V tolerant.
 - Leave the adapter's 3.3 V and 5 V pins unconnected; the unit runs from
   its own supply.
