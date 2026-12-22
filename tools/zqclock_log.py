@@ -17,9 +17,10 @@ host port, between the passed-through receiver sentences:
   96  B=GPS baud in use;BS=0 configured/1 searching/2 other rate kept;
       HD=messages dropped towards the host;GO/HO=GPS/host RX overflows (every 10 s)
   97  KS=calibration V valid/N none/C,W,F stage while calibrating;K=EFC slope ppt per
-      PWM step;Z=PWM for nominal frequency;KT=EFC settling time s;KE=last calibration
-      error;KF=calibration format (every 10 s and on the query $CCZQQ,CAL; K, Z and KT
-      empty unless KS=V)
+      PWM step;Z=PWM for nominal frequency;KT=EFC settling time s;KE=error of the
+      last failed calibration while there is no valid one;KN=failed calibrations
+      since start-up;KF=calibration format (every 10 s and on the query $CCZQQ,CAL; K, Z and
+      KT empty unless KS=V)
   98  CMD=command;OK=1 / ERR=reason / CONF=token: reply to a $ZQCMD command
   99  settings in two parts (02,01 and 02,02): UO=UTC offset h;DF=date format;
       CT=contrast %;PO=PPS offset ns (0.1 ns);PF=PPS output 10/100/200/500 or IRIGH |
@@ -140,7 +141,7 @@ import zqclock_receiver  # noqa: E402
 
 SIGNATURE = "ksjh/zqclock"
 SUPPORTED_PROTO = 1
-COLUMNS = ["host_time_utc", "uid", "FW", "CK", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "KF", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
+COLUMNS = ["host_time_utc", "uid", "FW", "CK", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "KN", "KF", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
 
 
 def checksum(body: str) -> str:
@@ -872,8 +873,10 @@ def evaluate_run(rows, out):
             r["K"], r["Z"], r["KT"]))
     else:
         p("Calibration: none reported (sentence 97 missing or no valid calibration).")
-    if errors:
-        p("Calibration errors seen: %s (see the codes under Operation in doc/firmware.md)." % ", ".join(errors))
+    failures = max((int(r["KN"]) for r in rows if (r.get("KN") or "").isdigit()), default=0)
+    if errors or failures:
+        p("Calibration errors seen: %s; %d failed calibration(s) (KN, highest value since a start-up; "
+          "see the codes under Operation in doc/firmware.md)." % (", ".join(errors) or "none", failures))
 
     # Warm-up after power-up, from the loop's frequency estimate
     warm_until = 0
@@ -1116,7 +1119,7 @@ class FakeUnit:
         self.baudrate = 9600  # the host side, set by load_settings
         self.out = []
         self.sets = []
-        self.cal = {"KS": "V", "K": "12.345", "Z": "32768", "KT": "40", "KE": "0", "KF": "1"}
+        self.cal = {"KS": "V", "K": "12.345", "Z": "32768", "KT": "40", "KE": "0", "KN": "0", "KF": "1"}
         self.pending = None  # (arguments, token) of an unconfirmed CAL
         self.cal_writes = 0
 
@@ -1150,7 +1153,7 @@ class FakeUnit:
                 self._emit(self._txt(1, 1, 98, "CMD=CAL;CONF=1A2B"))
             elif self.pending and self.pending == (args, f[6]):
                 self.pending = None
-                self.cal.update({"KS": "V", "K": args[1], "Z": args[2], "KT": args[3]})
+                self.cal.update({"KS": "V", "K": args[1], "Z": args[2], "KT": args[3], "KE": "0"})
                 self.cal_writes += 1
                 self._emit(self._txt(1, 1, 98, "CMD=CAL;OK=1"))
             else:

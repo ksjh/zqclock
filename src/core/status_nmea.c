@@ -141,8 +141,9 @@ size_t status_build(char *out, size_t size, unsigned text_id,
       snprintf(z, sizeof(z), "%u", r->pwm0);
       snprintf(kt, sizeof(kt), "%u", r->cal_settle_s);
     }
-    snprintf(text, sizeof(text), "KS=%c;K=%s;Z=%s;KT=%s;KE=%u;KF=%u", ks, k, z,
-             kt, r->cal_error, (unsigned)CALIB_FORMAT);
+    snprintf(text, sizeof(text), "KS=%c;K=%s;Z=%s;KT=%s;KE=%u;KN=%u;KF=%u", ks,
+             k, z, kt, r->cal_error, (unsigned)r->cal_failures,
+             (unsigned)CALIB_FORMAT);
     break;
   }
   case STATUS_QERR_TEXT_ID:

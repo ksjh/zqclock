@@ -416,10 +416,15 @@ static void feed(bool valid, int64_t phase_ps) {
       app.settings.pwm0 = r->pwm0;
       app.settings.cal_settle_s = r->settle_s;
       app.settings.cal_valid = 1;
+      // KE explains a missing calibration: none to explain any more
+      app.last_cal_error = CALIB_ERR_NONE;
       request_save();
       start_pll();
     } else if (s == CALIB_FAILED) {
       app.last_cal_error = calib_error(&app.cal);
+      if (app.cal_failures < UINT16_MAX) {
+        app.cal_failures++;
+      }
       // retry
       app.mode = MODE_WAIT_GPS;
       gps_ok_s = 0;
@@ -489,6 +494,7 @@ static void fill_cal(status_report_t *r) {
   r->pwm0 = app.settings.pwm0;
   r->cal_settle_s = app.settings.cal_settle_s;
   r->cal_error = (uint8_t)app.last_cal_error;
+  r->cal_failures = app.cal_failures;
 }
 
 static void send_cal(void) {

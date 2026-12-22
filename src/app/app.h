@@ -27,7 +27,10 @@ typedef struct {
                    // a cold OCXO may not oscillate yet
   settings_t settings;
   calib_t cal;
-  calib_error_t last_cal_error; // of the last failed calibration
+  // of the last failed calibration while there is no valid one (cleared
+  // when a calibration is stored)
+  calib_error_t last_cal_error;
+  uint16_t cal_failures; // failed calibrations since start-up (saturating)
   pll_t pll;
   uint16_t pwm;
   bool pps_present; // GPS PPS seen within the last 2 s

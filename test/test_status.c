@@ -54,10 +54,10 @@ int main(void) {
   CHECK(strstr(s, ZQ_SYSCLK_MHZ == 70 ? ";CK=70*" : ";CK=100*") != NULL);
 
   // Typical status
-  status_report_t r = {'L', 12345, -1234, 50012, 300, 12,    23, 1, 3600,
-                       0,   3,     0,     7,     42,  'P',   0,  0, 0,
-                       0,   {0},   {0},   86400, -1,  38400, 0,  5, 0,
-                       1,   'N',   0,     0,     0,   0,     'W'};
+  status_report_t r = {'L', 12345, -1234, 50012, 300, 12,    23, 1,  3600,
+                       0,   3,     0,     7,     42,  'P',   0,  0,  0,
+                       0,   {0},   {0},   86400, -1,  38400, 0,  5,  0,
+                       1,   'N',   0,     0,     0,   0,     0,  'W'};
   n = status_build(s, sizeof(s), 91, &r);
   printf("%s", s);
   check_sentence(s, n, 91);
@@ -110,23 +110,25 @@ int main(void) {
   r.pwm0 = 50012;
   r.cal_settle_s = 20;
   r.cal_error = 0;
+  r.cal_failures = 0;
   n = status_build(s, sizeof(s), 97, &r);
   printf("%s", s);
   check_sentence(s, n, 97);
-  CHECK(strstr(s, ",97,KS=V;K=10.234;Z=50012;KT=20;KE=0;KF=1*") != NULL);
+  CHECK(strstr(s, ",97,KS=V;K=10.234;Z=50012;KT=20;KE=0;KN=0;KF=1*") != NULL);
   r.k_ppt_e3 = -1520;
   status_build(s, sizeof(s), 97, &r);
   CHECK(strstr(s, ",97,KS=V;K=-1.520;") != NULL);
   r.cal_state = 'W';
   r.cal_error = 5;
+  r.cal_failures = 2;
   n = status_build(s, sizeof(s), 97, &r);
   printf("%s", s);
   check_sentence(s, n, 97);
-  CHECK(strstr(s, ",97,KS=W;K=;Z=;KT=;KE=5;KF=1*") != NULL);
+  CHECK(strstr(s, ",97,KS=W;K=;Z=;KT=;KE=5;KN=2;KF=1*") != NULL);
   // not set: no calibration
   r.cal_state = 0;
   status_build(s, sizeof(s), 97, &r);
-  CHECK(strstr(s, ",97,KS=N;K=;Z=;KT=;KE=5;KF=1*") != NULL);
+  CHECK(strstr(s, ",97,KS=N;K=;Z=;KT=;KE=5;KN=2;KF=1*") != NULL);
 
   // 95: only reported constellations; nothing at all -> no sentence
   for (int i = 0; i < 6; i++)
@@ -178,11 +180,16 @@ int main(void) {
                        65535,
                        65535,
                        255,
+                       65535,
                        'W'};
   for (unsigned id = 91; id <= 97; id++) {
     n = status_build(s, sizeof(s), id, &w);
     check_sentence(s, n, id);
   }
+  // The worst case of 97 (with the failure counter at its maximum)
+  n = status_build(s, sizeof(s), 97, &w);
+  CHECK(strstr(s, ",97,KS=V;K=-2147483.648;Z=65535;KT=65535;KE=255;KN=65535;"
+                  "KF=1*") != NULL);
   // Phase beyond the 9-digit range is clamped
   // The worst case of 91 is exactly at the limit
   n = status_build(s, sizeof(s), 91, &w);

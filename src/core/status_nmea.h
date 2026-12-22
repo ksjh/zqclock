@@ -33,7 +33,9 @@
  *       KS=<V valid, N none, while calibrating the stage: C coarse,
  *       W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed>;
  *       Z=<PWM for nominal frequency>;KT=<EFC settling time s>;
- *       KE=<error of the last failed calibration, 0 none>;
+ *       KE=<error of the last failed calibration while there is no
+ *       valid one, 0 none>;KN=<failed calibrations since start-up, up to
+ *       65535>;
  *       KF=<calibration format, CALIB_FORMAT>;
  *       K, Z and KT are empty unless KS is V
  *   98  reply to a command ($ZQCMD, see host_cmd.h): CMD=<command>;OK=1,
@@ -125,6 +127,8 @@ typedef struct {
   uint16_t pwm0;    // PWM for nominal frequency (only with 'V')
   uint16_t cal_settle_s; // EFC settling time (only with 'V')
   uint8_t cal_error;     // calib_error_t of the last failed calibration
+                         // while there is no valid one
+  uint16_t cal_failures; // failed calibrations since start-up
   char reset_cause;      // 'P', 'W', 'S', 'X', 'L' or 'U' (sentence 93)
 } status_report_t;
 

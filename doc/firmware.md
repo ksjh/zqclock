@@ -55,8 +55,11 @@ In short:
    Errors are shown on the `Cal` screen as `E<n>`
    (1 no PPS, 2 no response, 3 out of range, 4 no convergence,
    5 warm-up timeout, 6 noisy, 7 EFC not settling, 8 PPS jumping); it
-   then retries. Measurement windows in which the PPS jumps are measured
-   again, and a result outside the EFC range is never stored.
+   then retries. The error stays until a calibration is stored, so a
+   valid calibration always shows `E0`; `KN` in sentence 97 counts the
+   failed calibrations since start-up. Measurement windows in which the
+   PPS jumps are measured again, and a result outside the EFC range is
+   never stored.
 4. PLL: state A (acquire), T (tracking), L (locked) plus the time error;
    H (holdover: no PPS, or a locked loop holding on a doubtful PPS for up
    to 10 min) plus its duration, since the last time error is stale. The frequency lock output (PA1) is active in L
@@ -93,7 +96,7 @@ with one-letter keys; the table explains every field (examples in the
 | `Lat`, `Lon` | <table><tr><td><pre>Lat     <br>49.5973 </pre></td></tr></table> | Degrees, 4 decimals (about 10 m; 3 west of -100 deg to fit 8 characters), negative south/west, `-` without fix |
 | `Locator` | <table><tr><td><pre>Locator <br>JN59NO  </pre></td></tr></table> | Maidenhead locator |
 | `Alt` | <table><tr><td><pre>Alt m   <br>312.1   </pre></td></tr></table> | Altitude above mean sea level (GGA) |
-| `Cal` | <table><tr><td><pre>K1.52p  <br>S20s E0 </pre></td></tr></table> | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` last calibration error (0 none, codes under Operation); `No cal` without a calibration; the same values are in sentence 97 |
+| `Cal` | <table><tr><td><pre>K1.52p  <br>S20s E0 </pre></td></tr></table> | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` error of the last failed calibration while there is no valid one (0 none, codes under Operation); `No cal` without a calibration; the same values are in sentence 97 |
 | `Version` | <table><tr><td><pre>v1.0-dev<br>Up 2h03m</pre></td></tr></table> | Firmware version; uptime |
 | `Unit ID` | <table><tr><td><pre>Unit ID <br>3A7F21C4</pre></td></tr></table> | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
 
@@ -222,7 +225,7 @@ sentence is used instead:
 | 94 | every 10 s, with TIM-TP only | `QS=<sign 1/-1/0>;QE=<last qErr ps>;QC=<corrected samples>;QA=<pairing alarms>` |
 | 95 | every 10 s, while GSV/GSA are reported | `SG=<used>/<in view>;SR=..;SE=..;SC=..;SJ=..;SI=..` per constellation (RINEX letters, up to 99, only reported ones) |
 | 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |
-| 97 | every 10 s, on query | `KS=<calibration: V valid, N none; while calibrating its stage: C coarse, W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed, 3 decimals>;Z=<PWM for nominal frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration, 0 none, codes under Operation>;KF=<calibration format, 1>`; K, Z and KT are empty unless `KS=V` |
+| 97 | every 10 s, on query | `KS=<calibration: V valid, N none; while calibrating its stage: C coarse, W warm-up gate, F fine>;K=<EFC slope, ppt per PWM step, signed, 3 decimals>;Z=<PWM for nominal frequency>;KT=<EFC settling time s>;KE=<error of the last failed calibration while there is no valid one, 0 none, codes under Operation>;KN=<failed calibrations since start-up, up to 65535>;KF=<calibration format, 1>`; K, Z and KT are empty unless `KS=V` |
 | 98 | reply to a command (see "Commands on the host port") | `CMD=<command>;OK=1`, or `CMD=<command>;ERR=<UNKNOWN, ARG, KEY, STATE, TOKEN or CHECKSUM>`, or `CMD=<command>;CONF=<token, 4 hex digits>` |
 | 99 | start-up, every 60 s (at second 30 of the minute), after a change, on query; two parts (`$ZQTXT,02,01,99,...`, `$ZQTXT,02,02,99,...`) | part 1: `UO=<UTC offset h>;DF=<date format as in the menu>;CT=<contrast %>;PO=<PPS offset ns, one decimal, positive: later>;PF=<PPS output: 10, 100, 200, 500 (ms) or IRIGH>`; part 2: `TM=<Tau max s>;GB=<GPS baud rate>;SO=<status output 1/0>;QM=<qErr AUTO or OFF>;RM=<reference GNSS or PPS>;GT=<GPS TX AUTO or LISTEN>` |
 

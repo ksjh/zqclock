@@ -314,7 +314,8 @@
         "8": "REFERENCE"
       },
       "file": "src/core/calibration.h",
-      "c_enum": "calib_error_t"
+      "c_enum": "calib_error_t",
+      "note": "KE is non-zero only while KS is not V: set by a failed calibration, cleared when a calibration is stored (by the calibration or the CAL command) and at start-up."
     },
     "96.BS": {
       "values": {
@@ -586,7 +587,7 @@
             "event": "calibration DONE"
           },
           "actions": [
-            "K, Z, KT stored, KS=V (KE keeps the code of the last failed calibration)",
+            "K, Z, KT stored, KS=V, KE=0",
             "settings save requested",
             "PLL starts in ACQUIRE"
           ],
@@ -601,7 +602,8 @@
             "event": "calibration FAILED"
           },
           "actions": [
-            "KE = error code",
+            "KE = error code (kept over the retries until a calibration is stored)",
+            "KN increments (failed calibrations since start-up, up to 65535)",
             "PWM = Z",
             "retried after GPS_STABLE_S valid samples"
           ],
@@ -1193,7 +1195,8 @@
           "label": "Done",
           "final": true,
           "observe": {
-            "97.KS": "V"
+            "97.KS": "V",
+            "97.KE": 0
           },
           "c": "ST_DONE",
           "stage": "CALIB_STAGE_DONE"
@@ -1204,7 +1207,8 @@
           "final": true,
           "observe": {
             "97.KS": "N",
-            "97.KE": "1..8"
+            "97.KE": "1..8",
+            "97.KN": "+1"
           },
           "c": "ST_FAILED",
           "stage": "CALIB_STAGE_FAILED"
