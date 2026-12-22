@@ -63,11 +63,10 @@ target_include_directories(zqclock PRIVATE
 # src/core/clock.h. The 100 MHz build is named zqclock-100mhz.
 set(ZQ_SYSCLK_MHZ 70 CACHE STRING "System clock in MHz: 70 or 100")
 set_property(CACHE ZQ_SYSCLK_MHZ PROPERTY STRINGS 70 100)
-# ZQ_NAME_SUFFIX: "-clang" from cmake/clang-arm-none-eabi.cmake, empty for GCC
 if(ZQ_SYSCLK_MHZ STREQUAL "70")
-    set(ZQ_NAME zqclock${ZQ_NAME_SUFFIX})
+    set(ZQ_NAME zqclock)
 elseif(ZQ_SYSCLK_MHZ STREQUAL "100")
-    set(ZQ_NAME zqclock${ZQ_NAME_SUFFIX}-100mhz)
+    set(ZQ_NAME zqclock-100mhz)
 else()
     message(FATAL_ERROR "ZQ_SYSCLK_MHZ must be 70 or 100")
 endif()

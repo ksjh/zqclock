@@ -51,33 +51,6 @@ jobs:
         # the two system clocks must give different images
         ! cmp -s .pio/build/zqclock/zqclock.bin .pio/build/zqclock-100mhz/zqclock-100mhz.bin
 
-  clang:
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v7
-
-    - uses: carlosperate/arm-none-eabi-gcc-action@v1
-      with:
-        release: 'latest'
-
-    - name: Build with clang (trial images, 70 and 100 MHz)
-      run: |
-        clang --version
-        for mhz in 70 100; do
-          cmake -B build-clang-$mhz -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=$mhz \
-                -DCMAKE_TOOLCHAIN_FILE=cmake/clang-arm-none-eabi.cmake
-          cmake --build build-clang-$mhz
-        done
-
-    - uses: actions/upload-artifact@v7
-      with:
-        name: zqclock-clang
-        path: |
-          build-clang-70/zqclock-clang.elf
-          build-clang-70/zqclock-clang.bin
-          build-clang-100/zqclock-clang-100mhz.elf
-          build-clang-100/zqclock-clang-100mhz.bin
-
   firmware:
     runs-on: ubuntu-latest
     steps:

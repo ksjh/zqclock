@@ -20,11 +20,9 @@ python3 tools/check_docs.py build-test-70
 Firmware changes are built with `-Wall -Wextra -Werror -Wpedantic` and
 must stay free of warnings. `platformio.ini` is a second build of the same
 sources for PlatformIO users (CI job `platformio`): it picks up new files in
-`src/` by itself. `cmake/clang-arm-none-eabi.cmake` is a trial build with
-clang (CI job `clang`, artifact `zqclock-clang`). A new compile flag or
-option has to go into all three: `cmake/gcc-arm-none-eabi.cmake`,
-`cmake/clang-arm-none-eabi.cmake` and `platformio.ini`. Every change to `src/core` comes with host
-tests; tests must pass for both system clocks.
+`src/` by itself. A new compile flag or option has to go into both
+`cmake/gcc-arm-none-eabi.cmake` and `platformio.ini`. Every change to
+`src/core` comes with host tests; tests must pass for both system clocks.
 
 ## Code style
 
