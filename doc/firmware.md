@@ -32,7 +32,10 @@ test/       host tests and the OCXO/GPS simulation model
 ## Operation
 
 Step by step for users, with waiting times and when the outputs can be
-used: `doc/operation.md`. In short:
+used: `doc/operation.md`. All states and transitions with their triggers,
+thresholds and status letters, as diagrams and in machine-readable form
+for tests: [`doc/states.md`](states.md) (generated from `doc/states.json`).
+In short:
 
 1. Boot: 10 MHz present? Otherwise "Wait / 10MHz" for up to 10 s, then
    "NO 10MHz / OCXO?" (the MCU stays on its internal RC oscillator, which

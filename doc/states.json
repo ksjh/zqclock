@@ -1,0 +1,1528 @@
+{
+  "schema": "zqclock-state-graph/1",
+  "title": "zqclock firmware: states and transitions",
+  "firmware": {
+    "repo": "ksjh/zqclock",
+    "status_proto": 1,
+    "note": "Describes the firmware of this tree. Written by hand from src/app/main.c, src/core/pll.c, src/core/calibration.c, src/core/baud_search.c and src/app/gnss.c; tools/zqclock_states.py --check compares the code anchors (constants, enums, status letters, functions) with the code. Values are the firmware defaults."
+  },
+  "conventions": {
+    "sample": "Once per second the firmware feeds one sample to the active machine: valid if a PPS was captured and the reference is usable (fix reported within FIX_MAX_AGE_MS, or RM=PPS), invalid otherwise. A second without capture becomes an invalid sample after SAMPLE_TIMEOUT_MS.",
+    "x": "time error of the current sample (key X in sentence 91, ns)",
+    "dx": "x minus the last accepted x",
+    "xf": "filtered |x|: per valid in-range sample xf += (|x| - xf) / 16 (about 16 s), used for lock detection",
+    "TM": "setting Tau max (key TM, s)",
+    "KT": "calibrated EFC settling time (key KT, s)",
+    "tau_min": "max(PLL_TAU_MIN_S, 3 * KT), at most TM",
+    "lock_avg_usable": "at least PLL_LOCK_AVG_MIN_S locked samples went into the locked average and the last one is at most PLL_LOCK_AVG_MAX_AGE_S old",
+    "observe": "Keys refer to the status sentences: '91.S' is key S of $ZQTXT,..,91,...; 'KS' and 'KE' are in 97, 'BS' and 'B' in 96, 'RC' in 93, 'L' and 'H' in 92. 'PA0'/'PA1' are the lock outputs (active low), 'LCD' the display text, 'PPS' the on-time output."
+  },
+  "constants": {
+    "FIX_MAX_AGE_MS": {
+      "value": 5000,
+      "file": "src/app/main.c",
+      "code": "#define FIX_MAX_AGE_MS 5000u"
+    },
+    "GPS_STABLE_S": {
+      "value": 10,
+      "file": "src/app/main.c",
+      "code": "#define GPS_STABLE_S 10u"
+    },
+    "SAMPLE_TIMEOUT_MS": {
+      "value": 1500,
+      "file": "src/app/main.c",
+      "code": "#define SAMPLE_TIMEOUT_MS 1500u"
+    },
+    "PWM0_SAVE_PERIOD_S": {
+      "value": 21600,
+      "file": "src/app/main.c",
+      "code": "#define PWM0_SAVE_PERIOD_S (6u * 3600u)"
+    },
+    "HSE_START_MS": {
+      "value": 10000,
+      "file": "src/app/main.c",
+      "code": "#define HSE_START_MS 10000u"
+    },
+    "HSE_STABLE_MS": {
+      "value": 1000,
+      "file": "src/app/main.c",
+      "code": "#define HSE_STABLE_MS 1000u"
+    },
+    "RESET_HOLD_MS": {
+      "value": 5000,
+      "file": "src/app/main.c",
+      "code": "#define RESET_HOLD_MS 5000u"
+    },
+    "HOST_CMD_CONFIRM_MS": {
+      "value": 10000,
+      "file": "src/core/host_cmd.h",
+      "code": "#define HOST_CMD_CONFIRM_MS 10000u"
+    },
+    "MANUAL_MIN_S": {
+      "value": 30,
+      "file": "src/app/main.c",
+      "code": "#define MANUAL_MIN_S 30u"
+    },
+    "MANUAL_WINDOW_S": {
+      "value": 600,
+      "file": "src/app/main.c",
+      "code": "#define MANUAL_WINDOW_S 600u"
+    },
+    "PLL_TAU_MIN_S": {
+      "value": 60,
+      "file": "src/core/pll.c",
+      "code": "cfg->tau_min_s = 60;"
+    },
+    "PLL_TAU_MAX_DEFAULT_S": {
+      "value": 300,
+      "file": "src/core/settings.c",
+      "code": "s->tau_max_s = 300;"
+    },
+    "PLL_HOLDOVER_S": {
+      "value": 5,
+      "file": "src/core/pll.c",
+      "code": "cfg->holdover_s = 5;"
+    },
+    "PLL_ALIGN_NS": {
+      "value": 1000,
+      "file": "src/core/pll.c",
+      "code": "cfg->align_ps = 1 * PS_PER_US;"
+    },
+    "PLL_ALIGN_HOLDOFF_S": {
+      "value": 300,
+      "file": "src/core/pll.c",
+      "code": "cfg->align_holdoff_s = 300;"
+    },
+    "PLL_OUTLIER_NS": {
+      "value": 500,
+      "file": "src/core/pll.c",
+      "code": "cfg->outlier_ps = 500 * PS_PER_NS;"
+    },
+    "PLL_OUTLIER_MAX": {
+      "value": 5,
+      "file": "src/core/pll.c",
+      "code": "cfg->outlier_max = 5;"
+    },
+    "PLL_LOCK_NS": {
+      "value": 100,
+      "file": "src/core/pll.c",
+      "code": "cfg->lock_ps = 100 * PS_PER_NS;"
+    },
+    "PLL_GEAR_DOWN_NS": {
+      "value": 200,
+      "file": "src/core/pll.c",
+      "code": "cfg->gear_down_ps = 200 * PS_PER_NS;"
+    },
+    "PLL_UNLOCK_NS": {
+      "value": 500,
+      "file": "src/core/pll.c",
+      "code": "cfg->unlock_ps = 500 * PS_PER_NS;"
+    },
+    "PLL_FLL_WINDOW_S": {
+      "value": 16,
+      "file": "src/core/pll.c",
+      "code": "cfg->fll_window_s = 16;"
+    },
+    "PLL_FLL_SETTLE_S": {
+      "value": 10,
+      "file": "src/core/pll.c",
+      "code": "cfg->fll_settle_s = 10;"
+    },
+    "PLL_FLL_OK_PPB": {
+      "value": 5,
+      "file": "src/core/pll.c",
+      "code": "cfg->fll_ok_ppt = 5 * PPT_PER_PPB;"
+    },
+    "PLL_FLL_MAX_ITER": {
+      "value": 6,
+      "file": "src/core/pll.c",
+      "code": "cfg->fll_max_iter = 6;"
+    },
+    "PLL_LOCK_AVG_MIN_S": {
+      "value": 600,
+      "file": "src/core/pll.c",
+      "code": "cfg->lock_avg_min_s = 600;"
+    },
+    "PLL_LOCK_AVG_MAX_AGE_S": {
+      "value": 21600,
+      "file": "src/core/pll.c",
+      "code": "cfg->lock_avg_max_age_s = 6u * 3600u;"
+    },
+    "PLL_LOCK_AVG_TOL_PPB": {
+      "value": 0.1,
+      "file": "src/core/pll.c",
+      "code": "cfg->lock_avg_tol_ppt = PPT_PER_PPB / 10;"
+    },
+    "PLL_SUSPECT_S": {
+      "value": 600,
+      "file": "src/core/pll.c",
+      "code": "cfg->suspect_s = 600;"
+    },
+    "CAL_SETTLE_S": {
+      "value": 20,
+      "file": "src/core/calibration.c",
+      "code": "cfg->settle_s = 20;"
+    },
+    "CAL_SETTLE_MAX_S": {
+      "value": 160,
+      "file": "src/core/calibration.c",
+      "code": "cfg->settle_max_s = 160;"
+    },
+    "CAL_COARSE_TAU_S": {
+      "value": 8,
+      "file": "src/core/calibration.c",
+      "code": "cfg->coarse_tau_s = 8;"
+    },
+    "CAL_DRIFT_TAU_S": {
+      "value": 60,
+      "file": "src/core/calibration.c",
+      "code": "cfg->drift_tau_s = 60;"
+    },
+    "CAL_FINE_TAU_S": {
+      "value": 20,
+      "file": "src/core/calibration.c",
+      "code": "cfg->fine_tau_s = 20;"
+    },
+    "CAL_FINE_TAU_MAX_S": {
+      "value": 120,
+      "file": "src/core/calibration.c",
+      "code": "cfg->fine_tau_max_s = 120;"
+    },
+    "CAL_COARSE_INITIAL_STEP": {
+      "value": 4096,
+      "file": "src/core/calibration.c",
+      "code": "cfg->coarse_initial_step = 4096;"
+    },
+    "CAL_COARSE_MAX_ITER": {
+      "value": 8,
+      "file": "src/core/calibration.c",
+      "code": "cfg->coarse_max_iter = 8;"
+    },
+    "CAL_MAX_MISSING_S": {
+      "value": 10,
+      "file": "src/core/calibration.c",
+      "code": "cfg->max_missing_s = 10;"
+    },
+    "CAL_MAX_JUMPS": {
+      "value": 10,
+      "file": "src/core/calibration.c",
+      "code": "cfg->max_jumps = 10;"
+    },
+    "CAL_JUMP_NS": {
+      "value": 500,
+      "file": "src/core/calibration.c",
+      "code": "cfg->jump_ps = 500 * PS_PER_NS;"
+    },
+    "CAL_COARSE_OK_PPB": {
+      "value": 100,
+      "file": "src/core/calibration.c",
+      "code": "cfg->coarse_ok_ppt = 100 * PPT_PER_PPB;"
+    },
+    "CAL_COARSE_MIN_DY_PPB": {
+      "value": 50,
+      "file": "src/core/calibration.c",
+      "code": "cfg->coarse_min_dy_ppt = 50 * PPT_PER_PPB;"
+    },
+    "CAL_DRIFT_MAX_PPB": {
+      "value": 1,
+      "file": "src/core/calibration.c",
+      "code": "cfg->drift_max_ppt = 1 * PPT_PER_PPB;"
+    },
+    "CAL_FINE_STEP_PPB": {
+      "value": 40,
+      "file": "src/core/calibration.c",
+      "code": "cfg->fine_step_ppt = 40 * PPT_PER_PPB;"
+    },
+    "CAL_WARMUP_TIMEOUT_S": {
+      "value": 3600,
+      "file": "src/core/calibration.c",
+      "code": "cfg->warmup_timeout_s = 3600;"
+    },
+    "BAUD_NO_DATA_MS": {
+      "value": 10000,
+      "file": "src/core/baud_search.h",
+      "code": "#define BAUD_SEARCH_NO_DATA_MS 10000u"
+    },
+    "BAUD_DWELL_MS": {
+      "value": 3000,
+      "file": "src/core/baud_search.h",
+      "code": "#define BAUD_SEARCH_DWELL_MS 3000u"
+    },
+    "BAUD_RESTORE_TRIES": {
+      "value": 3,
+      "file": "src/core/baud_search.h",
+      "code": "#define BAUD_SEARCH_RESTORE_TRIES 3u"
+    },
+    "BAUD_ORDER": {
+      "value": [
+        "configured",
+        9600,
+        115200,
+        460800,
+        38400,
+        57600,
+        19200,
+        230400
+      ],
+      "file": "src/core/baud_search.c",
+      "code": "order[ORDER_N] = {9600, 115200, 460800, 38400, 57600, 19200, 230400};"
+    }
+  },
+  "enums": {
+    "91.S": {
+      "values": {
+        "W": "wait for GPS",
+        "C": "calibrating",
+        "A": "acquire",
+        "T": "tracking",
+        "L": "locked",
+        "H": "holdover",
+        "M": "manual EFC (loop open)"
+      },
+      "file": "src/app/main.c",
+      "code": [
+        "return 'W';",
+        "return 'C';",
+        "return \"ATLH\"[pll_state(&app.pll)];",
+        "return 'M';"
+      ]
+    },
+    "97.KS": {
+      "values": {
+        "V": "calibration valid",
+        "N": "no calibration",
+        "C": "calibrating: coarse",
+        "W": "calibrating: warm-up gate",
+        "F": "calibrating: fine"
+      },
+      "file": "src/app/main.c",
+      "code": [
+        "\"CWFDX\"[calib_stage(&app.cal)]",
+        "app.settings.cal_valid ? 'V' : 'N'"
+      ]
+    },
+    "97.KE": {
+      "values": {
+        "0": "none",
+        "1": "NO_PPS",
+        "2": "NO_RESPONSE",
+        "3": "OUT_OF_RANGE",
+        "4": "NO_CONVERGENCE",
+        "5": "WARMUP_TIMEOUT",
+        "6": "NOISY",
+        "7": "NOT_SETTLED",
+        "8": "REFERENCE"
+      },
+      "file": "src/core/calibration.h",
+      "c_enum": "calib_error_t"
+    },
+    "96.BS": {
+      "values": {
+        "0": "configured rate",
+        "1": "searching",
+        "2": "receiver found at another rate and kept there"
+      },
+      "file": "src/app/gnss.c",
+      "code": [
+        "return bsearch.searching ? 1u : bsearch.adopted ? 2u : 0u;"
+      ]
+    },
+    "93.RC": {
+      "values": {
+        "P": "power-on",
+        "W": "watchdog",
+        "S": "software",
+        "X": "reset pin",
+        "L": "low-power",
+        "U": "unknown"
+      }
+    }
+  },
+  "machines": [
+    {
+      "id": "app",
+      "title": "Operating mode",
+      "initial": "BOOT",
+      "states": [
+        {
+          "id": "BOOT",
+          "label": "Boot",
+          "transient": true,
+          "description": "Watchdog started, system clock from the 10 MHz OCXO (HSE bypass; timeout, then HSI), settings read from flash.",
+          "observe": {
+            "status": "none"
+          }
+        },
+        {
+          "id": "NO_CLOCK",
+          "label": "No 10 MHz",
+          "description": "Timers halted, no on-time output, no status output, host commands not processed. Probes the HSE every 100 ms.",
+          "observe": {
+            "LCD": "'Wait'/'10MHz' for the first HSE_START_MS after power-up, then 'NO 10MHz'/'OCXO?'",
+            "PA0": "inactive",
+            "PA1": "inactive",
+            "PPS": "off",
+            "status": "none"
+          },
+          "c": "MODE_NO_CLOCK"
+        },
+        {
+          "id": "POWER_UP_RESET",
+          "label": "Reset prompt",
+          "transient": true,
+          "description": "Button held at power-up (checked after 50 ms).",
+          "observe": {
+            "LCD": "'Reset?'/'hold Ns' counting down, at default contrast"
+          }
+        },
+        {
+          "id": "WAIT_GPS",
+          "label": "Wait for GPS",
+          "description": "PWM at the stored Z (pwm0). Counts consecutive valid samples.",
+          "observe": {
+            "91.S": "W",
+            "91.T": 0,
+            "PA1": "inactive"
+          },
+          "c": "MODE_WAIT_GPS"
+        },
+        {
+          "id": "CALIBRATING",
+          "label": "Calibrating",
+          "submachine": "calibration",
+          "observe": {
+            "91.S": "C",
+            "97.KS": [
+              "C",
+              "W",
+              "F"
+            ],
+            "PA1": "inactive"
+          },
+          "c": "MODE_CALIBRATING"
+        },
+        {
+          "id": "RUNNING",
+          "label": "Disciplining (PLL)",
+          "submachine": "pll",
+          "description": "PLL running; S shows the PLL state.",
+          "observe": {
+            "91.S": [
+              "A",
+              "T",
+              "L",
+              "H"
+            ]
+          },
+          "c": "MODE_RUNNING"
+        },
+        {
+          "id": "MANUAL",
+          "label": "Manual EFC (loop open)",
+          "description": "PWM fixed (EFC command or menu). F shows a frequency fitted over up to MANUAL_WINDOW_S once MANUAL_MIN_S samples followed a settling time of max(KT, 10) s.",
+          "observe": {
+            "91.S": "M",
+            "91.T": 0,
+            "PA1": "inactive"
+          },
+          "c": "MODE_MANUAL"
+        }
+      ],
+      "transitions": [
+        {
+          "id": "app.boot_no_clock",
+          "from": "BOOT",
+          "to": "NO_CLOCK",
+          "trigger": {
+            "kind": "hw",
+            "event": "HSE does not start (system_clock_init fails)"
+          },
+          "stimulus": "power up with the 10 MHz missing",
+          "source": "src/app/main.c main"
+        },
+        {
+          "id": "app.boot_reset_prompt",
+          "from": "BOOT",
+          "to": "POWER_UP_RESET",
+          "trigger": {
+            "kind": "button",
+            "event": "button held at power-up"
+          },
+          "source": "src/app/main.c power_up_reset_check"
+        },
+        {
+          "id": "app.boot_wait",
+          "from": "BOOT",
+          "to": "WAIT_GPS",
+          "trigger": {
+            "kind": "internal",
+            "event": "clock OK, button not held"
+          },
+          "actions": [
+            "PWM = Z",
+            "sentence 90 with the first status second, 99 at the 30th (then every 60 s)"
+          ],
+          "source": "src/app/main.c main"
+        },
+        {
+          "id": "app.reset_prompt_release",
+          "from": "POWER_UP_RESET",
+          "to": "WAIT_GPS",
+          "trigger": {
+            "kind": "button",
+            "event": "released before RESET_HOLD_MS"
+          },
+          "actions": [
+            "settings unchanged"
+          ],
+          "source": "src/app/main.c power_up_reset_check"
+        },
+        {
+          "id": "app.reset_prompt_done",
+          "from": "POWER_UP_RESET",
+          "to": "WAIT_GPS",
+          "trigger": {
+            "kind": "button",
+            "event": "held for RESET_HOLD_MS"
+          },
+          "actions": [
+            "defaults written to flash at once",
+            "LCD 'Settings'/'reset' until released",
+            "no restart: continues with the defaults (KS=N)"
+          ],
+          "timing": {
+            "after_ms": 5000
+          },
+          "source": "src/app/main.c power_up_reset_check"
+        },
+        {
+          "id": "app.no_clock_restart",
+          "from": "NO_CLOCK",
+          "to": "BOOT",
+          "trigger": {
+            "kind": "hw",
+            "event": "HSE probe OK continuously for HSE_STABLE_MS"
+          },
+          "actions": [
+            "software reset (93.RC = S)"
+          ],
+          "timing": {
+            "after_ms": 1000
+          },
+          "source": "src/app/main.c no_clock_loop"
+        },
+        {
+          "id": "app.clock_lost",
+          "from": [
+            "WAIT_GPS",
+            "CALIBRATING",
+            "RUNNING",
+            "MANUAL"
+          ],
+          "to": "NO_CLOCK",
+          "trigger": {
+            "kind": "hw",
+            "event": "clock security system: HSE lost"
+          },
+          "stimulus": "interrupt the 10 MHz",
+          "actions": [
+            "timers halted, PA0/PA1 inactive"
+          ],
+          "source": "src/hw/system.c (CSS), src/app/main.c"
+        },
+        {
+          "id": "app.wait_reset_count",
+          "from": "WAIT_GPS",
+          "to": "WAIT_GPS",
+          "trigger": {
+            "kind": "sample",
+            "event": "invalid sample"
+          },
+          "actions": [
+            "consecutive valid count = 0"
+          ],
+          "source": "src/app/main.c feed"
+        },
+        {
+          "id": "app.wait_calibrate",
+          "from": "WAIT_GPS",
+          "to": "CALIBRATING",
+          "trigger": {
+            "kind": "sample",
+            "event": "GPS_STABLE_S consecutive valid samples"
+          },
+          "guard": "no valid calibration (KS=N)",
+          "actions": [
+            "calibration starts at PWM = Z"
+          ],
+          "timing": {
+            "after_s": 10
+          },
+          "source": "src/app/main.c feed, start_calibration"
+        },
+        {
+          "id": "app.wait_run",
+          "from": "WAIT_GPS",
+          "to": "RUNNING",
+          "trigger": {
+            "kind": "sample",
+            "event": "GPS_STABLE_S consecutive valid samples"
+          },
+          "guard": "valid calibration (KS=V)",
+          "actions": [
+            "PLL starts in ACQUIRE with tau = tau_min"
+          ],
+          "timing": {
+            "after_s": 10
+          },
+          "source": "src/app/main.c feed, start_pll"
+        },
+        {
+          "id": "app.cal_done",
+          "from": "CALIBRATING",
+          "to": "RUNNING",
+          "trigger": {
+            "kind": "internal",
+            "event": "calibration DONE"
+          },
+          "actions": [
+            "K, Z, KT stored, KS=V (KE keeps the code of the last failed calibration)",
+            "settings save requested",
+            "PLL starts in ACQUIRE"
+          ],
+          "source": "src/app/main.c feed"
+        },
+        {
+          "id": "app.cal_failed",
+          "from": "CALIBRATING",
+          "to": "WAIT_GPS",
+          "trigger": {
+            "kind": "internal",
+            "event": "calibration FAILED"
+          },
+          "actions": [
+            "KE = error code",
+            "PWM = Z",
+            "retried after GPS_STABLE_S valid samples"
+          ],
+          "source": "src/app/main.c feed"
+        },
+        {
+          "id": "app.cal_restart",
+          "from": "CALIBRATING",
+          "to": "CALIBRATING",
+          "trigger": {
+            "kind": "internal",
+            "event": "timebase resync (first capture after a lost phase, 93.R increments)"
+          },
+          "actions": [
+            "calibration restarts at the coarse stage"
+          ],
+          "source": "src/app/main.c process_pps"
+        },
+        {
+          "id": "app.loop_manual",
+          "from": [
+            "WAIT_GPS",
+            "CALIBRATING",
+            "RUNNING"
+          ],
+          "to": "MANUAL",
+          "trigger": {
+            "kind": "command",
+            "command": "$ZQCMD,LOOP,MANUAL",
+            "menu": "Advanced > Loop"
+          },
+          "actions": [
+            "PWM unchanged",
+            "lock loss counted if locked",
+            "reply CMD=LOOP;OK=1"
+          ],
+          "source": "src/app/main.c app_set_manual"
+        },
+        {
+          "id": "app.loop_auto_run",
+          "from": "MANUAL",
+          "to": "RUNNING",
+          "trigger": {
+            "kind": "command",
+            "command": "$ZQCMD,LOOP,AUTO",
+            "menu": "Advanced > Loop"
+          },
+          "guard": "valid calibration (KS=V)",
+          "actions": [
+            "PLL starts in ACQUIRE (no 10 s wait)"
+          ],
+          "source": "src/app/main.c app_set_manual"
+        },
+        {
+          "id": "app.loop_auto_wait",
+          "from": "MANUAL",
+          "to": "WAIT_GPS",
+          "trigger": {
+            "kind": "command",
+            "command": "$ZQCMD,LOOP,AUTO",
+            "menu": "Advanced > Loop"
+          },
+          "guard": "no valid calibration (KS=N)",
+          "source": "src/app/main.c app_set_manual"
+        },
+        {
+          "id": "app.manual_efc",
+          "from": "MANUAL",
+          "to": "MANUAL",
+          "trigger": {
+            "kind": "command",
+            "command": "$ZQCMD,EFC,<0..65535>",
+            "menu": "Advanced > EFC"
+          },
+          "actions": [
+            "PWM set",
+            "frequency fit restarts (F = 0 until MANUAL_MIN_S samples after settling)"
+          ],
+          "notes": "EFC in any other state: CMD=EFC;ERR=STATE",
+          "source": "src/app/main.c app_set_manual_pwm"
+        },
+        {
+          "id": "app.recal",
+          "from": [
+            "WAIT_GPS",
+            "CALIBRATING",
+            "RUNNING",
+            "MANUAL"
+          ],
+          "to": "WAIT_GPS",
+          "trigger": {
+            "kind": "command",
+            "command": "$ZQCMD,RECAL then $ZQCMD,RECAL,<token> within HOST_CMD_CONFIRM_MS",
+            "menu": "Advanced > Recal"
+          },
+          "actions": [
+            "KS=N",
+            "calibration after GPS_STABLE_S valid samples"
+          ],
+          "source": "src/app/main.c app_recalibrate"
+        },
+        {
+          "id": "app.cal_cmd_restart",
+          "from": [
+            "CALIBRATING",
+            "RUNNING"
+          ],
+          "to": "WAIT_GPS",
+          "trigger": {
+            "kind": "command",
+            "command": "$ZQCMD,CAL,<KF>,<K>,<Z>,<KT> then again with <token>"
+          },
+          "actions": [
+            "K, Z, KT stored, KS=V, KE=0, save requested",
+            "sentence 97 sent at once",
+            "PLL restarts after GPS_STABLE_S valid samples"
+          ],
+          "source": "src/app/main.c app_set_calibration"
+        },
+        {
+          "id": "app.cal_cmd_keep",
+          "from": [
+            "WAIT_GPS",
+            "MANUAL"
+          ],
+          "to": "self",
+          "trigger": {
+            "kind": "command",
+            "command": "$ZQCMD,CAL,... with token"
+          },
+          "actions": [
+            "K, Z, KT stored, KS=V; used when the loop starts"
+          ],
+          "source": "src/app/main.c app_set_calibration"
+        },
+        {
+          "id": "app.factory_reset",
+          "from": [
+            "WAIT_GPS",
+            "CALIBRATING",
+            "RUNNING",
+            "MANUAL"
+          ],
+          "to": "BOOT",
+          "trigger": {
+            "kind": "command",
+            "command": "$ZQCMD,RESET then $ZQCMD,RESET,<token>",
+            "menu": "Advanced > Reset"
+          },
+          "actions": [
+            "reply CMD=RESET;OK=1 before the restart",
+            "defaults written",
+            "software reset (93.RC = S)"
+          ],
+          "source": "src/app/main.c app_factory_reset"
+        },
+        {
+          "id": "app.watchdog",
+          "from": [
+            "BOOT",
+            "NO_CLOCK",
+            "POWER_UP_RESET",
+            "WAIT_GPS",
+            "CALIBRATING",
+            "RUNNING",
+            "MANUAL"
+          ],
+          "to": "BOOT",
+          "trigger": {
+            "kind": "hw",
+            "event": "watchdog timeout"
+          },
+          "actions": [
+            "93.RC = W"
+          ],
+          "source": "src/hw/system.c"
+        },
+        {
+          "id": "app.power_cycle",
+          "from": "*",
+          "to": "BOOT",
+          "trigger": {
+            "kind": "hw",
+            "event": "power cycle"
+          },
+          "actions": [
+            "93.RC = P"
+          ]
+        }
+      ],
+      "invariants": [
+        "PA1 (frequency lock) is active exactly when S = L.",
+        "PA0 (GPS lock) is active when a PPS was captured within the last 2 s and the reference is usable.",
+        "Commands with a token: a wrong or expired token gives ERR=TOKEN; a token is used once.",
+        "IRIG-H (PF=IRIGH) labels only in RUNNING with S in T, L, H and RM=GNSS; otherwise plain pulses."
+      ],
+      "c_enum": {
+        "file": "src/app/app.h",
+        "type": "app_mode_t"
+      }
+    },
+    {
+      "id": "pll",
+      "title": "PLL (inside RUNNING), evaluated once per sample",
+      "parent": "app.RUNNING",
+      "initial": "ACQUIRE",
+      "states": [
+        {
+          "id": "ACQUIRE",
+          "label": "Acquire",
+          "observe": {
+            "91.S": "A",
+            "91.T": "tau_min"
+          },
+          "description": "Large time error: the frequency is measured from PLL_FLL_WINDOW_S windows and corrected (up to PLL_FLL_MAX_ITER times, until below PLL_FLL_OK_PPB), then the phase is stepped once per PLL_ALIGN_HOLDOFF_S.",
+          "c": "PLL_ACQUIRE"
+        },
+        {
+          "id": "TRACK",
+          "label": "Tracking",
+          "observe": {
+            "91.S": "T"
+          },
+          "description": "PI loop; tau doubles after 3 tau seconds with xf below PLL_LOCK_NS, halves after tau seconds above PLL_GEAR_DOWN_NS.",
+          "c": "PLL_TRACK"
+        },
+        {
+          "id": "LOCKED",
+          "label": "Locked",
+          "observe": {
+            "91.S": "L",
+            "91.T": "TM",
+            "PA1": "active",
+            "92.L": "counts up",
+            "92.EL": 0
+          },
+          "c": "PLL_LOCKED"
+        },
+        {
+          "id": "HOLDOVER",
+          "label": "Holdover (no PPS)",
+          "observe": {
+            "91.S": "H",
+            "92.H": "counts up"
+          },
+          "description": "No valid sample for PLL_HOLDOVER_S: frequency held (the locked average if usable and more than PLL_LOCK_AVG_TOL_PPB off the integrator, else the integrator).",
+          "c": "PLL_HOLDOVER"
+        },
+        {
+          "id": "SUSPECT",
+          "label": "Holdover (doubtful reference)",
+          "observe": {
+            "91.S": "H",
+            "92.H": "counts up"
+          },
+          "description": "Locked loop saw a jump or a rising error: holds the locked average, no phase step, for up to PLL_SUSPECT_S valid samples.",
+          "c": "PLL_HOLDOVER"
+        }
+      ],
+      "transitions": [
+        {
+          "id": "pll.outlier",
+          "from": [
+            "ACQUIRE",
+            "TRACK",
+            "LOCKED"
+          ],
+          "to": "self",
+          "trigger": {
+            "kind": "sample",
+            "event": "valid sample with |dx| > PLL_OUTLIER_NS"
+          },
+          "guard": "fewer than PLL_OUTLIER_MAX such samples in a row",
+          "actions": [
+            "sample ignored, PWM kept",
+            "93.O increments"
+          ],
+          "notes": "The PLL_OUTLIER_MAX-th in a row is accepted (a real step).",
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.holdover",
+          "from": [
+            "ACQUIRE",
+            "TRACK",
+            "LOCKED"
+          ],
+          "to": "HOLDOVER",
+          "trigger": {
+            "kind": "sample",
+            "event": "PLL_HOLDOVER_S consecutive invalid samples"
+          },
+          "stimulus": "remove PPS or fix (antenna off, receiver off, RF attenuated)",
+          "timing": {
+            "after_s": 5
+          },
+          "actions": [
+            "frequency held",
+            "PA1 inactive",
+            "lock loss counted if it was locked"
+          ],
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.holdover_end_far",
+          "from": "HOLDOVER",
+          "to": "ACQUIRE",
+          "trigger": {
+            "kind": "sample",
+            "event": "first valid sample"
+          },
+          "guard": "|x| > PLL_ALIGN_NS",
+          "notes": "Outlier check skipped right after holdover.",
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.holdover_end_near",
+          "from": "HOLDOVER",
+          "to": "TRACK",
+          "trigger": {
+            "kind": "sample",
+            "event": "first valid sample"
+          },
+          "guard": "|x| <= PLL_ALIGN_NS",
+          "notes": "The lock detection of the same sample follows (pll.unlock, pll.lock can apply at once).",
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.suspect_enter",
+          "from": "LOCKED",
+          "to": "SUSPECT",
+          "trigger": {
+            "kind": "sample",
+            "event": "valid sample with |x| > PLL_ALIGN_NS, or xf > PLL_GEAR_DOWN_NS"
+          },
+          "guard": "lock_avg_usable and PLL_SUSPECT_S > 0",
+          "stimulus": "step or ramp the PPS by more than 200 ns while locked for at least 10 min",
+          "actions": [
+            "frequency = locked average",
+            "no phase step",
+            "PA1 inactive"
+          ],
+          "source": "src/core/pll.c suspect_enter",
+          "notes": "A step larger than PLL_OUTLIER_NS is first rejected as an outlier for PLL_OUTLIER_MAX - 1 samples (93.O increments); the PLL_OUTLIER_MAX-th sample in a row is accepted and decides."
+        },
+        {
+          "id": "pll.suspect_recover",
+          "from": "SUSPECT",
+          "to": "LOCKED",
+          "trigger": {
+            "kind": "sample",
+            "event": "valid sample after which xf < PLL_LOCK_NS"
+          },
+          "notes": "xf follows min(|x|, 2 * PLL_UNLOCK_NS); integrator unchanged. L restarts from 0.",
+          "source": "src/core/pll.c suspect_sample"
+        },
+        {
+          "id": "pll.suspect_timeout",
+          "from": "SUSPECT",
+          "to": "TRACK",
+          "trigger": {
+            "kind": "sample",
+            "event": "PLL_SUSPECT_S-th valid sample without recovery"
+          },
+          "timing": {
+            "after_valid_samples": 600
+          },
+          "notes": "The same sample is then processed normally: pll.align or the lock detection can change the state again in that second.",
+          "source": "src/core/pll.c suspect_sample"
+        },
+        {
+          "id": "pll.suspect_no_pps",
+          "from": "SUSPECT",
+          "to": "self",
+          "trigger": {
+            "kind": "sample",
+            "event": "invalid samples"
+          },
+          "notes": "Stays in the hold; invalid samples do not count towards PLL_SUSPECT_S.",
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.align",
+          "from": [
+            "ACQUIRE",
+            "TRACK",
+            "LOCKED"
+          ],
+          "to": "ACQUIRE",
+          "trigger": {
+            "kind": "sample",
+            "event": "valid sample with |x| > PLL_ALIGN_NS"
+          },
+          "guard": "from LOCKED only if not lock_avg_usable",
+          "actions": [
+            "tau = tau_min",
+            "frequency measurement and correction",
+            "phase step -x once the residual is below PLL_FLL_OK_PPB (or after PLL_FLL_MAX_ITER corrections) and at least PLL_ALIGN_HOLDOFF_S after the last step; X near 0 afterwards"
+          ],
+          "notes": "The first step after the PLL starts is not held off. A step larger than PLL_OUTLIER_NS is first rejected as an outlier for PLL_OUTLIER_MAX - 1 samples (93.O increments); the PLL_OUTLIER_MAX-th sample in a row is accepted and decides.",
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.unlock",
+          "from": [
+            "ACQUIRE",
+            "TRACK",
+            "LOCKED"
+          ],
+          "to": "ACQUIRE",
+          "trigger": {
+            "kind": "sample",
+            "event": "valid sample, |x| <= PLL_ALIGN_NS, xf > PLL_UNLOCK_NS"
+          },
+          "guard": "from LOCKED only if not lock_avg_usable",
+          "actions": [
+            "tau = tau_min"
+          ],
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.gear_down",
+          "from": [
+            "ACQUIRE",
+            "TRACK",
+            "LOCKED"
+          ],
+          "to": "TRACK",
+          "trigger": {
+            "kind": "sample",
+            "event": "valid sample, |x| <= PLL_ALIGN_NS, PLL_GEAR_DOWN_NS < xf <= PLL_UNLOCK_NS"
+          },
+          "guard": "from LOCKED only if not lock_avg_usable",
+          "actions": [
+            "tau halves (not below tau_min) once tau seconds passed at this tau"
+          ],
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.gear_up",
+          "from": [
+            "ACQUIRE",
+            "TRACK"
+          ],
+          "to": "TRACK",
+          "trigger": {
+            "kind": "sample",
+            "event": "valid sample, xf < PLL_LOCK_NS"
+          },
+          "guard": "tau < TM after the update",
+          "actions": [
+            "tau doubles (at most TM) once 3 tau in-range samples passed at this tau"
+          ],
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.lock",
+          "from": [
+            "ACQUIRE",
+            "TRACK"
+          ],
+          "to": "LOCKED",
+          "trigger": {
+            "kind": "sample",
+            "event": "valid sample, xf < PLL_LOCK_NS"
+          },
+          "guard": "tau == TM",
+          "actions": [
+            "EL = 0",
+            "app: save of Z requested (lock start)",
+            "L starts at 0",
+            "PA1 active"
+          ],
+          "timing": {
+            "min_in_range_samples": "3 * (sum of the tau values from tau_min, doubling, up to but excluding TM); tau and its age restart at every sample with |x| > PLL_ALIGN_NS and at the PLL start, and each doubling also needs xf below PLL_LOCK_NS at that moment",
+            "example": "tau_min 60, TM 300: 3 * (60 + 120 + 240) = 1260 samples"
+          },
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.hold_band",
+          "from": [
+            "ACQUIRE",
+            "TRACK",
+            "LOCKED"
+          ],
+          "to": "self",
+          "trigger": {
+            "kind": "sample",
+            "event": "valid sample, PLL_LOCK_NS <= xf <= PLL_GEAR_DOWN_NS"
+          },
+          "notes": "Hysteresis: state unchanged.",
+          "source": "src/core/pll.c pll_update"
+        },
+        {
+          "id": "pll.periodic_save",
+          "from": "LOCKED",
+          "to": "self",
+          "trigger": {
+            "kind": "time",
+            "event": "PWM0_SAVE_PERIOD_S of continuous lock since the last save"
+          },
+          "actions": [
+            "Z = holdover PWM, save requested"
+          ],
+          "timing": {
+            "period_s": 21600
+          },
+          "source": "src/app/main.c feed"
+        }
+      ],
+      "invariants": [
+        "With SET,TM,<s> while running, TM takes effect at the next gear change; tau is capped at the new TM at once.",
+        "92.EL is +1 or -1 if a command hit the PWM range since the last lock; cleared on entering LOCKED."
+      ],
+      "c_enum": {
+        "file": "src/core/pll.h",
+        "type": "pll_state_t",
+        "letters": "ATLH",
+        "letters_key": "91.S"
+      }
+    },
+    {
+      "id": "calibration",
+      "title": "Calibration (inside CALIBRATING)",
+      "parent": "app.CALIBRATING",
+      "initial": "COARSE_A",
+      "window": "Every stage measures in windows: a settling time without samples used, then tau seconds fitted. A window fails with NO_PPS after more than CAL_MAX_MISSING_S consecutive invalid samples or with fewer than 3/4 valid samples; a second difference above max(CAL_JUMP_NS, 10 x mean) restarts the window, more than CAL_MAX_JUMPS restarts fail with REFERENCE.",
+      "states": [
+        {
+          "id": "COARSE_A",
+          "label": "Coarse, point a",
+          "observe": {
+            "97.KS": "C"
+          },
+          "description": "PWM = Z, settle CAL_SETTLE_S, window CAL_COARSE_TAU_S.",
+          "c": "ST_COARSE_A",
+          "stage": "CALIB_STAGE_COARSE"
+        },
+        {
+          "id": "COARSE_B",
+          "label": "Coarse, secant",
+          "observe": {
+            "97.KS": "C"
+          },
+          "description": "Second point towards mid-range by the step, then secant iterations.",
+          "c": "ST_COARSE_B",
+          "stage": "CALIB_STAGE_COARSE"
+        },
+        {
+          "id": "WARMUP",
+          "label": "Warm-up gate",
+          "observe": {
+            "97.KS": "W"
+          },
+          "description": "CAL_DRIFT_TAU_S windows at constant PWM.",
+          "c": "ST_WARMUP",
+          "stage": "CALIB_STAGE_WARMUP"
+        },
+        {
+          "id": "FINE_1",
+          "label": "Fine: Z+D",
+          "observe": {
+            "97.KS": "F"
+          },
+          "c": "ST_FINE_1",
+          "stage": "CALIB_STAGE_FINE"
+        },
+        {
+          "id": "FINE_2",
+          "label": "Fine: Z-D",
+          "observe": {
+            "97.KS": "F"
+          },
+          "c": "ST_FINE_2",
+          "stage": "CALIB_STAGE_FINE"
+        },
+        {
+          "id": "FINE_3",
+          "label": "Fine: Z+D",
+          "observe": {
+            "97.KS": "F"
+          },
+          "c": "ST_FINE_3",
+          "stage": "CALIB_STAGE_FINE"
+        },
+        {
+          "id": "DONE",
+          "label": "Done",
+          "final": true,
+          "observe": {
+            "97.KS": "V"
+          },
+          "c": "ST_DONE",
+          "stage": "CALIB_STAGE_DONE"
+        },
+        {
+          "id": "FAILED",
+          "label": "Failed",
+          "final": true,
+          "observe": {
+            "97.KS": "N",
+            "97.KE": "1..8"
+          },
+          "c": "ST_FAILED",
+          "stage": "CALIB_STAGE_FAILED"
+        }
+      ],
+      "transitions": [
+        {
+          "id": "cal.a_to_b",
+          "from": "COARSE_A",
+          "to": "COARSE_B",
+          "trigger": {
+            "kind": "window",
+            "event": "window done"
+          },
+          "actions": [
+            "PWM = a +- step (CAL_COARSE_INITIAL_STEP), towards mid-range"
+          ],
+          "source": "src/core/calibration.c coarse_point_a"
+        },
+        {
+          "id": "cal.widen",
+          "from": "COARSE_B",
+          "to": "COARSE_B",
+          "trigger": {
+            "kind": "window",
+            "event": "first response below CAL_COARSE_MIN_DY_PPB"
+          },
+          "actions": [
+            "step doubles, a new point b is measured (point a kept)"
+          ],
+          "source": "src/core/calibration.c coarse_point_b"
+        },
+        {
+          "id": "cal.secant",
+          "from": "COARSE_B",
+          "to": "COARSE_B",
+          "trigger": {
+            "kind": "window",
+            "event": "|y| >= CAL_COARSE_OK_PPB"
+          },
+          "actions": [
+            "secant step (clamped to the PWM range); at the limit measured again while the frequency still moves"
+          ],
+          "source": "src/core/calibration.c coarse_point_b"
+        },
+        {
+          "id": "cal.to_warmup",
+          "from": "COARSE_B",
+          "to": "WARMUP",
+          "trigger": {
+            "kind": "window",
+            "event": "|y| < CAL_COARSE_OK_PPB"
+          },
+          "source": "src/core/calibration.c coarse_point_b"
+        },
+        {
+          "id": "cal.coarse_fail",
+          "from": "COARSE_B",
+          "to": "FAILED",
+          "trigger": {
+            "kind": "window",
+            "event": "no response, range or convergence"
+          },
+          "actions": [
+            "KE = 2 NO_RESPONSE (step would exceed the range, or K = 0)",
+            "KE = 3 OUT_OF_RANGE (stuck at a PWM limit)",
+            "KE = 4 NO_CONVERGENCE (more than CAL_COARSE_MAX_ITER secant steps)"
+          ],
+          "source": "src/core/calibration.c coarse_point_b"
+        },
+        {
+          "id": "cal.warmup_wait",
+          "from": "WARMUP",
+          "to": "WARMUP",
+          "trigger": {
+            "kind": "window",
+            "event": "frequency still drifting"
+          },
+          "guard": "fewer than two successive window differences <= CAL_DRIFT_MAX_PPB",
+          "source": "src/core/calibration.c warmup_window"
+        },
+        {
+          "id": "cal.to_fine",
+          "from": "WARMUP",
+          "to": "FINE_1",
+          "trigger": {
+            "kind": "window",
+            "event": "two successive differences <= CAL_DRIFT_MAX_PPB"
+          },
+          "actions": [
+            "Z re-centred with the coarse K",
+            "D for CAL_FINE_STEP_PPB"
+          ],
+          "source": "src/core/calibration.c warmup_window, start_fine"
+        },
+        {
+          "id": "cal.warmup_fail",
+          "from": "WARMUP",
+          "to": "FAILED",
+          "trigger": {
+            "kind": "window",
+            "event": "range or timeout"
+          },
+          "actions": [
+            "KE = 3 OUT_OF_RANGE (re-centred Z or D outside the range)",
+            "KE = 5 WARMUP_TIMEOUT (after CAL_WARMUP_TIMEOUT_S)"
+          ],
+          "source": "src/core/calibration.c warmup_window"
+        },
+        {
+          "id": "cal.fine_12",
+          "from": "FINE_1",
+          "to": "FINE_2",
+          "trigger": {
+            "kind": "window",
+            "event": "window done"
+          },
+          "actions": [
+            "PWM = Z - D"
+          ],
+          "source": "src/core/calibration.c calib_update"
+        },
+        {
+          "id": "cal.fine_23",
+          "from": "FINE_2",
+          "to": "FINE_3",
+          "trigger": {
+            "kind": "window",
+            "event": "window done"
+          },
+          "actions": [
+            "PWM = Z + D"
+          ],
+          "source": "src/core/calibration.c calib_update"
+        },
+        {
+          "id": "cal.fine_repeat",
+          "from": "FINE_3",
+          "to": "FINE_1",
+          "trigger": {
+            "kind": "window",
+            "event": "not settled, or inconsistent"
+          },
+          "actions": [
+            "not settled: settling time doubles (up to CAL_SETTLE_MAX_S)",
+            "inconsistent or implausible K: window doubles (up to CAL_FINE_TAU_MAX_S)"
+          ],
+          "source": "src/core/calibration.c fine_evaluate"
+        },
+        {
+          "id": "cal.done",
+          "from": "FINE_3",
+          "to": "DONE",
+          "trigger": {
+            "kind": "window",
+            "event": "consistent result"
+          },
+          "actions": [
+            "K, Z, KT = settling time used"
+          ],
+          "source": "src/core/calibration.c fine_evaluate"
+        },
+        {
+          "id": "cal.fine_fail",
+          "from": "FINE_3",
+          "to": "FAILED",
+          "trigger": {
+            "kind": "window",
+            "event": "limits reached"
+          },
+          "actions": [
+            "KE = 7 NOT_SETTLED",
+            "KE = 6 NOISY",
+            "KE = 3 OUT_OF_RANGE"
+          ],
+          "source": "src/core/calibration.c fine_evaluate"
+        },
+        {
+          "id": "cal.window_fail",
+          "from": [
+            "COARSE_A",
+            "COARSE_B",
+            "WARMUP",
+            "FINE_1",
+            "FINE_2",
+            "FINE_3"
+          ],
+          "to": "FAILED",
+          "trigger": {
+            "kind": "window",
+            "event": "PPS missing or jumping"
+          },
+          "stimulus": "remove the PPS for more than 10 s during a calibration",
+          "actions": [
+            "KE = 1 NO_PPS",
+            "KE = 8 REFERENCE"
+          ],
+          "source": "src/core/calibration.c window_update"
+        }
+      ],
+      "c_enum": {
+        "file": "src/core/calibration.c",
+        "type": "anonymous enum starting ST_"
+      },
+      "stage_enum": {
+        "file": "src/core/calibration.h",
+        "type": "calib_stage_t",
+        "letters": "CWFDX",
+        "letters_key": "97.KS"
+      }
+    },
+    {
+      "id": "baud",
+      "title": "Receiver baud rate (GNSS UART), independent of the mode",
+      "initial": "CONFIGURED",
+      "states": [
+        {
+          "id": "CONFIGURED",
+          "label": "Configured rate",
+          "observe": {
+            "96.BS": 0,
+            "96.B": "GB"
+          }
+        },
+        {
+          "id": "SEARCHING",
+          "label": "Searching",
+          "observe": {
+            "96.BS": 1,
+            "96.B": "cycles through BAUD_ORDER"
+          },
+          "description": "Each candidate for BAUD_DWELL_MS; the host port keeps its rate meanwhile."
+        },
+        {
+          "id": "ADOPTED",
+          "label": "Other rate kept",
+          "observe": {
+            "96.BS": 2,
+            "96.B": "the rate found"
+          },
+          "description": "The host port follows the rate found."
+        }
+      ],
+      "transitions": [
+        {
+          "id": "baud.lost",
+          "from": [
+            "CONFIGURED",
+            "ADOPTED"
+          ],
+          "to": "SEARCHING",
+          "trigger": {
+            "kind": "time",
+            "event": "no valid sentence or UBX frame for BAUD_NO_DATA_MS"
+          },
+          "guard": "RM != PPS",
+          "stimulus": "change the receiver's rate, or disconnect its TX",
+          "timing": {
+            "after_ms": 10000
+          },
+          "source": "src/core/baud_search.c baud_search_poll"
+        },
+        {
+          "id": "baud.found_configured",
+          "from": "SEARCHING",
+          "to": "CONFIGURED",
+          "trigger": {
+            "kind": "data",
+            "event": "valid data at the configured rate"
+          },
+          "source": "src/core/baud_search.c baud_search_data"
+        },
+        {
+          "id": "baud.restore",
+          "from": "SEARCHING",
+          "to": "CONFIGURED",
+          "trigger": {
+            "kind": "data",
+            "event": "valid data at another rate"
+          },
+          "guard": "GT != LISTEN and fewer than BAUD_RESTORE_TRIES restores",
+          "actions": [
+            "command to the receiver to switch to GB",
+            "UART back to GB; if the receiver did not switch, baud.lost follows after BAUD_NO_DATA_MS"
+          ],
+          "source": "src/app/gnss.c valid_data, src/core/baud_search.c baud_search_restore"
+        },
+        {
+          "id": "baud.adopt",
+          "from": "SEARCHING",
+          "to": "ADOPTED",
+          "trigger": {
+            "kind": "data",
+            "event": "valid data at another rate"
+          },
+          "guard": "GT = LISTEN, or BAUD_RESTORE_TRIES restores used",
+          "actions": [
+            "host port switches to the rate found"
+          ],
+          "source": "src/app/gnss.c valid_data"
+        },
+        {
+          "id": "baud.set",
+          "from": "*",
+          "to": "CONFIGURED",
+          "trigger": {
+            "kind": "command",
+            "command": "$ZQCMD,SET,GB,<rate>",
+            "menu": "Advanced > GPS bd"
+          },
+          "actions": [
+            "reply at the old rate",
+            "receiver told to switch (unless GT=LISTEN or RM=PPS)",
+            "GPS and host UART at the new rate"
+          ],
+          "source": "src/app/gnss.c gnss_set_baud"
+        }
+      ]
+    }
+  ]
+}

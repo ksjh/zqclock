@@ -29,6 +29,9 @@ Checks:
      each in backticks, separated by ", " (the one list of screen names).
   7. tools/zqclock_log.py --list-commands lists exactly the keys of
      sentence 99 under SET.
+  8. tools/zqclock_states.py --check: the state graph matches the code
+     (constants, enums, status letters, functions) and its generated
+     files are up to date.
 
 Usage: tools/check_docs.py [build-test directory, default build-test]
 Exit status 0 if everything matches, 1 otherwise (problems are listed).
@@ -217,6 +220,12 @@ def main():
     set_keys = set(re.findall(r"^    ([A-Z]{2}) ", listed, re.M))
     if set_keys != keys[99]:
         problem("tools/zqclock_log.py --list-commands", f"SET keys {sorted(set_keys)}, sentence 99 has {sorted(keys[99])}")
+    states = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "zqclock_states.py"), "--check"],
+                            capture_output=True, text=True)
+    if states.returncode != 0:
+        for line in states.stdout.splitlines():
+            if line.startswith("  "):
+                problem("tools/zqclock_states.py --check", line.strip())
     screen_list = ", ".join(f"`{name}`" for name in screens)
     if screen_list not in " ".join(markdown.split()):
         problem("screens", f"no Markdown file lists the screen names in order: {screen_list}")

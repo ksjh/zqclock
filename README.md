@@ -71,7 +71,9 @@ how to measure a unit's OCXO and send the logs, so that the firmware can be
 checked against more OCXO types, in [`doc/characterisation.md`](doc/characterisation.md).
 The full description, the status protocol and the hardware assumptions are
 in [`doc/firmware.md`](doc/firmware.md), the control loop with its
-parameters and their reasons in [`doc/loop.md`](doc/loop.md); what the stock firmware configures
+parameters and their reasons in [`doc/loop.md`](doc/loop.md), all states and
+transitions as diagrams and in machine-readable form in
+[`doc/states.md`](doc/states.md); what the stock firmware configures
 and how its frequency loop works is in [`doc/stock-firmware.md`](doc/stock-firmware.md).
 
 ## Hardware

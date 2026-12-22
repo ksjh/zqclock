@@ -74,12 +74,21 @@ after `git add`. Paths in other repositories are written `owner/repo:path`.
 Prose statements (behaviour, figures, reasons) are not covered by it and
 need reading.
 
+The state graph `doc/states.json` describes the modes, the PLL and
+calibration states, their transitions, thresholds and status letters (for
+readers and for tests). When any of these changes, update the JSON in the
+same commit and run `tools/zqclock_states.py` (writes `doc/states.md` and
+the SVGs in `doc/`; needs Graphviz). `tools/check_docs.py` runs its
+`--check`, which compares the constants, enums, status letters and
+function names with the code and finds stale generated files; whether a
+guard or a transition still describes the code needs reading.
+
 Status protocol rules: keys are unique across all sentences, the text of
 a TXT sentence is at most 61 characters (tests check the worst case), and
 `PROTO` changes when an existing key changes meaning after a release.
 
 ## Before a release
 
-Read all prose documentation against the code once, in particular
-statements about behaviour, defaults, limits and measured or simulated
-figures, which `tools/check_docs.py` cannot verify.
+Read all prose documentation and `doc/states.json` against the code once,
+in particular statements about behaviour, defaults, limits and measured or
+simulated figures, which `tools/check_docs.py` cannot verify.
