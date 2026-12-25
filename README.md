@@ -85,6 +85,18 @@ module (ATGM336H or a NEO-6M) on USART3 and a Bluepill board
 70 MHz from it, captures the receiver's PPS with TIM1 and steers the OCXO
 with a filtered PWM voltage.
 
+### 10 MHz output
+
+The OCXO's square wave reaches the BNC `10MHZ SW` through the OPA692
+buffer, a 51 Ω series resistor and a 100 nF capacitor
+(ESS-1/gpsdo-hw:gpsdo-original/schematic.pdf). The output therefore
+carries no DC and has a source impedance of about 50 Ω: into 50 Ω it
+swings about 1.5 Vpp (−0.74 to +0.75 V), with edges of about 3.4 ns
+(10–90 %) and a duty cycle of about 50 %; open-circuit it is about twice
+that. Terminate it with 50 Ω when the input it drives is high-impedance.
+
+![10 MHz output into 50 Ω (screenshot: ksjh)](doc/10mhz-output-50ohm.png)
+
 ### Disciplined PPS output (optional modification)
 
 zqclock runs on an unmodified unit: it disciplines the 10 MHz, shows the
@@ -284,7 +296,7 @@ zqclock is a redesign, but it stands on the work of others:
 - **Frederic Borry (fredzo)** continued it in
   [fredzo/gpsdo-fw](https://github.com/fredzo/gpsdo-fw) and documented the
   hardware, its modifications and the OCXO wiring fix; the photos in `doc/`
-  are his.
+  are his, except the oscilloscope screenshot of the 10 MHz output.
 - Further contributors to that firmware: djch and ksjh.
 - **BH3SAP** designed the hardware.
 
