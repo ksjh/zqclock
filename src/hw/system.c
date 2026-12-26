@@ -194,8 +194,10 @@ bool system_clock_prefers_crystal(void) { return note.prefer_crystal != 0; }
 uint8_t system_clock_failures(void) { return note.failures; }
 
 void system_clock_note_lost(void) {
-  clock_note_failed(&note, note.crystal != 0);
+  clock_note_failed(&note, note.crystal != 0, system_ms());
 }
+
+bool system_clock_unusable(void) { return clock_note_unusable(&note); }
 
 void system_clock_use_hse(void) {
   clock_note_switching(&note, !(RCC->CR & RCC_CR_HSEBYP));

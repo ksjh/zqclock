@@ -18,6 +18,7 @@ Format of the JSON: `machines` holds `app` (operating mode), `pll` (inside RUNNI
 | `app.reset_prompt_release` | POWER_UP_RESET | WAIT_GPS | released before RESET_HOLD_MS |  |
 | `app.reset_prompt_done` | POWER_UP_RESET | WAIT_GPS | held for RESET_HOLD_MS |  |
 | `app.no_clock_restart` | NO_CLOCK | BOOT | clock lost while running: HSE probe OK (bypass, or crystal mode at 9..11 MHz) continuously for HSE_STABLE_MS |  |
+| `app.clock_unusable_retry` | NO_CLOCK | BOOT | HSE_UNUSABLE_MS after a clock failure that made the clock unusable (CLOCK_NOTE_MAX_EARLY early failures in a row) |  |
 | `app.no_clock_continue` | NO_CLOCK | WAIT_GPS | at start-up: HSE probe OK for HSE_STABLE_MS in the preferred mode (bypass; crystal mode after a clock failure in bypass since power-up); or in the other one, after the preferred mode was tried once more and did not start |  |
 | `app.clock_lost` | WAIT_GPS, CALIBRATING, RUNNING, MANUAL | NO_CLOCK | clock security system: HSE lost |  |
 | `app.wait_reset_count` | WAIT_GPS | WAIT_GPS | invalid sample |  |

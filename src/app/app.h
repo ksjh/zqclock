@@ -28,6 +28,8 @@ typedef struct {
   // MODE_NO_CLOCK: the HSE started in crystal mode, but not on the OCXO's
   // 10 MHz (system_hse_hz)
   bool clock_wrong;
+  // MODE_NO_CLOCK: the 10 MHz drops out again soon after every start
+  bool clock_unstable;
   // HSE in crystal mode, through the 8 MHz crystal (factory wiring),
   // instead of bypass
   bool clock_crystal;

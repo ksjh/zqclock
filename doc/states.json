@@ -48,6 +48,21 @@
       "file": "src/app/main.c",
       "code": "#define HSE_STABLE_MS 1000u"
     },
+    "HSE_UNUSABLE_MS": {
+      "value": 600000,
+      "file": "src/app/main.c",
+      "code": "#define HSE_UNUSABLE_MS 600000u"
+    },
+    "CLOCK_NOTE_EARLY_MS": {
+      "value": 60000,
+      "file": "src/core/clock_note.h",
+      "code": "#define CLOCK_NOTE_EARLY_MS 60000u"
+    },
+    "CLOCK_NOTE_MAX_EARLY": {
+      "value": 4,
+      "file": "src/core/clock_note.h",
+      "code": "#define CLOCK_NOTE_MAX_EARLY 4u"
+    },
     "RESET_HOLD_MS": {
       "value": 5000,
       "file": "src/app/main.c",
@@ -357,9 +372,9 @@
         {
           "id": "NO_CLOCK",
           "label": "No 10 MHz",
-          "description": "Timers halted, no on-time output, no status output, host commands not processed. Probes the HSE every 100 ms, in turn 0.2 s in bypass and 5 s in crystal mode, beginning with the preferred one (a crystal-mode start checked once against HSI).",
+          "description": "Timers halted, no on-time output, no status output, host commands not processed. Probes the HSE every 100 ms, in turn 0.2 s in bypass and 5 s in crystal mode, beginning with the preferred one (a crystal-mode start checked once against HSI). After CLOCK_NOTE_MAX_EARLY clock failures in a row, each less than CLOCK_NOTE_EARLY_MS after the start, no probing: waits HSE_UNUSABLE_MS.",
           "observe": {
-            "LCD": "'Wait'/'10MHz' for the first HSE_START_MS after power-up, then 'NO 10MHz'/'OCXO?', or 'NO 10MHz'/'HSE 8.0M' (measured frequency; 'HSE ?' if the measurement failed) once a crystal-mode start was not on 10 MHz",
+            "LCD": "'Wait'/'10MHz' for the first HSE_START_MS after power-up, then 'NO 10MHz'/'OCXO?', or 'NO 10MHz'/'HSE 8.0M' (measured frequency; 'HSE ?' if the measurement failed) once a crystal-mode start was not on 10 MHz; '10MHz'/'unstable' while waiting after repeated early failures",
             "PA0": "inactive",
             "PA1": "inactive",
             "PPS": "off",
@@ -509,6 +524,22 @@
           ],
           "timing": {
             "after_ms": 1000
+          },
+          "source": "src/app/main.c no_clock_loop"
+        },
+        {
+          "id": "app.clock_unusable_retry",
+          "from": "NO_CLOCK",
+          "to": "BOOT",
+          "trigger": {
+            "kind": "time",
+            "event": "HSE_UNUSABLE_MS after a clock failure that made the clock unusable (CLOCK_NOTE_MAX_EARLY early failures in a row)"
+          },
+          "actions": [
+            "software reset (93.RC = S)"
+          ],
+          "timing": {
+            "after_ms": 600000
           },
           "source": "src/app/main.c no_clock_loop"
         },

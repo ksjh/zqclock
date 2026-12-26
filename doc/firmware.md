@@ -57,8 +57,12 @@ In short:
    counted (`CF` in sentence 93, `HSE F<n>` on the `Version` screen), and
    the next start prefers the other HSE mode: with a signal only just
    enough for bypass, the clock would otherwise fail again. The count and
-   the preference last until the next power cycle. Only a 10 MHz that
-   stops is detected, not single missed or doubled edges.
+   the preference last until the next power cycle. After four failures in
+   a row, each within 60 s of the start, the clock is unusable: the
+   display shows "10MHz / unstable", and the next attempt follows after
+   10 min or a power cycle. Such a clock loses periods also between the
+   failures, so running on would give a wrong time (see "OCXO wiring on
+   later units" in the README).
 2. Wait for GPS fix and PPS for 10 s ("NoFix", "No PPS", "GPS ok").
 3. Without a stored calibration: calibration (state "Cal" + stage C/W/F +
    minutes; typically 7–15 min with a warm OCXO; the warm-up gate waits

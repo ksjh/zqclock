@@ -23,7 +23,7 @@ int main(void) {
   CHECK_EQ_INT(n.prefer_crystal, 0);
 
   // Lost in bypass: crystal mode preferred after the restart, and kept
-  clock_note_failed(&n, false);
+  clock_note_failed(&n, false, 100000);
   clock_note_boot(&n, false);
   CHECK_EQ_INT(n.failures, 1);
   CHECK_EQ_INT(n.prefer_crystal, 1);
@@ -32,7 +32,7 @@ int main(void) {
   CHECK_EQ_INT(n.prefer_crystal, 1);
 
   // Lost in crystal mode: back to bypass
-  clock_note_failed(&n, true);
+  clock_note_failed(&n, true, 100000);
   clock_note_boot(&n, false);
   CHECK_EQ_INT(n.failures, 2);
   CHECK_EQ_INT(n.prefer_crystal, 0);
@@ -48,10 +48,25 @@ int main(void) {
 
   // The count saturates
   for (int i = 0; i < 20; i++) {
-    clock_note_failed(&n, false);
+    clock_note_failed(&n, false, 100000);
   }
   clock_note_boot(&n, false);
   CHECK_EQ_INT(n.failures, CLOCK_NOTE_MAX_FAILURES);
+
+  // Early failures in a row make the clock unusable, over restarts; a
+  // later failure starts the row again
+  CHECK(!clock_note_unusable(&n));
+  for (unsigned i = 1; i <= CLOCK_NOTE_MAX_EARLY; i++) {
+    clock_note_failed(&n, true, 5000);
+    clock_note_boot(&n, false);
+    CHECK(clock_note_unusable(&n) == (i == CLOCK_NOTE_MAX_EARLY));
+  }
+  clock_note_failed(&n, true, CLOCK_NOTE_EARLY_MS - 1u);
+  CHECK(clock_note_unusable(&n));
+  clock_note_boot(&n, false);
+  CHECK(clock_note_unusable(&n));
+  clock_note_failed(&n, true, CLOCK_NOTE_EARLY_MS);
+  CHECK(!clock_note_unusable(&n));
 
   // A changed byte makes the note invalid
   clock_note_t bad = n;

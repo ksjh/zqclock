@@ -844,6 +844,8 @@ static void handle_host_line(const char *line) {
 
 // 10 MHz back for this long: restart cleanly
 #define HSE_STABLE_MS 1000u
+// 10 MHz that fails soon after every start: next attempt after this time
+#define HSE_UNUSABLE_MS 600000u
 // at power-up, "Wait / 10MHz" this long before the error
 #define HSE_START_MS 10000u
 
@@ -862,6 +864,7 @@ static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
   app.mode = MODE_NO_CLOCK;
   app.clock_wait = at_startup;
   app.clock_wrong = start == CLOCK_WRONG;
+  app.clock_unstable = !at_startup && system_clock_unusable();
   ui_init();
   uint32_t hse_ok_ms = 0;
   uint32_t waited_ms = 0;
@@ -874,6 +877,13 @@ static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
     waited_ms += 100u;
     if (waited_ms >= HSE_START_MS) {
       app.clock_wait = false;
+    }
+    if (app.clock_unstable) {
+      // Restarting at once would only fail again
+      if (waited_ms >= HSE_UNUSABLE_MS) {
+        NVIC_SystemReset();
+      }
+      continue;
     }
     const clock_start_t probe = system_hse_probe();
     if (probe == CLOCK_WRONG) {

@@ -290,6 +290,7 @@ save settings and calibration first (see "Changing the Bluepill").
 |---|---|
 | `Wait / 10MHz` for a few seconds after switching on | normal with a cold OCXO: it does not oscillate yet; the unit goes on by itself once the 10 MHz is there |
 | `NO 10MHz / OCXO?` | no 10 MHz at OSC_IN: OCXO supply, wiring (README, "OCXO wiring") |
+| `10MHz / unstable` | the 10 MHz drops out again within a minute of every start, usually in crystal mode with the factory wiring: move the OCXO wire to OSC_IN (README, "OCXO wiring"); the unit tries again every 10 min |
 | `NO 10MHz / HSE 8.0M` | the clock runs in crystal mode at the frequency shown (`HSE ?`: could not be measured); at 8 MHz the OCXO does not get through the 8 MHz crystal (factory wiring): OCXO supply, or move the wire to OSC_IN (README, "OCXO wiring") |
 | Stays at `NoFix` | antenna, receiver, or a baud rate mismatch (the firmware searches by itself; see "Receiver baud rate" in `doc/firmware.md`) |
 | `No PPS` with a fix | PPS not reaching PA8 (receiver without PPS output, wrong level) |

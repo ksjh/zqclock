@@ -59,6 +59,9 @@ uint8_t system_clock_failures(void);
 // from the next start on
 void system_clock_note_lost(void);
 
+// The clock failed several times in a row soon after the start
+bool system_clock_unusable(void);
+
 // HSE frequency in Hz measured at the last crystal-mode start (against HSI,
 // so within a few percent), 0 if the measurement failed
 long system_hse_hz(void);

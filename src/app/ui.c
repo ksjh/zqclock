@@ -922,6 +922,9 @@ void ui_update(void) {
     char r1[24] = "OCXO?";
     if (app.clock_wait) {
       snprintf(r1, sizeof(r1), "10MHz");
+    } else if (app.clock_unstable) {
+      // drops out again soon after every start
+      snprintf(r1, sizeof(r1), "unstable");
     } else if (app.clock_wrong) {
       // oscillates in crystal mode, but not on the OCXO: measured frequency
       const long khz100 = (system_hse_hz() + 50000L) / 100000L;
@@ -934,7 +937,11 @@ void ui_update(void) {
         snprintf(r1, sizeof(r1), "HSE %dM", (int)(khz100 / 10 % 1000));
       }
     }
-    lcd_print(0, 0, app.clock_wait ? "Wait" : "NO 10MHz", LCD_COLS);
+    lcd_print(0, 0,
+              app.clock_wait       ? "Wait"
+              : app.clock_unstable ? "10MHz"
+                                   : "NO 10MHz",
+              LCD_COLS);
     lcd_print(0, 1, r1, LCD_COLS);
     return;
   }
