@@ -44,9 +44,10 @@ In short:
    runs in crystal mode, but not on the 10 MHz ("HSE ?" if the measurement
    failed; the MCU stays on its internal RC oscillator, which is enough for
    these messages). A cold OCXO may need a moment before it oscillates;
-   once its 10 MHz has been there for 1 s, the firmware restarts and goes
-   on normally (without the restart if the oscillator started slowly in
-   crystal mode).
+   once its 10 MHz has been there for 1 s, the firmware goes on normally.
+   Bypass mode is always preferred: if the 10 MHz was found in crystal
+   mode, bypass is tried once more, so that the mode depends on the board
+   and not on when the 10 MHz appeared.
    If the 10 MHz fails later, the clock security system switches the MCU to
    the internal oscillator: PPS output and capture stop, the lock outputs
    go inactive, the EFC voltage and contrast stay as they were, and the

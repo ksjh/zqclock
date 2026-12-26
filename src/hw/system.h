@@ -42,10 +42,11 @@ void system_clock_use_hse(void);
 // HSE, in turn in bypass mode (0.2 s) and in crystal mode (5 s, as the
 // oscillator may start slowly), and returns CLOCK_BYPASS or CLOCK_CRYSTAL
 // while it runs in one of them (a crystal-mode start is checked once, some
-// 120 ms, as at start-up). `slow` is then set if crystal mode needed more
-// than the 100 ms that system_clock_init() also allows: a restart would
-// not find the clock again.
-clock_start_t system_hse_probe(bool *slow);
+// 120 ms, as at start-up).
+clock_start_t system_hse_probe(void);
+
+// The next system_hse_probe() starts again with bypass mode
+void system_hse_retry_bypass(void);
 
 // HSE frequency in Hz measured at the last crystal-mode start (against HSI,
 // so within a few percent), 0 if the measurement failed

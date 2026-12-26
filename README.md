@@ -172,9 +172,10 @@ crystal mode, where the oscillator may take seconds to start; it keeps
 trying both in turn. In crystal mode the oscillator could also run on the
 crystal's own 8 MHz and ignore the OCXO, so zqclock measures the
 frequency against the MCU's internal RC oscillator and only accepts the
-10 MHz. The second page of the `Version` screen (`HSE`) and sentence 90 show
-which mode is in use (`HS=B` bypass, `HS=X` crystal). On some factory-wired units bypass already works (a reflashed
-stock unit with a Bowei OCXO,
+10 MHz. The second page of the `Version` screen (`HSE`) and sentence 90
+show which mode is in use (`HS=B` bypass, `HS=X` crystal). On some
+factory-wired units bypass already works (a reflashed stock unit with a
+Bowei OCXO,
 [issue #7](https://github.com/ksjh/zqclock/issues/7)). Moving the wire to
 the other crystal pad (C13 side) gives a clean signal at OSC_IN and bypass
 mode. Found and documented by fredzo:

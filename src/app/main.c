@@ -847,12 +847,11 @@ static void handle_host_line(const char *line) {
 #define HSE_START_MS 10000u
 
 // No 10 MHz (at start-up or lost while running): outputs off, show the error
-// and wait for the OCXO; once its clock is back and stable, restart, as
-// timers and baud rates were set up for the PLL clock. Only at start-up,
-// where they are not set up yet, and if crystal mode started too slowly for
-// system_clock_init(), it returns with the HSE running. `start` is how the
+// and wait for the OCXO. Once its clock is back and stable: at start-up,
+// return with the HSE running and how it runs; lost while running, restart,
+// as timers and baud rates were set up for the PLL clock. `start` is how the
 // clock start failed (CLOCK_NONE also when it was lost while running).
-static void no_clock_loop(bool at_startup, clock_start_t start) {
+static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
   timebase_halt();
   board_gps_lock(0);
   board_freq_lock(0);
@@ -862,6 +861,7 @@ static void no_clock_loop(bool at_startup, clock_start_t start) {
   ui_init();
   uint32_t hse_ok_ms = 0;
   uint32_t waited_ms = 0;
+  bool bypass_retried = false;
   for (;;) {
     system_watchdog_kick();
     ui_update();
@@ -870,18 +870,24 @@ static void no_clock_loop(bool at_startup, clock_start_t start) {
     if (waited_ms >= HSE_START_MS) {
       app.clock_wait = false;
     }
-    bool slow = false;
-    const clock_start_t probe = system_hse_probe(&slow);
+    const clock_start_t probe = system_hse_probe();
     if (probe == CLOCK_WRONG) {
       app.clock_wrong = true;
     }
     if (probe == CLOCK_BYPASS || probe == CLOCK_CRYSTAL) {
       hse_ok_ms += 100u;
       if (hse_ok_ms >= HSE_STABLE_MS) {
-        if (at_startup && slow) {
-          return;
+        if (!at_startup) {
+          NVIC_SystemReset();
         }
-        NVIC_SystemReset();
+        if (probe == CLOCK_BYPASS || bypass_retried) {
+          return probe;
+        }
+        // The 10 MHz is there, found in crystal mode: does bypass work too?
+        // Otherwise the mode would depend on when the 10 MHz appeared.
+        bypass_retried = true;
+        hse_ok_ms = 0;
+        system_hse_retry_bypass();
       }
     } else {
       hse_ok_ms = 0;
@@ -894,7 +900,7 @@ static void tick_1ms(void) { input_tick(); }
 int main(void) {
   // first: also catches a hang in the start-up below
   system_watchdog_start();
-  const clock_start_t clock = system_clock_init();
+  clock_start_t clock = system_clock_init();
   board_gpio_init();
   system_tick_init(tick_1ms);
   input_init();
@@ -903,15 +909,13 @@ int main(void) {
   memset(&app, 0, sizeof(app));
   app.uid = settings_crc32((const uint8_t *)MCU_UID_ADDRESS, 12);
   settings_read();
-  app.clock_crystal = clock == CLOCK_CRYSTAL;
   if (clock != CLOCK_BYPASS && clock != CLOCK_CRYSTAL) {
     // timers not started yet: halting them is harmless
-    no_clock_loop(true, clock);
-    // crystal mode, started slowly
+    clock = no_clock_loop(true, clock);
     system_clock_use_hse();
     system_tick_init(tick_1ms);
-    app.clock_crystal = true;
   }
+  app.clock_crystal = clock == CLOCK_CRYSTAL;
 
   app.mode = MODE_WAIT_GPS;
   app.pwm = app.settings.pwm0;

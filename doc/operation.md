@@ -70,8 +70,8 @@ the PPS-only mode; there, checking the PPS source is up to the user.
 ## First start (no calibration stored)
 
 1. **Power-up:** the time screen appears. A cold OCXO may need a moment
-   to start: `Wait / 10MHz` until its 10 MHz is there (then a restart,
-   about 1 s later); `NO 10MHz / OCXO?` after 10 s without it means the
+   to start: `Wait / 10MHz` until its 10 MHz is there (the start goes
+   on 1 to 3 s later, or later still if the oscillator starts slowly); `NO 10MHz / OCXO?` after 10 s without it means the
    OCXO's 10 MHz does not reach the MCU, `NO 10MHz / HSE 8.0M` that the
    oscillator runs at the frequency shown, here the 8 MHz of the
    Bluepill's crystal, and not on the OCXO. The unit has no status LEDs of
@@ -288,7 +288,7 @@ save settings and calibration first (see "Changing the Bluepill").
 
 | Symptom | Likely cause |
 |---|---|
-| `Wait / 10MHz` for a few seconds after switching on | normal with a cold OCXO: it does not oscillate yet; the unit restarts by itself once the 10 MHz is there |
+| `Wait / 10MHz` for a few seconds after switching on | normal with a cold OCXO: it does not oscillate yet; the unit goes on by itself once the 10 MHz is there |
 | `NO 10MHz / OCXO?` | no 10 MHz at OSC_IN: OCXO supply, wiring (README, "OCXO wiring") |
 | `NO 10MHz / HSE 8.0M` | the clock runs in crystal mode at the frequency shown (`HSE ?`: could not be measured); at 8 MHz the OCXO does not get through the 8 MHz crystal (factory wiring): OCXO supply, or move the wire to OSC_IN (README, "OCXO wiring") |
 | Stays at `NoFix` | antenna, receiver, or a baud rate mismatch (the firmware searches by itself; see "Receiver baud rate" in `doc/firmware.md`) |

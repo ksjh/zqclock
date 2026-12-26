@@ -502,7 +502,7 @@
           "to": "BOOT",
           "trigger": {
             "kind": "hw",
-            "event": "HSE probe OK (bypass, or crystal mode at 9..11 MHz) continuously for HSE_STABLE_MS"
+            "event": "clock lost while running: HSE probe OK (bypass, or crystal mode at 9..11 MHz) continuously for HSE_STABLE_MS"
           },
           "actions": [
             "software reset (93.RC = S)"
@@ -518,10 +518,10 @@
           "to": "WAIT_GPS",
           "trigger": {
             "kind": "hw",
-            "event": "at start-up only: crystal mode started slowly (after more than 100 ms), then OK for HSE_STABLE_MS"
+            "event": "at start-up: HSE probe OK for HSE_STABLE_MS in bypass; or in crystal mode, after bypass was tried once more and did not start"
           },
           "actions": [
-            "no reset: PLL started on the running HSE, 90.HS = X"
+            "no reset: PLL started on the running HSE, 90.HS = B or X"
           ],
           "timing": {
             "after_ms": 1000

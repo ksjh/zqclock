@@ -220,10 +220,17 @@ clock_start_t system_clock_init(void) {
     r = CLOCK_BYPASS;
   } else if (!hse_start(false)) {
     r = CLOCK_NONE;
-  } else if (hse_is_ocxo()) {
+  } else if (!hse_is_ocxo()) {
+    r = CLOCK_WRONG;
+  } else if (hse_start(true)) {
+    // The 10 MHz may have appeared only after the first bypass attempt: try
+    // it again, so that the mode does not depend on when it did
+    r = CLOCK_BYPASS;
+  } else if (hse_start(false) && hse_is_ocxo()) {
     r = CLOCK_CRYSTAL;
   } else {
-    r = CLOCK_WRONG;
+    // started once, but not again in this short time: system_hse_probe()
+    r = CLOCK_NONE;
   }
   if (r == CLOCK_NONE || r == CLOCK_WRONG) {
     hse_off();
@@ -259,17 +266,20 @@ static bool probe_bypass = true;
 static uint32_t probe_calls;
 static bool probe_checked;
 
-clock_start_t system_hse_probe(bool *slow) {
+void system_hse_retry_bypass(void) {
+  hse_off();
+  probe_bypass = true;
+}
+
+clock_start_t system_hse_probe(void) {
   clock_start_t r = CLOCK_NONE;
   if (RCC->CR & RCC_CR_HSEON) {
     if (RCC->CR & RCC_CR_HSERDY) {
       if (probe_bypass) {
-        *slow = false;
         return CLOCK_BYPASS;
       }
       if (probe_checked || hse_is_ocxo()) {
         probe_checked = true;
-        *slow = probe_calls > 0;
         return CLOCK_CRYSTAL;
       }
       r = CLOCK_WRONG;
