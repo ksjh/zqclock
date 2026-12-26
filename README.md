@@ -194,10 +194,10 @@ Photos: fredzo.
 
 **Replacing the Bluepill:** solder the OCXO wire to the OSC_IN pad, not
 to the OSC_OUT pad as at the factory. The stock Bluepill has no load
-capacitors at its 8 MHz crystal (C12/C13, designators differ between
-boards); on a normal Bluepill with them, hardly any of the 10 MHz gets
-from the OSC_OUT pad to OSC_IN (`NO 10MHz / HSE 8.0M`), and even with
-them removed the clock can be unstable, as above.
+capacitors at its 8 MHz crystal (C13/C14 on the boards seen); on a
+normal Bluepill with them, hardly any of the 10 MHz gets from the
+OSC_OUT pad to OSC_IN (`NO 10MHz / HSE 8.0M`), and even with them
+removed the clock can be unstable, as above.
 
 Without a usable 10 MHz the firmware shows `NO 10MHz / OCXO?` (at power-up
 after `Wait / 10MHz` for up to 10 s, the time a cold OCXO may need to start),
