@@ -221,8 +221,12 @@ void system_clock_use_hse(void) {
   }
   SystemCoreClock = BOARD_HCLK_HZ;
 
-  // Clock security system: detects a failing 10 MHz from now on
-  RCC->CR |= RCC_CR_CSSON;
+  // Clock security system: detects a failing 10 MHz from now on.
+  // TEST BRANCH: not in crystal mode, to see whether the unit runs through
+  // the failures it reports there, and whether clock edges are lost.
+  if (RCC->CR & RCC_CR_HSEBYP) {
+    RCC->CR |= RCC_CR_CSSON;
+  }
   clock_note_switched(&note);
 }
 
