@@ -174,18 +174,25 @@ trying both in turn. In crystal mode the oscillator could also run on the
 crystal's own 8 MHz and ignore the OCXO, so zqclock measures the
 frequency against the MCU's internal RC oscillator and only accepts the
 10 MHz. The second page of the `Version` screen (`HSE`) and sentence 90
-show which mode is in use (`HS=B` bypass, `HS=X` crystal). On some
-factory-wired units bypass already works (a reflashed stock unit with a
-Bowei OCXO,
-[issue #7](https://github.com/ksjh/zqclock/issues/7)). Moving the wire to
-the other crystal pad (C13 side) gives a clean signal at OSC_IN and bypass
-mode. Found and documented by fredzo:
+show which mode is in use (`HS=B` bypass, `HS=X` crystal). Both
+occur with the factory wiring: a reflashed stock unit with a Bowei OCXO
+starts in bypass ([issue #7](https://github.com/ksjh/zqclock/issues/7)),
+the same base board with another Bluepill in crystal mode. Moving the wire
+to the other crystal pad (C13 side) gives a clean signal at OSC_IN and
+bypass mode. Found and documented by fredzo:
 
 | Wrong | Fixed |
 |---|---|
 | ![Wrong pin (photo: fredzo)](doc/gpsdo-wrong-pin.jpg) | ![Fixed pin (photo: fredzo)](doc/gpsdo-fix-pin.jpg) |
 
 Photos: fredzo.
+
+**Replacing the Bluepill:** with the factory wiring, remove both load
+capacitors of the 8 MHz crystal (about 20 pF each, from the crystal pads
+to ground; the designators differ between boards, e.g. C12/C13 or
+C13/C14). The stock Bluepill comes without them. With them, hardly any of
+the 10 MHz reaches OSC_IN: the display shows `NO 10MHz / HSE 8.0M`, and
+the stock firmware stayed blank on the same board.
 
 Without a usable 10 MHz the firmware shows `NO 10MHz / OCXO?` (at power-up
 after `Wait / 10MHz` for up to 10 s, the time a cold OCXO may need to start),
