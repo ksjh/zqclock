@@ -1,6 +1,7 @@
 #include "system.h"
 
 #include "board.h"
+#include "core/clock_note.h"
 #include "core/hse_check.h"
 
 static volatile uint32_t ms_counter;
@@ -8,6 +9,9 @@ static void (*hook)(void);
 static volatile bool clock_lost;
 
 static char reset_cause = 'U';
+
+// Clock failures and the preferred HSE mode, kept across restarts
+static clock_note_t note __attribute__((section(".noinit")));
 
 static void read_reset_cause(void) {
   const uint32_t csr = RCC->CSR;
@@ -20,6 +24,7 @@ static void read_reset_cause(void) {
                 : (csr & RCC_CSR_PINRSTF)                     ? 'X'
                                                               : 'U';
   RCC->CSR |= RCC_CSR_RMVF;
+  clock_note_boot(&note, reset_cause == 'P');
 }
 
 char system_reset_cause(void) { return reset_cause; }
@@ -184,7 +189,16 @@ static bool hse_is_ocxo(void) {
   return ocxo;
 }
 
+bool system_clock_prefers_crystal(void) { return note.prefer_crystal != 0; }
+
+uint8_t system_clock_failures(void) { return note.failures; }
+
+void system_clock_note_lost(void) {
+  clock_note_failed(&note, note.crystal != 0);
+}
+
 void system_clock_use_hse(void) {
+  clock_note_switching(&note, !(RCC->CR & RCC_CR_HSEBYP));
   // Two flash wait states (> 48 MHz; specified up to 72 MHz, the stock
   // firmware also runs 100 MHz with them)
   FLASH->ACR = FLASH_ACR_PRFTBE | FLASH_ACR_LATENCY_2;
@@ -209,14 +223,21 @@ void system_clock_use_hse(void) {
 
   // Clock security system: detects a failing 10 MHz from now on
   RCC->CR |= RCC_CR_CSSON;
+  clock_note_switched(&note);
 }
 
 clock_start_t system_clock_init(void) {
   // First HSE bypass: the OCXO's square wave drives OSC_IN directly. If it
   // does not start, crystal mode (factory wiring through the 8 MHz crystal),
-  // accepted only if the oscillator follows the OCXO.
+  // accepted only if the oscillator follows the OCXO. After a clock failure
+  // in bypass mode since power-up only crystal mode: it may start slowly,
+  // so bypass has to wait for system_hse_probe().
   clock_start_t r;
-  if (hse_start(true)) {
+  if (note.prefer_crystal) {
+    r = !hse_start(false) ? CLOCK_NONE
+        : hse_is_ocxo()   ? CLOCK_CRYSTAL
+                          : CLOCK_WRONG;
+  } else if (hse_start(true)) {
     r = CLOCK_BYPASS;
   } else if (!hse_start(false)) {
     r = CLOCK_NONE;
@@ -266,9 +287,9 @@ static bool probe_bypass = true;
 static uint32_t probe_calls;
 static bool probe_checked;
 
-void system_hse_retry_bypass(void) {
+void system_hse_probe_preferred(void) {
   hse_off();
-  probe_bypass = true;
+  probe_bypass = !note.prefer_crystal;
 }
 
 clock_start_t system_hse_probe(void) {

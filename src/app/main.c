@@ -550,6 +550,7 @@ static void send_status(void) {
   r.nmea_errors = g->errors;
   r.missing_pps = app.missing_pps;
   r.reset_cause = system_reset_cause();
+  r.clock_failures = system_clock_failures();
   r.second = sample_count;
   r.efc_limit = app.mode == MODE_RUNNING ? (int8_t)pll_efc_limit(&app.pll) : 0;
   r.gps_baud = gnss_baud_actual();
@@ -852,6 +853,9 @@ static void handle_host_line(const char *line) {
 // as timers and baud rates were set up for the PLL clock. `start` is how the
 // clock start failed (CLOCK_NONE also when it was lost while running).
 static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
+  if (!at_startup) {
+    system_clock_note_lost();
+  }
   timebase_halt();
   board_gps_lock(0);
   board_freq_lock(0);
@@ -861,7 +865,8 @@ static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
   ui_init();
   uint32_t hse_ok_ms = 0;
   uint32_t waited_ms = 0;
-  bool bypass_retried = false;
+  bool retried = false;
+  system_hse_probe_preferred();
   for (;;) {
     system_watchdog_kick();
     ui_update();
@@ -880,14 +885,17 @@ static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
         if (!at_startup) {
           NVIC_SystemReset();
         }
-        if (probe == CLOCK_BYPASS || bypass_retried) {
+        const bool preferred =
+            (probe == CLOCK_CRYSTAL) == system_clock_prefers_crystal();
+        if (preferred || retried) {
           return probe;
         }
-        // The 10 MHz is there, found in crystal mode: does bypass work too?
-        // Otherwise the mode would depend on when the 10 MHz appeared.
-        bypass_retried = true;
+        // The 10 MHz is there, found in the other mode: does the preferred
+        // one work too? Otherwise the mode would depend on when the 10 MHz
+        // appeared.
+        retried = true;
         hse_ok_ms = 0;
-        system_hse_retry_bypass();
+        system_hse_probe_preferred();
       }
     } else {
       hse_ok_ms = 0;

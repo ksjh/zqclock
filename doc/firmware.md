@@ -53,7 +53,12 @@ In short:
    go inactive, the EFC voltage and contrast stay as they were, and the
    same message appears. The host port falls silent (its baud rate would
    be wrong). Once the 10 MHz is back and stable for 1 s, the firmware
-   restarts by itself; settings and calibration are kept.
+   restarts by itself; settings and calibration are kept. The failure is
+   counted (`CF` in sentence 93, `HSE F<n>` on the `Version` screen), and
+   the next start prefers the other HSE mode: with a signal only just
+   enough for bypass, the clock would otherwise fail again. The count and
+   the preference last until the next power cycle. Only a 10 MHz that
+   stops is detected, not single missed or doubled edges.
 2. Wait for GPS fix and PPS for 10 s ("NoFix", "No PPS", "GPS ok").
 3. Without a stored calibration: calibration (state "Cal" + stage C/W/F +
    minutes; typically 7–15 min with a warm OCXO; the warm-up gate waits
@@ -103,7 +108,7 @@ with one-letter keys; the table explains every field (examples in the
 | `Locator` | <table><tr><td><pre>Locator <br>JN59NO  </pre></td></tr></table> | Maidenhead locator |
 | `Alt` | <table><tr><td><pre>Alt m   <br>312.1   </pre></td></tr></table> | Altitude above mean sea level (GGA) |
 | `Cal` | <table><tr><td><pre>K1.52p  <br>S20s E0 </pre></td></tr></table> | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` error of the last failed calibration while there is no valid one (0 none, codes under Operation); `No cal` without a calibration; the same values are in sentence 97 |
-| `Version` | <table><tr><td><pre>v1.0-dev<br>Up 2h03m</pre></td></tr></table> <table><tr><td><pre>HSE     <br>bypass  </pre></td></tr></table> | Firmware version; uptime. Second page: how the 10 MHz clocks the MCU, `bypass` or `crystal` (`HS` in sentence 90; see "OCXO wiring on later units" in the README) |
+| `Version` | <table><tr><td><pre>v1.0-dev<br>Up 2h03m</pre></td></tr></table> <table><tr><td><pre>HSE     <br>bypass  </pre></td></tr></table> | Firmware version; uptime. Second page: how the 10 MHz clocks the MCU, `bypass` or `crystal`, and after failures of the 10 MHz since power-up their number, e.g. `HSE F1` (`HS` in sentence 90, `CF` in sentence 93; see "OCXO wiring on later units" in the README) |
 | `Unit ID` | <table><tr><td><pre>Unit ID <br>3A7F21C4</pre></td></tr></table> | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
 
 State letters in the bottom row of time and date: `A` acquire, `T`
@@ -227,7 +232,7 @@ sentence is used instead:
 | 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70 or 100>;HS=<HSE mode: B bypass, X crystal mode through the 8 MHz crystal>` |
 | 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
 | 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>` |
-| 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>;RC=<cause of the last reset: P power-on, W watchdog, S software (restart after the 10 MHz returned, or factory reset), X reset pin, L low-power, U unknown>` |
+| 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>;RC=<cause of the last reset: P power-on, W watchdog, S software (restart after the 10 MHz returned, or factory reset), X reset pin, L low-power, U unknown>;CF=<10 MHz failures since power-up, up to 9>` |
 | 94 | every 10 s, with TIM-TP only | `QS=<sign 1/-1/0>;QE=<last qErr ps>;QC=<corrected samples>;QA=<pairing alarms>` |
 | 95 | every 10 s, while GSV/GSA are reported | `SG=<used>/<in view>;SR=..;SE=..;SC=..;SJ=..;SI=..` per constellation (RINEX letters, up to 99, only reported ones) |
 | 96 | every 10 s | `B=<GPS baud rate in use>;BS=<0 configured rate, 1 searching, 2 receiver kept at another rate>;HD=<receiver messages dropped or cut off towards the host>;GO=<GPS RX overflows>;HO=<host RX overflows>` |
@@ -264,7 +269,7 @@ Example:
 $ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70;HS=B*40
 $ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00
 $ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0*7F
-$ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P*02
+$ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P;CF=0*31
 $ZQTXT,02,01,99,UO=0;DF=yy-mm-dd;CT=80;PO=0.0;PF=100*4C
 $ZQTXT,02,02,99,TM=300;GB=9600;SO=1;QM=AUTO;RM=GNSS;GT=AUTO*7C
 ```

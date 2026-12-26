@@ -58,10 +58,10 @@ int main(void) {
   CHECK(strstr(s, ";HS=X*") != NULL);
 
   // Typical status
-  status_report_t r = {'L', 12345, -1234, 50012, 300, 12,    23, 1,  3600,
-                       0,   3,     0,     7,     42,  'P',   0,  0,  0,
-                       0,   {0},   {0},   86400, -1,  38400, 0,  5,  0,
-                       1,   'N',   0,     0,     0,   0,     0,  'W'};
+  status_report_t r = {'L', 12345, -1234, 50012, 300, 12,    23, 1,   3600,
+                       0,   3,     0,     7,     42,  'P',   0,  0,   0,
+                       0,   {0},   {0},   86400, -1,  38400, 0,  5,   0,
+                       1,   'N',   0,     0,     0,   0,     0,  'W', 2};
   n = status_build(s, sizeof(s), 91, &r);
   printf("%s", s);
   check_sentence(s, n, 91);
@@ -89,11 +89,11 @@ int main(void) {
   n = status_build(s, sizeof(s), 93, &r);
   printf("%s", s);
   check_sentence(s, n, 93);
-  CHECK(strstr(s, ",93,O=3;R=0;E=7;M=42;RC=W*") != NULL);
+  CHECK(strstr(s, ",93,O=3;R=0;E=7;M=42;RC=W;CF=2*") != NULL);
   // not set
   r.reset_cause = 0;
   status_build(s, sizeof(s), 93, &r);
-  CHECK(strstr(s, ";RC=U*") != NULL);
+  CHECK(strstr(s, ";RC=U;CF=2*") != NULL);
   r.reset_cause = 'W';
   n = status_build(s, sizeof(s), 96, &r);
   printf("%s", s);
@@ -185,7 +185,8 @@ int main(void) {
                        65535,
                        255,
                        65535,
-                       'W'};
+                       'W',
+                       255};
   for (unsigned id = 91; id <= 97; id++) {
     n = status_build(s, sizeof(s), id, &w);
     check_sentence(s, n, id);
@@ -194,6 +195,9 @@ int main(void) {
   n = status_build(s, sizeof(s), 97, &w);
   CHECK(strstr(s, ",97,KS=V;K=-2147483.648;Z=65535;KT=65535;KE=255;KN=65535;"
                   "KF=1*") != NULL);
+  // The worst case of 93 is exactly at the limit; CF is limited to 9
+  n = status_build(s, sizeof(s), 93, &w);
+  CHECK(strstr(s, ";RC=W;CF=9*") != NULL);
   // Phase beyond the 9-digit range is clamped
   // The worst case of 91 is exactly at the limit
   n = status_build(s, sizeof(s), 91, &w);

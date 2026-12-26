@@ -45,8 +45,19 @@ void system_clock_use_hse(void);
 // 120 ms, as at start-up).
 clock_start_t system_hse_probe(void);
 
-// The next system_hse_probe() starts again with bypass mode
-void system_hse_retry_bypass(void);
+// The next system_hse_probe() starts again with the preferred mode
+void system_hse_probe_preferred(void);
+
+// Bypass is preferred, or crystal mode after the clock failed in bypass
+// since power-up (and the other way round, core/clock_note.h)
+bool system_clock_prefers_crystal(void);
+
+// Clock failures since power-up, up to 9
+uint8_t system_clock_failures(void);
+
+// The clock was lost while running: count it, and prefer the other mode
+// from the next start on
+void system_clock_note_lost(void);
 
 // HSE frequency in Hz measured at the last crystal-mode start (against HSI,
 // so within a few percent), 0 if the measurement failed

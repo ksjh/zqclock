@@ -41,6 +41,7 @@ input_button_t input_button(void) {
 }
 uint32_t system_ms(void) { return now_ms; }
 long system_hse_hz(void) { return 8000000L; }
+uint8_t system_clock_failures(void) { return 0; }
 uint32_t timebase_edge_count(void) { return edges; }
 void timebase_set_contrast(uint8_t c) { (void)c; }
 const gnss_status_t *gnss_status(void) { return &gs; }

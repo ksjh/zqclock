@@ -17,7 +17,7 @@
  *   93  every 10 s: O=<PPS outliers>;R=<timebase resyncs>;
  *       E=<NMEA errors>;M=<missing PPS s>;RC=<cause of the last reset:
  *       P power-on, W watchdog, S software, X reset pin, L low-power,
- *       U unknown>
+ *       U unknown>;CF=<10 MHz failures since power-up, 0 to 9>
  *   94  every 10 s, only once u-blox TIM-TP messages have been received:
  *       QS=<qErr sign in use: 1 phase-qErr, -1 phase+qErr, 0 none>;
  *       QE=<last qErr ps>;QC=<corrected PPS samples>;QA=<pairing alarms>
@@ -130,6 +130,8 @@ typedef struct {
                          // while there is no valid one
   uint16_t cal_failures; // failed calibrations since start-up
   char reset_cause;      // 'P', 'W', 'S', 'X', 'L' or 'U' (sentence 93)
+  // 10 MHz failures since power-up, reported up to 9 (sentence 93)
+  uint8_t clock_failures;
 } status_report_t;
 
 // Wraps text into a TXT sentence; returns its length, or 0 if the text is

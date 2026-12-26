@@ -58,6 +58,8 @@ add_core_test(settings ${CORE_DIR}/settings.c)
 
 add_core_test(hse_check ${CORE_DIR}/hse_check.c)
 
+add_core_test(clock_note ${CORE_DIR}/clock_note.c)
+
 # tools/zqclock_flash_settings.py must decode the records settings_encode writes
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)

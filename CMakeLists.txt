@@ -32,6 +32,7 @@ add_executable(zqclock
     src/hw/syscalls.c
     src/core/calibration.c
     src/core/civil_time.c
+    src/core/clock_note.c
     src/core/display_clock.c
     src/core/fmt.c
     src/core/gnss_demux.c

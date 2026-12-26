@@ -349,7 +349,7 @@
           "id": "BOOT",
           "label": "Boot",
           "transient": true,
-          "description": "Watchdog started, system clock from the 10 MHz OCXO (HSE bypass; if it does not start, crystal mode, accepted only if the oscillator runs at 9..11 MHz against HSI; otherwise HSI), settings read from flash.",
+          "description": "Watchdog started, system clock from the 10 MHz OCXO (HSE bypass, or only crystal mode after a clock failure in bypass since power-up; if bypass does not start, crystal mode, accepted only if the oscillator runs at 9..11 MHz against HSI; otherwise HSI), settings read from flash.",
           "observe": {
             "status": "none"
           }
@@ -357,7 +357,7 @@
         {
           "id": "NO_CLOCK",
           "label": "No 10 MHz",
-          "description": "Timers halted, no on-time output, no status output, host commands not processed. Probes the HSE every 100 ms, in turn 0.2 s in bypass and 5 s in crystal mode (a crystal-mode start checked once against HSI).",
+          "description": "Timers halted, no on-time output, no status output, host commands not processed. Probes the HSE every 100 ms, in turn 0.2 s in bypass and 5 s in crystal mode, beginning with the preferred one (a crystal-mode start checked once against HSI).",
           "observe": {
             "LCD": "'Wait'/'10MHz' for the first HSE_START_MS after power-up, then 'NO 10MHz'/'OCXO?', or 'NO 10MHz'/'HSE 8.0M' (measured frequency; 'HSE ?' if the measurement failed) once a crystal-mode start was not on 10 MHz",
             "PA0": "inactive",
@@ -518,7 +518,7 @@
           "to": "WAIT_GPS",
           "trigger": {
             "kind": "hw",
-            "event": "at start-up: HSE probe OK for HSE_STABLE_MS in bypass; or in crystal mode, after bypass was tried once more and did not start"
+            "event": "at start-up: HSE probe OK for HSE_STABLE_MS in the preferred mode (bypass; crystal mode after a clock failure in bypass since power-up); or in the other one, after the preferred mode was tried once more and did not start"
           },
           "actions": [
             "no reset: PLL started on the running HSE, 90.HS = B or X"
@@ -543,7 +543,8 @@
           },
           "stimulus": "interrupt the 10 MHz",
           "actions": [
-            "timers halted, PA0/PA1 inactive"
+            "timers halted, PA0/PA1 inactive",
+            "93.CF + 1 (up to 9), the other HSE mode preferred until the next power cycle"
           ],
           "source": "src/hw/system.c (CSS), src/app/main.c"
         },

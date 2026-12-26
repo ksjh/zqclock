@@ -567,7 +567,12 @@ static void draw_status(void) {
     break;
   case SCR_INFO:
     if (page > 0) {
-      snprintf(r0, sizeof(r0), "HSE");
+      if (system_clock_failures() > 0) {
+        // the 10 MHz failed since power-up
+        snprintf(r0, sizeof(r0), "HSE F%u", (unsigned)system_clock_failures());
+      } else {
+        snprintf(r0, sizeof(r0), "HSE");
+      }
       snprintf(r1, sizeof(r1), "%s", app.clock_crystal ? "crystal" : "bypass");
       break;
     }

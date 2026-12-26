@@ -55,7 +55,8 @@ which the firmware uses for its own status sentences.
   reset (the last three with confirmation).
 - **Satellites** used/in view per constellation and per signal (NMEA 4.10+).
 - **Clock supervision:** a failing 10 MHz is detected, the outputs are shut
-  off and the firmware restarts once the clock is back. A **watchdog**
+  off and the firmware restarts once the clock is back, trying the other
+  HSE mode (bypass or crystal) first. A **watchdog**
   restarts the firmware if it hangs; the reset cause is reported.
 - **Robust receiver link:** a receiver that lost its baud setting is found
   at its actual rate and switched back; the passthrough drops whole

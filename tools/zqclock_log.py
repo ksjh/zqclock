@@ -10,7 +10,8 @@ host port, between the passed-through receiver sentences:
   92  N=sats used;Q=fix quality;L=s locked;H=s holdover;RF=reference G/P;V=sats in view;
       EL=EFC limit since the last lock -1/0/1                     (every second)
   93  O=outliers;R=resyncs;E=NMEA errors;M=missing PPS s;RC=cause of the last reset
-      P power-on/W watchdog/S software/X reset pin/L low-power/U unknown (every 10 s)
+      P power-on/W watchdog/S software/X reset pin/L low-power/U unknown;
+      CF=10 MHz failures since power-up, up to 9                  (every 10 s)
   94  QS=qErr sign;QE=last qErr ps;QC=corrected;QA=pairing alarms
       (every 10 s, only with a u-blox receiver sending TIM-TP)
   95  SG/SR/SE/SC/SJ/SI=used/in view per constellation (every 10 s, only
@@ -142,7 +143,7 @@ import zqclock_receiver  # noqa: E402
 
 SIGNATURE = "ksjh/zqclock"
 SUPPORTED_PROTO = 1
-COLUMNS = ["host_time_utc", "uid", "FW", "CK", "HS", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "KN", "KF", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
+COLUMNS = ["host_time_utc", "uid", "FW", "CK", "HS", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "CF", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "KN", "KF", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
 
 
 def checksum(body: str) -> str:
@@ -844,6 +845,9 @@ def evaluate_run(rows, out):
         "; logged from power-up" if c0 <= 60 else "; not logged from power-up (C starts at %d)" % c0))
     if rc:
         p("Started by: %s." % causes.get(rc, rc))
+    cf = max((int(r["CF"]) for r in rows if (r.get("CF") or "").isdigit()), default=0)
+    if cf:
+        p("10 MHz clock failures since power-up: %d%s." % (cf, " or more" if cf >= 9 else ""))
 
     # State sequence, with the calibration stage while calibrating
     def label(r):
@@ -1009,7 +1013,7 @@ def selftest() -> int:
         "$ZQTXT,01,01,90,ID=other/device;PROTO=1*00",  # wrong checksum and foreign: ignored
         "$GPGGA,092750.000,5321.6802,N,00630.3372,W,1,8,1.03,61.7,M,55.2,M,,*76",
         "$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70;HS=B*40",
-        "$ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P*02",
+        "$ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P;CF=0*31",
         "$ZQTXT,01,01,96,B=9600;BS=2;HD=5;GO=0;HO=1*38",
         "\ufffdb\r\x01\x10\x00$ZQTXT,01,01,94,QS=-1;QE=-10521;QC=3600;QA=0*42",  # behind a UBX frame
         "$ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00",
@@ -1021,7 +1025,7 @@ def selftest() -> int:
     records = [r for r in (m.feed(l) for l in lines) if r]
     ok = (len(records) == 1 and records[0]["S"] == "L" and records[0]["X"] == "12.3" and records[0]["C"] == "86400" and records[0]["F"] == "-1.234"
           and records[0]["N"] == "12" and records[0]["M"] == "42" and records[0]["QS"] == "-1" and records[0]["uid"] == "3A7F21C4"
-          and records[0]["RC"] == "P" and records[0]["EL"] == "-1" and records[0]["B"] == "9600" and records[0]["HD"] == "5"
+          and records[0]["RC"] == "P" and records[0]["CF"] == "0" and records[0]["EL"] == "-1" and records[0]["B"] == "9600" and records[0]["HD"] == "5"
           and records[0]["PF"] == "100" and records[0]["GT"] == "AUTO" and records[0]["TM"] == "300"
           and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode()
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
