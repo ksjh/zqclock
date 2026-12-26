@@ -112,7 +112,7 @@ static const uint8_t pps_formats[] = {PPS_FORMAT_10MS, PPS_FORMAT_100MS,
 #define COUNT(a) ((int)(sizeof(a) / sizeof((a)[0])))
 
 static int screen;
-// page within SCR_SYS / SCR_SIG
+// page within SCR_SYS / SCR_SIG / SCR_INFO
 static int page;
 // -1: status screens, 0: main menu, 1: advanced
 static int level;
@@ -205,6 +205,10 @@ static void signal_lines(lines_t *l) {
 }
 
 static int pages_of(int scr) {
+  if (scr == SCR_INFO) {
+    // version, HSE mode
+    return 2;
+  }
   if (scr != SCR_SYS && scr != SCR_SIG) {
     return 1;
   }
@@ -562,6 +566,11 @@ static void draw_status(void) {
     }
     break;
   case SCR_INFO:
+    if (page > 0) {
+      snprintf(r0, sizeof(r0), "HSE");
+      snprintf(r1, sizeof(r1), "%s", app.clock_crystal ? "crystal" : "bypass");
+      break;
+    }
     snprintf(r0, sizeof(r0), "v%s", FIRMWARE_VERSION);
     fmt_duration(t, sizeof(t), app.uptime_s);
     snprintf(r1, sizeof(r1), "Up %s", t);

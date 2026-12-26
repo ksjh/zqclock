@@ -206,7 +206,7 @@ int main(int argc, char **argv) {
   app.pll.outliers_total = 3;
   gs.errors = 7;
   app.missing_pps = 2;
-  screens("locked", 24);
+  screens("locked", 25);
   app.pll.state = PLL_HOLDOVER;
   app.locked = false;
   app.holdover = true;
@@ -240,7 +240,7 @@ int main(int argc, char **argv) {
   app.locked = true;
   app.locked_since_s = 0;
   app.uptime_s = 7380;
-  screens("locked, PPS only", 10);
+  screens("locked, PPS only", 11);
 
   puts("\n=== EFC at the end of its range, manual EFC");
   app.settings.ref_mode = REF_GNSS;

@@ -102,7 +102,7 @@ with one-letter keys; the table explains every field (examples in the
 | `Locator` | <table><tr><td><pre>Locator <br>JN59NO  </pre></td></tr></table> | Maidenhead locator |
 | `Alt` | <table><tr><td><pre>Alt m   <br>312.1   </pre></td></tr></table> | Altitude above mean sea level (GGA) |
 | `Cal` | <table><tr><td><pre>K1.52p  <br>S20s E0 </pre></td></tr></table> | `K` EFC sensitivity in ppt per PWM step; `S` EFC settling time; `E` error of the last failed calibration while there is no valid one (0 none, codes under Operation); `No cal` without a calibration; the same values are in sentence 97 |
-| `Version` | <table><tr><td><pre>v1.0-dev<br>Up 2h03m</pre></td></tr></table> | Firmware version; uptime |
+| `Version` | <table><tr><td><pre>v1.0-dev<br>Up 2h03m</pre></td></tr></table> <table><tr><td><pre>HSE     <br>bypass  </pre></td></tr></table> | Firmware version; uptime. Second page: how the 10 MHz clocks the MCU, `bypass` or `crystal` (`HS` in sentence 90; see "OCXO wiring on later units" in the README) |
 | `Unit ID` | <table><tr><td><pre>Unit ID <br>3A7F21C4</pre></td></tr></table> | CRC-32 of the MCU unique ID (as `UID` in sentence 90) |
 
 State letters in the bottom row of time and date: `A` acquire, `T`

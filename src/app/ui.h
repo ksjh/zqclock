@@ -8,7 +8,8 @@
  *   constellation ("G 9/12", used/in view, RINEX letters G R E C J I) and
  *   per signal ("G L1  11", tracked, i.e. with C/N0), two per page,
  *   diagnostics, latitude, longitude, locator,
- *   altitude, calibration, version + uptime, unit ID.
+ *   altitude, calibration, version + uptime and HSE mode
+ *   (bypass or crystal; two pages), unit ID.
  *   With the PPS-only reference the time screen shows "PPS only" and the
  *   screens that need receiver data (date, qErr, satellites, position) are
  *   skipped.
