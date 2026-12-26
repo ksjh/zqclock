@@ -13,13 +13,14 @@ typedef enum {
   CLOCK_CRYSTAL, // only in crystal mode, through the 8 MHz crystal; the
                  // oscillator follows the OCXO (core/hse_check.h)
   CLOCK_NONE,    // HSE does not start
-  CLOCK_8MHZ,    // started only in crystal mode, but on the crystal's own
-                 // 8 MHz, not on the OCXO
+  CLOCK_WRONG,   // started only in crystal mode, but not on the OCXO's
+                 // 10 MHz (e.g. on the crystal's own 8 MHz), or the
+                 // frequency could not be measured
 } clock_start_t;
 
 // Starts the HSE, first in bypass mode, then in crystal mode with a
 // frequency check, and switches to it x7 = 70 MHz (or x10 = 100 MHz,
-// core/clock.h). With CLOCK_NONE or CLOCK_8MHZ the MCU stays on the
+// core/clock.h). With CLOCK_NONE or CLOCK_WRONG the MCU stays on the
 // internal 8 MHz oscillator. Takes some 100 ms on HSI without the 10 MHz,
 // some 120 ms more for the check of a crystal-mode start.
 clock_start_t system_clock_init(void);
@@ -45,6 +46,10 @@ void system_clock_use_hse(void);
 // than the 100 ms that system_clock_init() also allows: a restart would
 // not find the clock again.
 clock_start_t system_hse_probe(bool *slow);
+
+// HSE frequency in Hz measured at the last crystal-mode start (against HSI,
+// so within a few percent), 0 if the measurement failed
+long system_hse_hz(void);
 
 // Independent watchdog (IWDG, from the internal LSI oscillator, so it also
 // runs without the 10 MHz): resets the MCU unless system_watchdog_kick() is

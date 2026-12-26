@@ -25,9 +25,9 @@ typedef struct {
   app_mode_t mode;
   bool clock_wait; // MODE_NO_CLOCK in the first seconds after power-up:
                    // a cold OCXO may not oscillate yet
-  // MODE_NO_CLOCK: the HSE started in crystal mode on the Bluepill's 8 MHz
-  // crystal instead of the OCXO
-  bool clock_8mhz;
+  // MODE_NO_CLOCK: the HSE started in crystal mode, but not on the OCXO's
+  // 10 MHz (system_hse_hz)
+  bool clock_wrong;
   // HSE in crystal mode, through the 8 MHz crystal (factory wiring),
   // instead of bypass
   bool clock_crystal;

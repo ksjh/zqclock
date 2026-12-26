@@ -858,7 +858,7 @@ static void no_clock_loop(bool at_startup, clock_start_t start) {
   board_freq_lock(0);
   app.mode = MODE_NO_CLOCK;
   app.clock_wait = at_startup;
-  app.clock_8mhz = start == CLOCK_8MHZ;
+  app.clock_wrong = start == CLOCK_WRONG;
   ui_init();
   uint32_t hse_ok_ms = 0;
   uint32_t waited_ms = 0;
@@ -872,8 +872,8 @@ static void no_clock_loop(bool at_startup, clock_start_t start) {
     }
     bool slow = false;
     const clock_start_t probe = system_hse_probe(&slow);
-    if (probe == CLOCK_8MHZ) {
-      app.clock_8mhz = true;
+    if (probe == CLOCK_WRONG) {
+      app.clock_wrong = true;
     }
     if (probe == CLOCK_BYPASS || probe == CLOCK_CRYSTAL) {
       hse_ok_ms += 100u;

@@ -12,7 +12,7 @@ Format of the JSON: `machines` holds `app` (operating mode), `pll` (inside RUNNI
 
 | Transition | From | To | Trigger | Guard |
 |---|---|---|---|---|
-| `app.boot_no_clock` | BOOT | NO_CLOCK | HSE does not start in either mode, or only in crystal mode on 8 MHz (system_clock_init returns CLOCK_NONE or CLOCK_8MHZ) |  |
+| `app.boot_no_clock` | BOOT | NO_CLOCK | HSE does not start in either mode, or only in crystal mode and not measured at 9..11 MHz (system_clock_init returns CLOCK_NONE or CLOCK_WRONG) |  |
 | `app.boot_reset_prompt` | BOOT | POWER_UP_RESET | button held at power-up |  |
 | `app.boot_wait` | BOOT | WAIT_GPS | clock OK, button not held |  |
 | `app.reset_prompt_release` | POWER_UP_RESET | WAIT_GPS | released before RESET_HOLD_MS |  |

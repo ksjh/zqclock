@@ -124,6 +124,11 @@ static bool rtc_next(cycles_t *c, uint32_t *div, uint32_t *at) {
   return false;
 }
 
+// Frequency of the last crystal-mode start, 0 if it could not be measured
+static long hse_hz;
+
+long system_hse_hz(void) { return hse_hz; }
+
 // Is the running HSE the 10 MHz OCXO? Measured against HSI (core/hse_check.h)
 // with the RTC on HSE / 128; the backup domain is not used otherwise and is
 // reset before and after.
@@ -139,24 +144,33 @@ static bool hse_is_ocxo(void) {
   }
 
   RCC->APB1ENR |= RCC_APB1ENR_PWREN | RCC_APB1ENR_BKPEN;
+  // the clocks are on once the register reads back
+  (void)RCC->APB1ENR;
   PWR->CR |= PWR_CR_DBP;
-  RCC->BDCR |= RCC_BDCR_BDRST;
-  RCC->BDCR &= ~RCC_BDCR_BDRST;
-  RCC->BDCR = RCC_BDCR_RTCSEL_HSE | RCC_BDCR_RTCEN;
+  // write access to the backup domain takes a moment; without it the
+  // writes below are lost
+  const uint32_t start = cycles_now(&c);
+  while (!(PWR->CR & PWR_CR_DBP) && cycles_now(&c) - start < RTC_WAIT_CYCLES) {
+  }
+  RCC->BDCR = RCC_BDCR_BDRST;
+  RCC->BDCR = 0;
+  RCC->BDCR = RCC_BDCR_RTCSEL_HSE;
+  RCC->BDCR |= RCC_BDCR_RTCEN;
   RTC->CRL &= ~RTC_CRL_RSF;
 
   bool ocxo = false;
-  const uint32_t start = cycles_now(&c);
+  hse_hz = 0;
   while (!(RTC->CRL & RTC_CRL_RSF) &&
-         cycles_now(&c) - start < RTC_WAIT_CYCLES) {
+         cycles_now(&c) - start < 2 * RTC_WAIT_CYCLES) {
   }
   uint32_t div0, at0, div1, at1;
   if ((RTC->CRL & RTC_CRL_RSF) && rtc_next(&c, &div0, &at0)) {
     while (cycles_now(&c) - at0 < HSE_CHECK_WINDOW_CYCLES) {
     }
     if (rtc_next(&c, &div1, &at1)) {
-      ocxo = hse_check_is_ocxo(hse_check_div_ticks(div0, div1, RTC_DIV_PERIOD),
-                               at1 - at0);
+      const uint32_t ticks = hse_check_div_ticks(div0, div1, RTC_DIV_PERIOD);
+      hse_hz = hse_check_hz(ticks, at1 - at0);
+      ocxo = hse_check_is_ocxo(ticks, at1 - at0);
     }
   }
 
@@ -209,9 +223,9 @@ clock_start_t system_clock_init(void) {
   } else if (hse_is_ocxo()) {
     r = CLOCK_CRYSTAL;
   } else {
-    r = CLOCK_8MHZ;
+    r = CLOCK_WRONG;
   }
-  if (r == CLOCK_NONE || r == CLOCK_8MHZ) {
+  if (r == CLOCK_NONE || r == CLOCK_WRONG) {
     hse_off();
     RCC->CR &= ~RCC_CR_HSEBYP;
     SystemCoreClock = 8000000u;
@@ -258,7 +272,7 @@ clock_start_t system_hse_probe(bool *slow) {
         *slow = probe_calls > 0;
         return CLOCK_CRYSTAL;
       }
-      r = CLOCK_8MHZ;
+      r = CLOCK_WRONG;
     } else {
       probe_checked = false;
       probe_calls++;

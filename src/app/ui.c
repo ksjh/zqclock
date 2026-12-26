@@ -904,14 +904,23 @@ static void handle_input(void) {
 
 void ui_update(void) {
   if (app.mode == MODE_NO_CLOCK) {
-    // "Xtal 8M": only the Bluepill's 8 MHz crystal oscillates, the OCXO
-    // does not get through
+    char r1[LCD_COLS + 1] = "OCXO?";
+    if (app.clock_wait) {
+      snprintf(r1, sizeof(r1), "10MHz");
+    } else if (app.clock_wrong) {
+      // oscillates in crystal mode, but not on the OCXO: measured frequency
+      const long khz100 = (system_hse_hz() + 50000L) / 100000L;
+      if (khz100 <= 0) {
+        snprintf(r1, sizeof(r1), "HSE ?");
+      } else if (khz100 < 100) {
+        snprintf(r1, sizeof(r1), "HSE %d.%dM", (int)(khz100 / 10),
+                 (int)(khz100 % 10));
+      } else {
+        snprintf(r1, sizeof(r1), "HSE %dM", (int)(khz100 / 10 % 1000));
+      }
+    }
     lcd_print(0, 0, app.clock_wait ? "Wait" : "NO 10MHz", LCD_COLS);
-    lcd_print(0, 1,
-              app.clock_wait   ? "10MHz"
-              : app.clock_8mhz ? "Xtal 8M"
-                               : "OCXO?",
-              LCD_COLS);
+    lcd_print(0, 1, r1, LCD_COLS);
     return;
   }
   handle_input();

@@ -187,7 +187,8 @@ Photos: fredzo.
 
 Without a usable 10 MHz the firmware shows `NO 10MHz / OCXO?` (at power-up
 after `Wait / 10MHz` for up to 10 s, the time a cold OCXO may need to start),
-or `NO 10MHz / Xtal 8M` if only the 8 MHz crystal oscillates.
+or `NO 10MHz` with the measured frequency (e.g. `HSE 8.0M`) if the
+oscillator runs in crystal mode, but not on the OCXO's 10 MHz.
 
 ## Flashing
 
