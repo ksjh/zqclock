@@ -33,12 +33,18 @@ void system_tick_init(void (*tick_hook)(void));
 // sets this flag. Timers and UART baud rates are then wrong.
 bool system_clock_lost(void);
 
+// Switches from the internal oscillator to the PLL on the running HSE and
+// starts the clock security system. Call system_tick_init() afterwards.
+void system_clock_use_hse(void);
+
 // While running on the internal oscillator, called every 100 ms: enables the
-// HSE, alternately in bypass and crystal mode, and returns CLOCK_BYPASS or
-// CLOCK_CRYSTAL while it runs in one of them (a crystal-mode start is
-// checked once, some 120 ms, as at start-up). A mode that does not start, or
-// starts on 8 MHz, is switched off and the other one tried next time.
-clock_start_t system_hse_probe(void);
+// HSE, in turn in bypass mode (0.2 s) and in crystal mode (5 s, as the
+// oscillator may start slowly), and returns CLOCK_BYPASS or CLOCK_CRYSTAL
+// while it runs in one of them (a crystal-mode start is checked once, some
+// 120 ms, as at start-up). `slow` is then set if crystal mode needed more
+// than the 100 ms that system_clock_init() also allows: a restart would
+// not find the clock again.
+clock_start_t system_hse_probe(bool *slow);
 
 // Independent watchdog (IWDG, from the internal LSI oscillator, so it also
 // runs without the 10 MHz): resets the MCU unless system_watchdog_kick() is

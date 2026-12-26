@@ -43,7 +43,8 @@ In short:
    "NO 10MHz / Xtal 8M" if only the 8 MHz crystal oscillates (the MCU stays
    on its internal RC oscillator, which is enough for these messages). A cold OCXO may need a moment before it
    oscillates; once its 10 MHz has been there for 1 s, the firmware
-   restarts and goes on normally.
+   restarts and goes on normally (without the restart if the oscillator
+   started slowly in crystal mode).
    If the 10 MHz fails later, the clock security system switches the MCU to
    the internal oscillator: PPS output and capture stop, the lock outputs
    go inactive, the EFC voltage and contrast stay as they were, and the

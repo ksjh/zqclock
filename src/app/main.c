@@ -848,7 +848,9 @@ static void handle_host_line(const char *line) {
 
 // No 10 MHz (at start-up or lost while running): outputs off, show the error
 // and wait for the OCXO; once its clock is back and stable, restart, as
-// timers and baud rates were set up for the PLL clock. `start` is how the
+// timers and baud rates were set up for the PLL clock. Only at start-up,
+// where they are not set up yet, and if crystal mode started too slowly for
+// system_clock_init(), it returns with the HSE running. `start` is how the
 // clock start failed (CLOCK_NONE also when it was lost while running).
 static void no_clock_loop(bool at_startup, clock_start_t start) {
   timebase_halt();
@@ -868,13 +870,17 @@ static void no_clock_loop(bool at_startup, clock_start_t start) {
     if (waited_ms >= HSE_START_MS) {
       app.clock_wait = false;
     }
-    const clock_start_t probe = system_hse_probe();
+    bool slow = false;
+    const clock_start_t probe = system_hse_probe(&slow);
     if (probe == CLOCK_8MHZ) {
       app.clock_8mhz = true;
     }
     if (probe == CLOCK_BYPASS || probe == CLOCK_CRYSTAL) {
       hse_ok_ms += 100u;
       if (hse_ok_ms >= HSE_STABLE_MS) {
+        if (at_startup && slow) {
+          return;
+        }
         NVIC_SystemReset();
       }
     } else {
@@ -901,6 +907,10 @@ int main(void) {
   if (clock != CLOCK_BYPASS && clock != CLOCK_CRYSTAL) {
     // timers not started yet: halting them is harmless
     no_clock_loop(true, clock);
+    // crystal mode, started slowly
+    system_clock_use_hse();
+    system_tick_init(tick_1ms);
+    app.clock_crystal = true;
   }
 
   app.mode = MODE_WAIT_GPS;

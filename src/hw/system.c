@@ -170,27 +170,7 @@ static bool hse_is_ocxo(void) {
   return ocxo;
 }
 
-clock_start_t system_clock_init(void) {
-  // First HSE bypass: the OCXO's square wave drives OSC_IN directly. If it
-  // does not start, crystal mode (factory wiring through the 8 MHz crystal),
-  // accepted only if the oscillator follows the OCXO.
-  clock_start_t r;
-  if (hse_start(true)) {
-    r = CLOCK_BYPASS;
-  } else if (!hse_start(false)) {
-    r = CLOCK_NONE;
-  } else if (hse_is_ocxo()) {
-    r = CLOCK_CRYSTAL;
-  } else {
-    r = CLOCK_8MHZ;
-  }
-  if (r == CLOCK_NONE || r == CLOCK_8MHZ) {
-    hse_off();
-    RCC->CR &= ~RCC_CR_HSEBYP;
-    SystemCoreClock = 8000000u;
-    return r;
-  }
-
+void system_clock_use_hse(void) {
   // Two flash wait states (> 48 MHz; specified up to 72 MHz, the stock
   // firmware also runs 100 MHz with them)
   FLASH->ACR = FLASH_ACR_PRFTBE | FLASH_ACR_LATENCY_2;
@@ -215,6 +195,29 @@ clock_start_t system_clock_init(void) {
 
   // Clock security system: detects a failing 10 MHz from now on
   RCC->CR |= RCC_CR_CSSON;
+}
+
+clock_start_t system_clock_init(void) {
+  // First HSE bypass: the OCXO's square wave drives OSC_IN directly. If it
+  // does not start, crystal mode (factory wiring through the 8 MHz crystal),
+  // accepted only if the oscillator follows the OCXO.
+  clock_start_t r;
+  if (hse_start(true)) {
+    r = CLOCK_BYPASS;
+  } else if (!hse_start(false)) {
+    r = CLOCK_NONE;
+  } else if (hse_is_ocxo()) {
+    r = CLOCK_CRYSTAL;
+  } else {
+    r = CLOCK_8MHZ;
+  }
+  if (r == CLOCK_NONE || r == CLOCK_8MHZ) {
+    hse_off();
+    RCC->CR &= ~RCC_CR_HSEBYP;
+    SystemCoreClock = 8000000u;
+    return r;
+  }
+  system_clock_use_hse();
   return r;
 }
 
@@ -232,34 +235,45 @@ void NMI_Handler(void) {
 
 bool system_clock_lost(void) { return clock_lost; }
 
-// Mode the next probe tries, and the check of a crystal-mode start
-static bool probe_bypass = true;
-static bool probe_checked;
-static bool probe_ocxo;
+// Probe calls (100 ms apart) without HSERDY before the other mode is tried.
+// With the factory wiring the crystal oscillator can take long to start (the
+// stock firmware waits without limit), so it is left running for 5 s.
+#define PROBE_BYPASS_CALLS 2u
+#define PROBE_CRYSTAL_CALLS 50u
 
-clock_start_t system_hse_probe(void) {
+static bool probe_bypass = true;
+static uint32_t probe_calls;
+static bool probe_checked;
+
+clock_start_t system_hse_probe(bool *slow) {
   clock_start_t r = CLOCK_NONE;
   if (RCC->CR & RCC_CR_HSEON) {
-    const bool bypass = (RCC->CR & RCC_CR_HSEBYP) != 0;
     if (RCC->CR & RCC_CR_HSERDY) {
-      if (bypass) {
+      if (probe_bypass) {
+        *slow = false;
         return CLOCK_BYPASS;
       }
-      if (!probe_checked) {
+      if (probe_checked || hse_is_ocxo()) {
         probe_checked = true;
-        probe_ocxo = hse_is_ocxo();
-      }
-      if (probe_ocxo) {
+        *slow = probe_calls > 0;
         return CLOCK_CRYSTAL;
       }
       r = CLOCK_8MHZ;
+    } else {
+      probe_checked = false;
+      probe_calls++;
+      if (probe_calls <
+          (probe_bypass ? PROBE_BYPASS_CALLS : PROBE_CRYSTAL_CALLS)) {
+        return CLOCK_NONE;
+      }
     }
-    // Not usable in this mode: the other one next time
+    // Not usable in this mode: the other one
     hse_off();
-    probe_bypass = !bypass;
+    probe_bypass = !probe_bypass;
   }
-  hse_on(probe_bypass);
+  probe_calls = 0;
   probe_checked = false;
+  hse_on(probe_bypass);
   return r;
 }
 

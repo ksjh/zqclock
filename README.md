@@ -168,7 +168,8 @@ that; HSE bypass, as in fredzo's and inindev's firmware, needs a logic
 swing at OSC_IN, and on the units reported on the forum fredzo's firmware
 did not get the Bowei's weaker signal through (inindev/gpsdo-fw:README.md).
 zqclock therefore tries bypass first and, if the HSE does not start,
-crystal mode. In crystal mode the oscillator could also run on the
+crystal mode, where the oscillator may take seconds to start; it keeps
+trying both in turn. In crystal mode the oscillator could also run on the
 crystal's own 8 MHz and ignore the OCXO, so zqclock measures the
 frequency against the MCU's internal RC oscillator and only accepts the
 10 MHz. Sentence 90 shows which mode is in use (`HS=B` bypass, `HS=X`

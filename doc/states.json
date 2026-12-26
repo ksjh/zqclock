@@ -357,7 +357,7 @@
         {
           "id": "NO_CLOCK",
           "label": "No 10 MHz",
-          "description": "Timers halted, no on-time output, no status output, host commands not processed. Probes the HSE every 100 ms, alternately in bypass and crystal mode (a crystal-mode start checked once against HSI).",
+          "description": "Timers halted, no on-time output, no status output, host commands not processed. Probes the HSE every 100 ms, in turn 0.2 s in bypass and 5 s in crystal mode (a crystal-mode start checked once against HSI).",
           "observe": {
             "LCD": "'Wait'/'10MHz' for the first HSE_START_MS after power-up, then 'NO 10MHz'/'OCXO?', or 'NO 10MHz'/'Xtal 8M' once a crystal-mode start ran on 8 MHz",
             "PA0": "inactive",
@@ -506,6 +506,22 @@
           },
           "actions": [
             "software reset (93.RC = S)"
+          ],
+          "timing": {
+            "after_ms": 1000
+          },
+          "source": "src/app/main.c no_clock_loop"
+        },
+        {
+          "id": "app.no_clock_continue",
+          "from": "NO_CLOCK",
+          "to": "WAIT_GPS",
+          "trigger": {
+            "kind": "hw",
+            "event": "at start-up only: crystal mode started slowly (after more than 100 ms), then OK for HSE_STABLE_MS"
+          },
+          "actions": [
+            "no reset: PLL started on the running HSE, 90.HS = X"
           ],
           "timing": {
             "after_ms": 1000
