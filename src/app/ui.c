@@ -904,7 +904,8 @@ static void handle_input(void) {
 
 void ui_update(void) {
   if (app.mode == MODE_NO_CLOCK) {
-    char r1[LCD_COLS + 1] = "OCXO?";
+    // more than LCD_COLS, for compilers that check the format lengths
+    char r1[24] = "OCXO?";
     if (app.clock_wait) {
       snprintf(r1, sizeof(r1), "10MHz");
     } else if (app.clock_wrong) {

@@ -39,14 +39,14 @@ In short:
 
 1. Boot: 10 MHz present, in HSE bypass or, failing that, in crystal mode
    with a frequency check (see "OCXO wiring on later units" in the README)?
-   Otherwise "Wait / 10MHz" for up to 10 s, then "NO 10MHz / OCXO?", or
-   "NO 10MHz" with the measured frequency, e.g. "HSE 8.0M", if the oscillator
+   Otherwise "Wait / 10MHz" for up to 10 s, then "NO 10MHz / OCXO?", or "NO
+   10MHz" with the measured frequency, e.g. "HSE 8.0M", if the oscillator
    runs in crystal mode, but not on the 10 MHz ("HSE ?" if the measurement
-   failed; the MCU stays
-   on its internal RC oscillator, which is enough for these messages). A cold OCXO may need a moment before it
-   oscillates; once its 10 MHz has been there for 1 s, the firmware
-   restarts and goes on normally (without the restart if the oscillator
-   started slowly in crystal mode).
+   failed; the MCU stays on its internal RC oscillator, which is enough for
+   these messages). A cold OCXO may need a moment before it oscillates;
+   once its 10 MHz has been there for 1 s, the firmware restarts and goes
+   on normally (without the restart if the oscillator started slowly in
+   crystal mode).
    If the 10 MHz fails later, the clock security system switches the MCU to
    the internal oscillator: PPS output and capture stop, the lock outputs
    go inactive, the EFC voltage and contrast stay as they were, and the
