@@ -518,7 +518,8 @@ static void send_settings(void) {
 
 static void send_id(void) {
   char s[STATUS_SENTENCE_MAX];
-  if (status_build_id(s, sizeof(s), FIRMWARE_VERSION, app.uid)) {
+  if (status_build_id(s, sizeof(s), FIRMWARE_VERSION, app.uid,
+                      app.clock_crystal)) {
     gnss_host_send(s);
   }
 }
@@ -847,13 +848,15 @@ static void handle_host_line(const char *line) {
 
 // No 10 MHz (at start-up or lost while running): outputs off, show the error
 // and wait for the OCXO; once its clock is back and stable, restart, as
-// timers and baud rates were set up for the PLL clock.
-static void no_clock_loop(bool at_startup) {
+// timers and baud rates were set up for the PLL clock. `start` is how the
+// clock start failed (CLOCK_NONE also when it was lost while running).
+static void no_clock_loop(bool at_startup, clock_start_t start) {
   timebase_halt();
   board_gps_lock(0);
   board_freq_lock(0);
   app.mode = MODE_NO_CLOCK;
   app.clock_wait = at_startup;
+  app.clock_8mhz = start == CLOCK_8MHZ;
   ui_init();
   uint32_t hse_ok_ms = 0;
   uint32_t waited_ms = 0;
@@ -865,7 +868,11 @@ static void no_clock_loop(bool at_startup) {
     if (waited_ms >= HSE_START_MS) {
       app.clock_wait = false;
     }
-    if (system_hse_probe()) {
+    const clock_start_t probe = system_hse_probe();
+    if (probe == CLOCK_8MHZ) {
+      app.clock_8mhz = true;
+    }
+    if (probe == CLOCK_BYPASS || probe == CLOCK_CRYSTAL) {
       hse_ok_ms += 100u;
       if (hse_ok_ms >= HSE_STABLE_MS) {
         NVIC_SystemReset();
@@ -881,7 +888,7 @@ static void tick_1ms(void) { input_tick(); }
 int main(void) {
   // first: also catches a hang in the start-up below
   system_watchdog_start();
-  const bool clock_ok = system_clock_init();
+  const clock_start_t clock = system_clock_init();
   board_gpio_init();
   system_tick_init(tick_1ms);
   input_init();
@@ -890,9 +897,10 @@ int main(void) {
   memset(&app, 0, sizeof(app));
   app.uid = settings_crc32((const uint8_t *)MCU_UID_ADDRESS, 12);
   settings_read();
-  if (!clock_ok) {
+  app.clock_crystal = clock == CLOCK_CRYSTAL;
+  if (clock != CLOCK_BYPASS && clock != CLOCK_CRYSTAL) {
     // timers not started yet: halting them is harmless
-    no_clock_loop(true);
+    no_clock_loop(true, clock);
   }
 
   app.mode = MODE_WAIT_GPS;
@@ -916,7 +924,7 @@ int main(void) {
   for (;;) {
     system_watchdog_kick();
     if (system_clock_lost()) {
-      no_clock_loop(false);
+      no_clock_loop(false, CLOCK_NONE);
     }
     gnss_poll();
     process_pps();

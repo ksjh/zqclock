@@ -904,8 +904,14 @@ static void handle_input(void) {
 
 void ui_update(void) {
   if (app.mode == MODE_NO_CLOCK) {
+    // "Xtal 8M": only the Bluepill's 8 MHz crystal oscillates, the OCXO
+    // does not get through
     lcd_print(0, 0, app.clock_wait ? "Wait" : "NO 10MHz", LCD_COLS);
-    lcd_print(0, 1, app.clock_wait ? "10MHz" : "OCXO?", LCD_COLS);
+    lcd_print(0, 1,
+              app.clock_wait   ? "10MHz"
+              : app.clock_8mhz ? "Xtal 8M"
+                               : "OCXO?",
+              LCD_COLS);
     return;
   }
   handle_input();

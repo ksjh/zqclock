@@ -37,9 +37,11 @@ thresholds and status letters, as diagrams and in machine-readable form
 for tests: [`doc/states.md`](states.md) (generated from `doc/states.json`).
 In short:
 
-1. Boot: 10 MHz present? Otherwise "Wait / 10MHz" for up to 10 s, then
-   "NO 10MHz / OCXO?" (the MCU stays on its internal RC oscillator, which
-   is enough for these messages). A cold OCXO may need a moment before it
+1. Boot: 10 MHz present, in HSE bypass or, failing that, in crystal mode
+   with a frequency check (see "OCXO wiring on later units" in the README)?
+   Otherwise "Wait / 10MHz" for up to 10 s, then "NO 10MHz / OCXO?", or
+   "NO 10MHz / Xtal 8M" if only the 8 MHz crystal oscillates (the MCU stays
+   on its internal RC oscillator, which is enough for these messages). A cold OCXO may need a moment before it
    oscillates; once its 10 MHz has been there for 1 s, the firmware
    restarts and goes on normally.
    If the 10 MHz fails later, the clock security system switches the MCU to
@@ -218,7 +220,7 @@ sentence is used instead:
 
 | Text id | When | Content |
 |---|---|---|
-| 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70 or 100>` |
+| 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70 or 100>;HS=<HSE mode: B bypass, X crystal mode through the 8 MHz crystal>` |
 | 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
 | 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>` |
 | 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>;RC=<cause of the last reset: P power-on, W watchdog, S software (restart after the 10 MHz returned, or factory reset), X reset pin, L low-power, U unknown>` |
@@ -255,7 +257,7 @@ is exactly 61 characters, the limit for TXT text.
 
 Example:
 ```
-$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70*1F
+$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70;HS=B*40
 $ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00
 $ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0*7F
 $ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P*02
@@ -838,7 +840,7 @@ the same rate as TIM1, which a prescaler of 4 would halve. The stock
 firmware runs exactly so (× 10, APB1 /2, two wait states, see
 `doc/stock-firmware.md`), so many units evidently tolerate it; the margin
 over temperature and supply voltage is not specified. Sentence 90 reports
-the clock (`CK=70` or `CK=100`).
+the clock (`CK=70` or `CK=100`) and the HSE mode (`HS`).
 
 The gain is the capture resolution, which matters once the qErr
 correction has removed the receiver's sawtooth. Simulation (host test
@@ -901,7 +903,7 @@ and `src/hw/board.h`; the stock firmware's pin modes are in
 | PB12–PB15 | yes | none traced | not used |
 | PC13 | no | Bluepill LED, lit when low | push-pull output, toggles with the PPS output edges |
 | PC14, PC15 | no | Bluepill 32.768 kHz crystal | not used (LSE off) |
-| PD0 (OSC_IN) | no | OCXO 10 MHz through C10 (DC block, 100 nF) and R4 (value differs between units: 270 Ω, 1 kΩ and 1.5 kΩ seen), wired to the crystal pad (see the README, "OCXO wiring on later units") | HSE bypass input |
+| PD0 (OSC_IN) | no | OCXO 10 MHz through C10 (DC block, 100 nF) and R4 (value differs between units: 270 Ω, 1 kΩ and 1.5 kΩ seen), wired to the crystal pad (see the README, "OCXO wiring on later units") | HSE input: bypass, or crystal mode if bypass does not start |
 | PD1 (OSC_OUT) | no | crystal pad on the OSC_OUT side; carries the OCXO on units with the factory wiring, which reaches OSC_IN through the crystal (works on one unit, see the README) | not used |
 
 Pins marked "not used" are never configured and stay in their reset

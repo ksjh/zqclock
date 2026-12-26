@@ -1,6 +1,7 @@
 #include "system.h"
 
 #include "board.h"
+#include "core/hse_check.h"
 
 static volatile uint32_t ms_counter;
 static void (*hook)(void);
@@ -44,17 +45,150 @@ void system_watchdog_start(void) {
 
 void system_watchdog_kick(void) { IWDG->KR = 0xAAAAu; }
 
-bool system_clock_init(void) {
-  // 10 MHz square wave from the OCXO on OSC_IN: bypass the crystal driver
-  RCC->CR |= RCC_CR_HSEBYP;
+// Bounded waits for the HSE (on HSI): some 100 ms, and for HSE off
+#define HSE_READY_LOOPS 200000u
+#define HSE_OFF_LOOPS 10000u
+// RTC prescaler period after a backup domain reset (PRL = 0x8000)
+#define RTC_DIV_PERIOD 0x8001u
+// crystal oscillator settling before the check, 10 ms of HSI
+#define HSE_SETTLE_CYCLES (HSE_CHECK_HSI_HZ / 100)
+// limit for each wait on the RTC, 10 ms of HSI (its clock ticks every
+// 12.8 us at 10 MHz)
+#define RTC_WAIT_CYCLES (HSE_CHECK_HSI_HZ / 100)
+
+static void hse_off(void) {
+  RCC->CR &= ~RCC_CR_HSEON;
+  for (uint32_t i = 0; (RCC->CR & RCC_CR_HSERDY) && i < HSE_OFF_LOOPS; i++) {
+  }
+}
+
+// HSEBYP may only change while the HSE is off
+static void hse_on(bool bypass) {
+  if (bypass) {
+    RCC->CR |= RCC_CR_HSEBYP;
+  } else {
+    RCC->CR &= ~RCC_CR_HSEBYP;
+  }
   RCC->CR |= RCC_CR_HSEON;
-  for (uint32_t i = 0; !(RCC->CR & RCC_CR_HSERDY); i++) {
-    // some 100 ms on HSI
-    if (i > 200000u) {
-      RCC->CR &= ~(RCC_CR_HSEON | RCC_CR_HSEBYP);
-      SystemCoreClock = 8000000u;
-      return false;
+}
+
+static bool hse_start(bool bypass) {
+  hse_off();
+  hse_on(bypass);
+  for (uint32_t i = 0; i < HSE_READY_LOOPS; i++) {
+    if (RCC->CR & RCC_CR_HSERDY) {
+      return true;
     }
+  }
+  hse_off();
+  return false;
+}
+
+// CPU cycles, counted by polling SysTick (which runs at the CPU clock,
+// HSI here, whatever its reload value; works on clones without DWT)
+typedef struct {
+  uint32_t last;
+  uint32_t total;
+} cycles_t;
+
+static uint32_t cycles_now(cycles_t *c) {
+  const uint32_t reload = SysTick->LOAD + 1u;
+  const uint32_t now = SysTick->VAL;
+  c->total += (c->last >= now) ? c->last - now : c->last + reload - now;
+  c->last = now;
+  return c->total;
+}
+
+static uint32_t rtc_div(void) {
+  for (;;) {
+    const uint32_t low = RTC->DIVL;
+    const uint32_t high = RTC->DIVH & 0xFu;
+    if (RTC->DIVL == low) {
+      return (high << 16) | low;
+    }
+  }
+}
+
+// Waits for the next step of the RTC prescaler; false after RTC_WAIT_CYCLES
+static bool rtc_next(cycles_t *c, uint32_t *div, uint32_t *at) {
+  const uint32_t from = rtc_div();
+  const uint32_t start = cycles_now(c);
+  while (cycles_now(c) - start < RTC_WAIT_CYCLES) {
+    const uint32_t d = rtc_div();
+    if (d != from) {
+      *div = d;
+      *at = c->total;
+      return true;
+    }
+  }
+  return false;
+}
+
+// Is the running HSE the 10 MHz OCXO? Measured against HSI (core/hse_check.h)
+// with the RTC on HSE / 128; the backup domain is not used otherwise and is
+// reset before and after.
+static bool hse_is_ocxo(void) {
+  const bool tick_off = !(SysTick->CTRL & SysTick_CTRL_ENABLE_Msk);
+  if (tick_off) {
+    SysTick->LOAD = SysTick_LOAD_RELOAD_Msk;
+    SysTick->VAL = 0;
+    SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_ENABLE_Msk;
+  }
+  cycles_t c = {SysTick->VAL, 0};
+  while (cycles_now(&c) < HSE_SETTLE_CYCLES) {
+  }
+
+  RCC->APB1ENR |= RCC_APB1ENR_PWREN | RCC_APB1ENR_BKPEN;
+  PWR->CR |= PWR_CR_DBP;
+  RCC->BDCR |= RCC_BDCR_BDRST;
+  RCC->BDCR &= ~RCC_BDCR_BDRST;
+  RCC->BDCR = RCC_BDCR_RTCSEL_HSE | RCC_BDCR_RTCEN;
+  RTC->CRL &= ~RTC_CRL_RSF;
+
+  bool ocxo = false;
+  const uint32_t start = cycles_now(&c);
+  while (!(RTC->CRL & RTC_CRL_RSF) &&
+         cycles_now(&c) - start < RTC_WAIT_CYCLES) {
+  }
+  uint32_t div0, at0, div1, at1;
+  if ((RTC->CRL & RTC_CRL_RSF) && rtc_next(&c, &div0, &at0)) {
+    while (cycles_now(&c) - at0 < HSE_CHECK_WINDOW_CYCLES) {
+    }
+    if (rtc_next(&c, &div1, &at1)) {
+      ocxo = hse_check_is_ocxo(hse_check_div_ticks(div0, div1, RTC_DIV_PERIOD),
+                               at1 - at0);
+    }
+  }
+
+  RCC->BDCR |= RCC_BDCR_BDRST;
+  RCC->BDCR &= ~RCC_BDCR_BDRST;
+  PWR->CR &= ~PWR_CR_DBP;
+  RCC->APB1ENR &= ~(RCC_APB1ENR_PWREN | RCC_APB1ENR_BKPEN);
+  if (tick_off) {
+    SysTick->CTRL = 0;
+  }
+  return ocxo;
+}
+
+clock_start_t system_clock_init(void) {
+  // First HSE bypass: the OCXO's square wave drives OSC_IN directly. If it
+  // does not start, crystal mode (factory wiring through the 8 MHz crystal),
+  // accepted only if the oscillator follows the OCXO.
+  clock_start_t r;
+  if (hse_start(true)) {
+    r = CLOCK_BYPASS;
+  } else if (!hse_start(false)) {
+    r = CLOCK_NONE;
+  } else if (hse_is_ocxo()) {
+    r = CLOCK_CRYSTAL;
+  } else {
+    r = CLOCK_8MHZ;
+  }
+  if (r == CLOCK_NONE || r == CLOCK_8MHZ) {
+    hse_off();
+    RCC->CR &= ~RCC_CR_HSEBYP;
+    SystemCoreClock = 8000000u;
+    return r;
   }
 
   // Two flash wait states (> 48 MHz; specified up to 72 MHz, the stock
@@ -81,7 +215,7 @@ bool system_clock_init(void) {
 
   // Clock security system: detects a failing 10 MHz from now on
   RCC->CR |= RCC_CR_CSSON;
-  return true;
+  return r;
 }
 
 void NMI_Handler(void) {
@@ -98,12 +232,35 @@ void NMI_Handler(void) {
 
 bool system_clock_lost(void) { return clock_lost; }
 
-bool system_hse_probe(void) {
-  if (!(RCC->CR & RCC_CR_HSEON)) {
-    RCC->CR |= RCC_CR_HSEBYP;
-    RCC->CR |= RCC_CR_HSEON;
+// Mode the next probe tries, and the check of a crystal-mode start
+static bool probe_bypass = true;
+static bool probe_checked;
+static bool probe_ocxo;
+
+clock_start_t system_hse_probe(void) {
+  clock_start_t r = CLOCK_NONE;
+  if (RCC->CR & RCC_CR_HSEON) {
+    const bool bypass = (RCC->CR & RCC_CR_HSEBYP) != 0;
+    if (RCC->CR & RCC_CR_HSERDY) {
+      if (bypass) {
+        return CLOCK_BYPASS;
+      }
+      if (!probe_checked) {
+        probe_checked = true;
+        probe_ocxo = hse_is_ocxo();
+      }
+      if (probe_ocxo) {
+        return CLOCK_CRYSTAL;
+      }
+      r = CLOCK_8MHZ;
+    }
+    // Not usable in this mode: the other one next time
+    hse_off();
+    probe_bypass = !bypass;
   }
-  return (RCC->CR & RCC_CR_HSERDY) != 0;
+  hse_on(probe_bypass);
+  probe_checked = false;
+  return r;
 }
 
 void system_tick_init(void (*tick_hook)(void)) {

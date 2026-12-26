@@ -4,7 +4,8 @@
 The firmware sends standard NMEA 0183 TXT sentences with talker ZQ on its
 host port, between the passed-through receiver sentences:
 
-  90  ID=ksjh/zqclock;PROTO=1;FW=...;UID=...;CK=system clock MHz (start-up, every 60 s, on query)
+  90  ID=ksjh/zqclock;PROTO=1;FW=...;UID=...;CK=system clock MHz;HS=HSE mode B bypass/X crystal
+      (start-up, every 60 s, on query)
   91  S=state;X=time error ns;F=frequency ppb;P=pwm;T=tau s;C=second counter (every second)
   92  N=sats used;Q=fix quality;L=s locked;H=s holdover;RF=reference G/P;V=sats in view;
       EL=EFC limit since the last lock -1/0/1                     (every second)
@@ -141,7 +142,7 @@ import zqclock_receiver  # noqa: E402
 
 SIGNATURE = "ksjh/zqclock"
 SUPPORTED_PROTO = 1
-COLUMNS = ["host_time_utc", "uid", "FW", "CK", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "KN", "KF", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
+COLUMNS = ["host_time_utc", "uid", "FW", "CK", "HS", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "KN", "KF", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
 
 
 def checksum(body: str) -> str:
@@ -458,7 +459,7 @@ class Monitor:
     def __init__(self):
         self.identified = False
         self.uid = ""
-        self.ident = {}  # FW and CK from 90
+        self.ident = {}  # FW, CK and HS from 90
         self.current = None  # record being assembled from 91 and 92
         self.diag = {}  # latest 93 and 94 values
         self.replies = []  # command replies (98) not yet taken
@@ -482,7 +483,7 @@ class Monitor:
                           file=sys.stderr)
                 self.identified = True
                 self.uid = values.get("UID", "")
-                self.ident = {"FW": values.get("FW", ""), "CK": values.get("CK", "")}
+                self.ident = {"FW": values.get("FW", ""), "CK": values.get("CK", ""), "HS": values.get("HS", "")}
             return None
         if not self.identified:
             return None  # could be another ZQ device
@@ -726,7 +727,8 @@ class Records:
         self.saved_cal = None
 
     def update(self, monitor, final=False):
-        ident = {"UID": monitor.uid, "FW": monitor.ident.get("FW", ""), "CK": monitor.ident.get("CK", "")}
+        ident = {"UID": monitor.uid, "FW": monitor.ident.get("FW", ""), "CK": monitor.ident.get("CK", ""),
+                 "HS": monitor.ident.get("HS", "")}
         d = monitor.diag
         settings = {k: d[k] for k in SETTINGS_KEYS if k in d}
         end = "-end" if final and self.saved_settings is not None else ""
@@ -1006,7 +1008,7 @@ def selftest() -> int:
         "$ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00",  # before identification: ignored
         "$ZQTXT,01,01,90,ID=other/device;PROTO=1*00",  # wrong checksum and foreign: ignored
         "$GPGGA,092750.000,5321.6802,N,00630.3372,W,1,8,1.03,61.7,M,55.2,M,,*76",
-        "$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70*1F",
+        "$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70;HS=B*40",
         "$ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P*02",
         "$ZQTXT,01,01,96,B=9600;BS=2;HD=5;GO=0;HO=1*38",
         "\ufffdb\r\x01\x10\x00$ZQTXT,01,01,94,QS=-1;QE=-10521;QC=3600;QA=0*42",  # behind a UBX frame
@@ -1138,7 +1140,7 @@ class FakeUnit:
         f = body.split(",")
         keys = list(self.settings)
         if body == "CCZQQ,TXT":
-            self._emit(self._txt(1, 1, 90, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=%s;CK=70" % self.uid))
+            self._emit(self._txt(1, 1, 90, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=%s;CK=70;HS=B" % self.uid))
         elif body == "CCZQQ,CFG":
             for part, ks in ((1, keys[:5]), (2, keys[5:])):
                 self._emit(self._txt(2, part, 99, ";".join("%s=%s" % (k, self.settings[k]) for k in ks)))

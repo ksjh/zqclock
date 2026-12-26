@@ -349,7 +349,7 @@
           "id": "BOOT",
           "label": "Boot",
           "transient": true,
-          "description": "Watchdog started, system clock from the 10 MHz OCXO (HSE bypass; timeout, then HSI), settings read from flash.",
+          "description": "Watchdog started, system clock from the 10 MHz OCXO (HSE bypass; if it does not start, crystal mode, accepted only if the oscillator runs at 9..11 MHz against HSI; otherwise HSI), settings read from flash.",
           "observe": {
             "status": "none"
           }
@@ -357,9 +357,9 @@
         {
           "id": "NO_CLOCK",
           "label": "No 10 MHz",
-          "description": "Timers halted, no on-time output, no status output, host commands not processed. Probes the HSE every 100 ms.",
+          "description": "Timers halted, no on-time output, no status output, host commands not processed. Probes the HSE every 100 ms, alternately in bypass and crystal mode (a crystal-mode start checked once against HSI).",
           "observe": {
-            "LCD": "'Wait'/'10MHz' for the first HSE_START_MS after power-up, then 'NO 10MHz'/'OCXO?'",
+            "LCD": "'Wait'/'10MHz' for the first HSE_START_MS after power-up, then 'NO 10MHz'/'OCXO?', or 'NO 10MHz'/'Xtal 8M' once a crystal-mode start ran on 8 MHz",
             "PA0": "inactive",
             "PA1": "inactive",
             "PPS": "off",
@@ -436,9 +436,9 @@
           "to": "NO_CLOCK",
           "trigger": {
             "kind": "hw",
-            "event": "HSE does not start (system_clock_init fails)"
+            "event": "HSE does not start in either mode, or only in crystal mode on 8 MHz (system_clock_init returns CLOCK_NONE or CLOCK_8MHZ)"
           },
-          "stimulus": "power up with the 10 MHz missing",
+          "stimulus": "power up with the 10 MHz missing; or factory wiring with an OCXO signal too weak for both modes",
           "source": "src/app/main.c main"
         },
         {
@@ -461,7 +461,7 @@
           },
           "actions": [
             "PWM = Z",
-            "sentence 90 with the first status second, 99 at the 30th (then every 60 s)"
+            "sentence 90 with the first status second (HS=B bypass, HS=X crystal mode), 99 at the 30th (then every 60 s)"
           ],
           "source": "src/app/main.c main"
         },
@@ -502,7 +502,7 @@
           "to": "BOOT",
           "trigger": {
             "kind": "hw",
-            "event": "HSE probe OK continuously for HSE_STABLE_MS"
+            "event": "HSE probe OK (bypass, or crystal mode at 9..11 MHz) continuously for HSE_STABLE_MS"
           },
           "actions": [
             "software reset (93.RC = S)"

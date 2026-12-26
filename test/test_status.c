@@ -46,12 +46,16 @@ int main(void) {
   size_t n;
 
   // Identification
-  n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u);
+  n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u, false);
   printf("%s", s);
   check_sentence(s, n, 90);
   CHECK(strstr(s, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=") !=
         NULL);
-  CHECK(strstr(s, ZQ_SYSCLK_MHZ == 70 ? ";CK=70*" : ";CK=100*") != NULL);
+  CHECK(strstr(s, ZQ_SYSCLK_MHZ == 70 ? ";CK=70;HS=B*" : ";CK=100;HS=B*") !=
+        NULL);
+  n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u, true);
+  check_sentence(s, n, 90);
+  CHECK(strstr(s, ";HS=X*") != NULL);
 
   // Typical status
   status_report_t r = {'L', 12345, -1234, 50012, 300, 12,    23, 1,  3600,

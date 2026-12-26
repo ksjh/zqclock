@@ -81,7 +81,8 @@ and how its frequency loop works is in [`doc/stock-firmware.md`](doc/stock-firmw
 The BH3SAP GPSDO consists of a base board with an OCXO (Isotemp 143-141 in
 early units, Bowei OX256B in later ones), an OPA692 output buffer, a GNSS
 module (ATGM336H or a NEO-6M) on USART3 and a Bluepill board
-(STM32F103C8). The OCXO clocks the MCU (HSE bypass); the MCU runs at
+(STM32F103C8). The OCXO clocks the MCU (HSE bypass, or crystal mode with
+the factory wiring, see "OCXO wiring on later units"); the MCU runs at
 70 MHz from it, captures the receiver's PPS with TIM1 and steers the OCXO
 with a filtered PWM voltage.
 
@@ -163,16 +164,19 @@ On later units with the Bowei OCXO the OCXO wire under the Bluepill was
 found soldered to the crystal pad on the OSC_OUT side instead of OSC_IN,
 so the OCXO reaches OSC_IN only through the 8 MHz crystal. The stock
 firmware starts the clock in crystal mode, whose amplifier copes with
-that; fredzo's and inindev's firmware and zqclock use HSE bypass, which
-needs a larger signal at OSC_IN, and on the units reported on the forum
-fredzo's firmware did not get the Bowei's weaker signal through
-(inindev/gpsdo-fw:README.md). So a unit that runs with the stock
-firmware does not necessarily run with zqclock. Moving the wire to the
-other crystal pad (C13 side) is recommended; it is not always required:
-a reflashed stock unit with a Bowei OCXO and the factory wiring runs
-zqclock without problems
-([issue #7](https://github.com/ksjh/zqclock/issues/7); one unit so far).
-Found and documented by fredzo:
+that; HSE bypass, as in fredzo's and inindev's firmware, needs a logic
+swing at OSC_IN, and on the units reported on the forum fredzo's firmware
+did not get the Bowei's weaker signal through (inindev/gpsdo-fw:README.md).
+zqclock therefore tries bypass first and, if the HSE does not start,
+crystal mode. In crystal mode the oscillator could also run on the
+crystal's own 8 MHz and ignore the OCXO, so zqclock measures the
+frequency against the MCU's internal RC oscillator and only accepts the
+10 MHz. Sentence 90 shows which mode is in use (`HS=B` bypass, `HS=X`
+crystal). On some factory-wired units bypass already works (a reflashed
+stock unit with a Bowei OCXO,
+[issue #7](https://github.com/ksjh/zqclock/issues/7)). Moving the wire to
+the other crystal pad (C13 side) gives a clean signal at OSC_IN and bypass
+mode. Found and documented by fredzo:
 
 | Wrong | Fixed |
 |---|---|
@@ -181,7 +185,8 @@ Found and documented by fredzo:
 Photos: fredzo.
 
 Without a usable 10 MHz the firmware shows `NO 10MHz / OCXO?` (at power-up
-after `Wait / 10MHz` for up to 10 s, the time a cold OCXO may need to start).
+after `Wait / 10MHz` for up to 10 s, the time a cold OCXO may need to start),
+or `NO 10MHz / Xtal 8M` if only the 8 MHz crystal oscillates.
 
 ## Flashing
 

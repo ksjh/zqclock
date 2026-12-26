@@ -45,10 +45,11 @@ size_t status_sentence_part(char *out, size_t size, unsigned total,
 }
 
 size_t status_build_id(char *out, size_t size, const char *firmware,
-                       uint32_t uid) {
+                       uint32_t uid, bool crystal) {
   char text[STATUS_TEXT_MAX + 8];
-  snprintf(text, sizeof(text), "ID=ksjh/zqclock;PROTO=%d;FW=%s;UID=%08lX;CK=%d",
-           STATUS_PROTO, firmware, (unsigned long)uid, ZQ_SYSCLK_MHZ);
+  snprintf(text, sizeof(text),
+           "ID=ksjh/zqclock;PROTO=%d;FW=%s;UID=%08lX;CK=%d;HS=%c", STATUS_PROTO,
+           firmware, (unsigned long)uid, ZQ_SYSCLK_MHZ, crystal ? 'X' : 'B');
   return status_sentence(out, size, STATUS_ID_TEXT_ID, text);
 }
 

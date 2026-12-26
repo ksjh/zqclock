@@ -25,8 +25,9 @@ are skipped. What each field means: the screen table in `doc/firmware.md`.
 ## Before the first start
 
 - **Hardware:** on later units with the Bowei OCXO see "OCXO wiring" in
-  the README: zqclock uses HSE bypass, unlike the stock firmware, and may
-  need the OCXO wire moved to OSC_IN. For the disciplined PPS, PB1 has to be brought out (README,
+  the README: with the factory wiring zqclock falls back to crystal mode,
+  like the stock firmware, if HSE bypass does not start; moving the OCXO
+  wire to OSC_IN gives a clean signal. For the disciplined PPS, PB1 has to be brought out (README,
   "Disciplined PPS output"); without it the PPS socket passes on the
   receiver's PPS. For logging, the host UART (PA2/PA3, 3.3 V) is needed
   as well (README, "Host port").
@@ -71,7 +72,8 @@ the PPS-only mode; there, checking the PPS source is up to the user.
 1. **Power-up:** the time screen appears. A cold OCXO may need a moment
    to start: `Wait / 10MHz` until its 10 MHz is there (then a restart,
    about 1 s later); `NO 10MHz / OCXO?` after 10 s without it means the
-   OCXO's 10 MHz does not reach the MCU. The unit has no status LEDs of
+   OCXO's 10 MHz does not reach the MCU, `NO 10MHz / Xtal 8M` that only
+   the Bluepill's 8 MHz crystal oscillates. The unit has no status LEDs of
    its own: the display and the status output are the indicators. (The
    Bluepill board's LED, PC13, toggles with every PPS output edge, 0.5 Hz,
    from the start, but it is only visible with the case open; that PPS is
@@ -287,6 +289,7 @@ save settings and calibration first (see "Changing the Bluepill").
 |---|---|
 | `Wait / 10MHz` for a few seconds after switching on | normal with a cold OCXO: it does not oscillate yet; the unit restarts by itself once the 10 MHz is there |
 | `NO 10MHz / OCXO?` | no 10 MHz at OSC_IN: OCXO supply, wiring (README, "OCXO wiring") |
+| `NO 10MHz / Xtal 8M` | the OCXO does not get through the 8 MHz crystal (factory wiring): OCXO supply, or move the wire to OSC_IN (README, "OCXO wiring") |
 | Stays at `NoFix` | antenna, receiver, or a baud rate mismatch (the firmware searches by itself; see "Receiver baud rate" in `doc/firmware.md`) |
 | `No PPS` with a fix | PPS not reaching PA8 (receiver without PPS output, wrong level) |
 | Calibration error `E2` | the EFC has no effect: PA9 pull-up missing (see "Hardware assumptions to check") |

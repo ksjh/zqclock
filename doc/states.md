@@ -12,12 +12,12 @@ Format of the JSON: `machines` holds `app` (operating mode), `pll` (inside RUNNI
 
 | Transition | From | To | Trigger | Guard |
 |---|---|---|---|---|
-| `app.boot_no_clock` | BOOT | NO_CLOCK | HSE does not start (system_clock_init fails) |  |
+| `app.boot_no_clock` | BOOT | NO_CLOCK | HSE does not start in either mode, or only in crystal mode on 8 MHz (system_clock_init returns CLOCK_NONE or CLOCK_8MHZ) |  |
 | `app.boot_reset_prompt` | BOOT | POWER_UP_RESET | button held at power-up |  |
 | `app.boot_wait` | BOOT | WAIT_GPS | clock OK, button not held |  |
 | `app.reset_prompt_release` | POWER_UP_RESET | WAIT_GPS | released before RESET_HOLD_MS |  |
 | `app.reset_prompt_done` | POWER_UP_RESET | WAIT_GPS | held for RESET_HOLD_MS |  |
-| `app.no_clock_restart` | NO_CLOCK | BOOT | HSE probe OK continuously for HSE_STABLE_MS |  |
+| `app.no_clock_restart` | NO_CLOCK | BOOT | HSE probe OK (bypass, or crystal mode at 9..11 MHz) continuously for HSE_STABLE_MS |  |
 | `app.clock_lost` | WAIT_GPS, CALIBRATING, RUNNING, MANUAL | NO_CLOCK | clock security system: HSE lost |  |
 | `app.wait_reset_count` | WAIT_GPS | WAIT_GPS | invalid sample |  |
 | `app.wait_calibrate` | WAIT_GPS | CALIBRATING | GPS_STABLE_S consecutive valid samples | no valid calibration (KS=N) |

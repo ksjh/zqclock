@@ -7,10 +7,22 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Switches to HSE bypass (OCXO) x7 = 70 MHz (or x10 = 100 MHz, core/clock.h).
-// Returns false if the 10 MHz input is missing; the MCU then stays on the
-// internal 8 MHz oscillator.
-bool system_clock_init(void);
+// How the HSE started (system_clock_init, system_hse_probe)
+typedef enum {
+  CLOCK_BYPASS,  // OCXO square wave at OSC_IN, HSE bypass
+  CLOCK_CRYSTAL, // only in crystal mode, through the 8 MHz crystal; the
+                 // oscillator follows the OCXO (core/hse_check.h)
+  CLOCK_NONE,    // HSE does not start
+  CLOCK_8MHZ,    // started only in crystal mode, but on the crystal's own
+                 // 8 MHz, not on the OCXO
+} clock_start_t;
+
+// Starts the HSE, first in bypass mode, then in crystal mode with a
+// frequency check, and switches to it x7 = 70 MHz (or x10 = 100 MHz,
+// core/clock.h). With CLOCK_NONE or CLOCK_8MHZ the MCU stays on the
+// internal 8 MHz oscillator. Takes some 100 ms on HSI without the 10 MHz,
+// some 120 ms more for the check of a crystal-mode start.
+clock_start_t system_clock_init(void);
 
 // SysTick at 1 kHz; `tick_hook` is called from the SysTick interrupt
 void system_tick_init(void (*tick_hook)(void));
@@ -21,9 +33,12 @@ void system_tick_init(void (*tick_hook)(void));
 // sets this flag. Timers and UART baud rates are then wrong.
 bool system_clock_lost(void);
 
-// While running on the internal oscillator: enables the 10 MHz input again
-// and returns true once the RCC reports it ready.
-bool system_hse_probe(void);
+// While running on the internal oscillator, called every 100 ms: enables the
+// HSE, alternately in bypass and crystal mode, and returns CLOCK_BYPASS or
+// CLOCK_CRYSTAL while it runs in one of them (a crystal-mode start is
+// checked once, some 120 ms, as at start-up). A mode that does not start, or
+// starts on 8 MHz, is switched off and the other one tried next time.
+clock_start_t system_hse_probe(void);
 
 // Independent watchdog (IWDG, from the internal LSI oscillator, so it also
 // runs without the 10 MHz): resets the MCU unless system_watchdog_kick() is

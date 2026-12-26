@@ -56,6 +56,8 @@ add_core_test(quadrature ${CORE_DIR}/quadrature.c)
 
 add_core_test(settings ${CORE_DIR}/settings.c)
 
+add_core_test(hse_check ${CORE_DIR}/hse_check.c)
+
 # tools/zqclock_flash_settings.py must decode the records settings_encode writes
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)

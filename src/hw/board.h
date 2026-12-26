@@ -1,5 +1,6 @@
 /*
- * Board: STM32F103C8 GPSDO, 10 MHz OCXO into OSC_IN (HSE bypass).
+ * Board: STM32F103C8 GPSDO, 10 MHz OCXO into OSC_IN (HSE bypass, or crystal
+ * mode through the Bluepill's 8 MHz crystal with the factory wiring).
  * Clocks: SYSCLK = HCLK = APB2 = 70 MHz (PLL x7) or, as a build option,
  * 100 MHz (PLL x10, core/clock.h); APB1 = SYSCLK/2 (APB1 timer clock =
  * SYSCLK). All timers therefore count the OCXO at the system clock.

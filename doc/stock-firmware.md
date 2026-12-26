@@ -116,10 +116,11 @@ Consequences, inferred:
   comes, the MCU waits before the display is initialised. That would
   explain the blank display and the units that sometimes do not start,
   as reported in the EEVblog thread *(inferred, not reproduced here)*.
-  zqclock uses HSE bypass, like fredzo's and inindev's firmware: no
-  oscillator to start, but it needs a larger signal at OSC_IN than crystal
-  mode (README "OCXO wiring"); it shows `Wait` / `10MHz` while it waits
-  and `NO 10MHz / OCXO?` after a timeout.
+  zqclock first tries HSE bypass, like fredzo's and inindev's firmware,
+  which needs a larger signal at OSC_IN, and then crystal mode with a
+  check that the oscillator runs on the 10 MHz and not on the crystal's
+  8 MHz (README "OCXO wiring"); every wait has a timeout, and it shows
+  `Wait` / `10MHz` while it waits and `NO 10MHz / OCXO?` after it.
 
 ## Compared with zqclock
 
@@ -131,7 +132,7 @@ Consequences, inferred:
 | Saving the PWM value | by hand | when the loop locks, then every 6 h of lock |
 | Gain | fixed in PWM steps per count | from the measured EFC slope |
 | Without GPS | runs at the stored PWM value | holdover from the locked average; at power-up the stored value |
-| Clock | 100 MHz, HSE crystal mode | 70 MHz (100 MHz option), HSE bypass |
+| Clock | 100 MHz, HSE crystal mode | 70 MHz (100 MHz option), HSE bypass, crystal mode if bypass does not start |
 
 zqclock covers the manual's use case: it stores the PWM value for nominal
 frequency itself and starts from it without GPS.
@@ -217,10 +218,10 @@ mode 1 with preload (contrast). zqclock uses the same channels.
   mode (HSEBYP not set), so the OCXO drives the oscillator circuit.
 - AFIO: JTAG off, SWD on (as in zqclock).
 
-zqclock runs at 70 MHz (HSE bypass × 7) by default, within the
+zqclock runs at 70 MHz (HSE × 7) by default, within the
 specification; the build option `ZQ_SYSCLK_MHZ=100` runs it at 100 MHz
 (× 10, APB1 50 MHz) like the stock firmware, see "System clock" in
 `doc/firmware.md`. With
 HSE bypass the OCXO signal has to reach OSC_IN (pin 5), with the factory
-wiring through the crystal; the README recommends the wiring fix on units
-where it is soldered to OSC_OUT.
+wiring through the crystal; where that is too weak, zqclock falls back to
+crystal mode (README, "OCXO wiring on later units").

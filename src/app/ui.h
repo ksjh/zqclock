@@ -17,7 +17,8 @@
  *   calibration; "NoFix", "No PPS", "GPS ok" (or "PPS ok") while waiting.
  * Without the OCXO's 10 MHz the MCU stays on its internal RC oscillator
  *   and shows "NO 10MHz / OCXO?" ("Wait / 10MHz" for the first 10 s after
- *   power-up, while a cold OCXO starts).
+ *   power-up, while a cold OCXO starts; "NO 10MHz / Xtal 8M" if only the
+ *   Bluepill's 8 MHz crystal oscillates).
  *
  * Screen names: Time, Date, Lock, Freq, EFC, Phase, qErr, GPS, Systems,
  *   Signals, Diag, Lat, Lon, Locator, Alt, Cal, Version, Unit ID.
