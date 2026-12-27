@@ -99,6 +99,8 @@ bool ubx_decode_tim_tp(const ubx_parser_t *p, ubx_tim_tp_t *out) {
   return true;
 }
 
+bool ubx_shows_ublox(const ubx_parser_t *p) { return p->cls != UBX_CLASS_ACK; }
+
 bool ubx_mon_ver_is_timing(const ubx_parser_t *p) {
   // swVersion[30], hwVersion[10], then extension[30] * N
   if (p->cls != UBX_CLASS_MON || p->id != UBX_ID_MON_VER || p->len < 40 ||

@@ -40,7 +40,7 @@ typedef struct {
   uint32_t errors; // framing/checksum errors
   gnss_model_t model;
   // u-blox binary protocol
-  bool ubx_seen;   // any valid UBX frame received
+  bool ubx_seen;   // UBX frame of a u-blox receiver
   bool ubx_timing; // MON-VER names timing firmware (FWVER=TIM)
   uint32_t tim_tp; // TIM-TP messages received
   uint32_t last_tim_tp_ms;

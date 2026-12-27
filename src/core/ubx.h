@@ -19,8 +19,9 @@
 
 #define UBX_SYNC1 0xB5
 #define UBX_SYNC2 0x62
-// longer frames are skipped (still kept in sync)
-#define UBX_PAYLOAD_MAX 160
+// Longer frames are skipped (still kept in sync). Room for a MON-VER with
+// ten extensions (40 + 10 * 30): from M8 on the reply is longer than 160.
+#define UBX_PAYLOAD_MAX 340
 
 #define UBX_CLASS_ACK 0x05
 #define UBX_CLASS_CFG 0x06
@@ -64,6 +65,10 @@ typedef struct {
 } ubx_tim_tp_t;
 
 bool ubx_decode_tim_tp(const ubx_parser_t *p, ubx_tim_tp_t *out);
+
+// True for a frame only a u-blox receiver sends. ACK-ACK and ACK-NAK do not
+// count: the ATGM336H answers UBX commands with them, too.
+bool ubx_shows_ublox(const ubx_parser_t *p);
 
 // True if a MON-VER reply names timing firmware ("FWVER=TIM ..." extension)
 bool ubx_mon_ver_is_timing(const ubx_parser_t *p);

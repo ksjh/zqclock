@@ -132,10 +132,10 @@ int main(void) {
   CHECK_EQ_INT(lines, 1);
 
   // Oversized frame (200 bytes payload): skipped, stays in sync
-  uint8_t big[220];
-  uint8_t big_payload[200];
+  uint8_t big[UBX_PAYLOAD_MAX + 9];
+  uint8_t big_payload[UBX_PAYLOAD_MAX + 1];
   memset(big_payload, 0x42, sizeof(big_payload));
-  n = ubx_build(big, sizeof(big), 0x01, 0x07, big_payload, 200);
+  n = ubx_build(big, sizeof(big), 0x01, 0x07, big_payload, sizeof(big_payload));
   lines = frames = 0;
   feed(&d, big, n);
   feed(&d, tp, tp_len);
@@ -157,6 +157,37 @@ int main(void) {
   n = ubx_build(frame, sizeof(frame), UBX_CLASS_MON, UBX_ID_MON_VER, mv, 100);
   feed(&d, frame, n);
   CHECK(!ubx_mon_ver_is_timing(&last_frame));
+  CHECK(ubx_shows_ublox(&last_frame));
+
+  // From M8 on a MON-VER reply has more extensions (here 8, 280 bytes)
+  uint8_t mv_long[280];
+  memset(mv_long, 0, sizeof(mv_long));
+  memcpy(mv_long, mv, 40);
+  memcpy(mv_long + 220, "FWVER=TIM 1.10", 14);
+  uint8_t frame_long[288];
+  n = ubx_build(frame_long, sizeof(frame_long), UBX_CLASS_MON, UBX_ID_MON_VER,
+                mv_long, sizeof(mv_long));
+  CHECK_EQ_INT(n, sizeof(frame_long));
+  frames = 0;
+  feed(&d, frame_long, n);
+  CHECK_EQ_INT(frames, 1);
+  CHECK(ubx_shows_ublox(&last_frame));
+  CHECK(ubx_mon_ver_is_timing(&last_frame));
+
+  // An ATGM336H answers the UBX probes, too (recorded): NAK for MON-VER, ACK
+  // for CFG-MSG, NAK for CFG-VALSET. That does not make it a u-blox.
+  {
+    static const uint8_t replies[3][10] = {
+        {0xB5, 0x62, 0x05, 0x00, 0x02, 0x00, 0x0A, 0x04, 0x15, 0x3E},
+        {0xB5, 0x62, 0x05, 0x01, 0x02, 0x00, 0x06, 0x01, 0x0F, 0x38},
+        {0xB5, 0x62, 0x05, 0x00, 0x02, 0x00, 0x06, 0x8A, 0x97, 0xBC}};
+    for (int i = 0; i < 3; i++) {
+      frames = 0;
+      feed(&d, replies[i], sizeof(replies[i]));
+      CHECK_EQ_INT(frames, 1);
+      CHECK(!ubx_shows_ublox(&last_frame));
+    }
+  }
 
   // CASIC frames (ATGM336H / AT6558): skipped whole, the sentence that
   // follows directly (no line break in between) is kept

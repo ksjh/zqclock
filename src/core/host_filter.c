@@ -45,6 +45,14 @@ size_t host_filter_byte(host_filter_t *f, char c, uint32_t now_ms, char *out,
     return 1;
   }
 
+  if (c == '$') {
+    // A new line starts: what is held was a stray '$' or a line cut off
+    const size_t n = release(f, out);
+    f->capturing = true;
+    f->buf[0] = c;
+    f->len = 1;
+    return n;
+  }
   if (c == '\n' && f->len >= 6) {
     // Complete query line (prefix matched, otherwise it was released)
     if (f->len > 0 && f->buf[f->len - 1] == '\r')

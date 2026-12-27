@@ -267,6 +267,16 @@ int main(void) {
   CHECK_EQ_STR(query, q);
   CHECK(status_is_id_query(query));
 
+  // A stray '$' or a line cut off right before does not take the query along
+  static const char *const before[] = {"$", "$$", "$CCZ", "$ZQCMD,SET,C"};
+  for (unsigned i = 0; i < sizeof(before) / sizeof(before[0]); i++) {
+    snprintf(mixed, sizeof(mixed), "%s%s\r\n", before[i], q);
+    n = filter_feed(&f, mixed, strlen(mixed), 300, fwd, query);
+    CHECK_EQ_INT(n, strlen(before[i]));
+    CHECK(memcmp(fwd, before[i], n) == 0);
+    CHECK_EQ_STR(query, q);
+  }
+
   // Settings query $CCZQQ,CFG and a command line are captured as well
   sum = 0;
   for (const char *p = "CCZQQ,CFG"; *p; p++)

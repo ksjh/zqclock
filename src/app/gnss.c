@@ -416,6 +416,9 @@ static void parse_line(char *line) {
 
 static void handle_ubx(const ubx_parser_t *f) {
   valid_data();
+  if (!ubx_shows_ublox(f)) {
+    return;
+  }
   st.ubx_seen = true;
   if (st.model == GNSS_MODEL_UNKNOWN) {
     st.model = GNSS_MODEL_UBLOX;

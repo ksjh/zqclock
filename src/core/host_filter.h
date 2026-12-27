@@ -9,7 +9,9 @@
  * bytes after a '$' until the first six characters decide: if they match
  * neither prefix, the held bytes are released in order. If no further byte
  * comes within HOST_FILTER_TIMEOUT_MS, held bytes are released too, so a '$'
- * inside a binary frame never gets stuck.
+ * inside a binary frame never gets stuck. Another '$' releases them as well
+ * and starts over, so a stray '$' or a line cut off does not take the query
+ * after it along.
  */
 #ifndef HOST_FILTER_H
 #define HOST_FILTER_H
