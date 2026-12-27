@@ -166,31 +166,42 @@ found soldered to the crystal pad on the OSC_OUT side instead of OSC_IN,
 so the OCXO reaches OSC_IN only through the 8 MHz crystal. The stock
 firmware starts the clock in crystal mode, whose amplifier copes with
 that; HSE bypass, as in fredzo's and inindev's firmware, needs a logic
-swing at OSC_IN, and on the units reported on the forum fredzo's firmware
-did not get the Bowei's weaker signal through (inindev/gpsdo-fw:README.md).
-zqclock therefore tries bypass first and, if the HSE does not start,
-crystal mode, where the oscillator may take seconds to start; it keeps
-trying both in turn. In crystal mode the oscillator could also run on the
-crystal's own 8 MHz and ignore the OCXO, so zqclock measures the
-frequency against the MCU's internal RC oscillator and only accepts the
-10 MHz. The second page of the `Version` screen (`HSE`) and sentence 90
-show which mode is in use (`HS=B` bypass, `HS=X` crystal). Both
-occur with the factory wiring, depending on the tolerances of crystal and
-MCU: a reflashed stock unit with a Bowei OCXO starts in bypass and locks
-([issue #7](https://github.com/ksjh/zqclock/issues/7)); the same base
-board with another Bluepill starts only in crystal mode and there loses
-about 50 of the 10 million clock periods per second, which is no use for
-timing. zqclock detects these dropouts (clock security system) and shows
-`10MHz / unstable` instead of running with a wrong time. Moving the wire
-to the other crystal pad (C13 side) gives a clean signal at OSC_IN and
-bypass mode; it is recommended for every unit, and needed if the display
-shows that message or `HSE 8.0M`. Found and documented by fredzo:
+swing at OSC_IN, and on the units reported on the forum fredzo's
+firmware did not get the Bowei's weaker signal through
+(inindev/gpsdo-fw:README.md). zqclock therefore tries bypass first and,
+if the HSE does not start, crystal mode, where the oscillator may take
+seconds to start; it keeps trying both in turn. In crystal mode the
+oscillator could also run on the crystal's own 8 MHz and ignore the
+OCXO, so zqclock measures the frequency against the MCU's internal RC
+oscillator and only accepts the 10 MHz. The second page of the `Version`
+screen (`HSE`) and sentence 90 show which mode is in use (`HS=B` bypass,
+`HS=X` crystal). Both occur with the factory wiring, depending on the
+tolerances of crystal and MCU: a reflashed stock unit with a Bowei OCXO
+starts in bypass and locks
+([issue #7](https://github.com/ksjh/zqclock/issues/7)); the same base board with
+another Bluepill starts only in crystal mode and there loses about 50 of
+the 10 million clock periods per second, which is no use for timing.
+zqclock detects these dropouts (clock security system) and shows
+`10MHz / unstable` instead of running with a wrong time.
+
+Moving the wire to the other crystal pad (C13 side) gives a clean signal
+at OSC_IN and bypass mode; it is recommended for every unit, and needed
+if the display shows that message or `HSE 8.0M`. It is also where the
+base board means it to go: the wire's pad there is labelled `PIN5`, and
+pin 5 of the MCU is OSC_IN. The factory wire can be too short for the
+other pad; replace it by one about 10 mm longer. Before plugging the
+Bluepill in, check for continuity from the wire to MCU pin 5 and for no
+connection to GND or pin 6.
+
+![OCXO wire from PIN5 on the base board to OSC_IN on the Bluepill (photo: ksjh)](doc/ocxo-wire-osc-in.jpg)
+
+The wiring error was found and documented by fredzo:
 
 | Wrong | Fixed |
 |---|---|
 | ![Wrong pin (photo: fredzo)](doc/gpsdo-wrong-pin.jpg) | ![Fixed pin (photo: fredzo)](doc/gpsdo-fix-pin.jpg) |
 
-Photos: fredzo.
+Photos in the table: fredzo.
 
 **Replacing the Bluepill:** solder the OCXO wire to the OSC_IN pad, not
 to the OSC_OUT pad as at the factory. The stock Bluepill has no load
@@ -317,7 +328,7 @@ zqclock is a redesign, but it stands on the work of others:
 - **Frederic Borry (fredzo)** continued it in
   [fredzo/gpsdo-fw](https://github.com/fredzo/gpsdo-fw) and documented the
   hardware, its modifications and the OCXO wiring fix; the photos in `doc/`
-  are his, except the oscilloscope screenshot of the 10 MHz output.
+  are his, except those credited to ksjh.
 - Further contributors to that firmware: djch and ksjh.
 - **BH3SAP** designed the hardware.
 
