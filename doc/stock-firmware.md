@@ -220,8 +220,8 @@ mode 1 with preload (contrast). zqclock uses the same channels.
 
 zqclock runs at 70 MHz (HSE × 7) by default, within the
 specification; the build option `ZQ_SYSCLK_MHZ=100` runs it at 100 MHz
-(× 10, APB1 50 MHz) like the stock firmware, see "System clock" in
-`doc/firmware.md`. With
+(× 10, APB1 50 MHz) like the stock firmware, but with 3 flash wait states
+instead of 2, see "System clock" in `doc/firmware.md`. With
 HSE bypass the OCXO signal has to reach OSC_IN (pin 5), with the factory
 wiring through the crystal; where that is too weak, zqclock falls back to
 crystal mode (README, "OCXO wiring on later units").

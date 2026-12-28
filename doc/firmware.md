@@ -847,7 +847,7 @@ The firmware is built for one system clock (`src/core/clock.h`):
 | Build | `ZQ_SYSCLK_MHZ` | PLL | Capture resolution | EFC PWM | Specification |
 |---|---|---|---|---|---|
 | `zqclock` (default) | 70 | 10 MHz × 7 | 14.3 ns | 1.07 kHz | within (max. 72 MHz, APB1 35 MHz) |
-| `zqclock-100mhz` | 100 | 10 MHz × 10 | 10 ns | 1.53 kHz | beyond: SYSCLK 100 MHz, APB1 50 MHz (max. 36 MHz), flash latency 2 |
+| `zqclock-100mhz` | 100 | 10 MHz × 10 | 10 ns | 1.53 kHz | beyond: SYSCLK 100 MHz, APB1 50 MHz (max. 36 MHz), 3 flash wait states (reserved) |
 
 ```sh
 cmake -B build-100 -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=100
@@ -856,10 +856,24 @@ cmake --build build-100        # build-100/zqclock-100mhz.elf and .bin
 
 APB1 has to stay at SYSCLK/2: TIM2 and TIM3 sit on APB1 and must count at
 the same rate as TIM1, which a prescaler of 4 would halve. The stock
-firmware runs exactly so (× 10, APB1 /2, two wait states, see
-`doc/stock-firmware.md`), so many units evidently tolerate it; the margin
+firmware uses the same clocks (× 10, APB1 /2, see
+`doc/stock-firmware.md`), so many units evidently tolerate them; the margin
 over temperature and supply voltage is not specified. Sentence 90 reports
 the clock (`CK=70` or `CK=100`) and the HSE mode (`HS`).
+
+The flash needs wait states at these clocks: 2 in the 70 MHz build, as
+specified for 48 to 72 MHz, and 3 in the 100 MHz build, where the stock
+firmware uses 2. Measured on one genuine STM32F103 at room temperature
+(10 passes over 64 KiB, compared with a pass at 8 MHz):
+
+| Flash wait states | 100 MHz | 110 MHz |
+|---|---|---|
+| 2 | no errors | errors in every pass |
+| 3 | no errors | no errors |
+
+So 2 wait states leave less than 10 % margin at 100 MHz, and 3 at least
+10 %. The reference manual lists 3 as reserved, but the setting takes
+effect on the genuine chips measured. Clones may ignore it.
 
 The gain is the capture resolution, which matters once the qErr
 correction has removed the receiver's sawtooth. Simulation (host test

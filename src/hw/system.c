@@ -201,9 +201,16 @@ bool system_clock_unusable(void) { return clock_note_unusable(&note); }
 
 void system_clock_use_hse(void) {
   clock_note_switching(&note, !(RCC->CR & RCC_CR_HSEBYP));
-  // Two flash wait states (> 48 MHz; specified up to 72 MHz, the stock
-  // firmware also runs 100 MHz with them)
-  FLASH->ACR = FLASH_ACR_PRFTBE | FLASH_ACR_LATENCY_2;
+  // Flash wait states: 2 are specified for 48 to 72 MHz. At 100 MHz they
+  // leave a genuine chip less than 10 % margin; 3 is reserved in the
+  // reference manual, but takes effect there and has at least 10 % margin.
+  // FLASH_ACR_LATENCY_2 is bit 2 of the field, i.e. 4 wait states.
+#if ZQ_SYSCLK_MHZ == 100
+  const uint32_t wait_states = 3;
+#else
+  const uint32_t wait_states = 2;
+#endif
+  FLASH->ACR = FLASH_ACR_PRFTBE | (wait_states << FLASH_ACR_LATENCY_Pos);
 
   // PLL = HSE x 7 (70 MHz) or x 10 (100 MHz); AHB /1, APB2 /1, APB1 /2
   // (35 MHz within the 36 MHz maximum, or 50 MHz beyond it: APB1 must stay
