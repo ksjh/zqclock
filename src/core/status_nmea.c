@@ -57,6 +57,15 @@ size_t status_build(char *out, size_t size, unsigned text_id,
                     const status_report_t *r) {
   char text[96];
   switch (text_id) {
+  case STATUS_CHIP_TEXT_ID: {
+    char tc[16] = "", vd[16] = "";
+    if (r->chip.temp_valid)
+      fmt_fixed(tc, sizeof(tc), r->chip.temp_degc_e2, 2);
+    if (r->chip.vdd_valid)
+      fmt_fixed(vd, sizeof(vd), r->chip.vdd_mv_e1, 1);
+    snprintf(text, sizeof(text), "TC=%s;VD=%s", tc, vd);
+    break;
+  }
   case STATUS_MAIN_TEXT_ID: {
     // Time error in 0.1 ns, rounded half away from zero and limited
     // to the range a phase can have (+-0.5 s)

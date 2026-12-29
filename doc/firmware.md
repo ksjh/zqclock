@@ -20,11 +20,12 @@ src/core/   hardware-independent, host-tested (test/)
   gnss_demux, ubx, qerr   NMEA/UBX/CASIC stream split, UBX frames, TIM-TP
                           sawtooth (qErr) correction
   sats_view     satellites used/in view per constellation and signal
+  chip_sensor   chip temperature and supply voltage from ADC readings
   status_nmea, host_filter   ZQTXT status output, ID query from the host
 lib/        CMSIS core and STM32F1 device headers (Arm, ST; Apache-2.0),
             ST start-up code and SystemInit (Apache-2.0), see lib/README.md
 src/hw/     CMSIS drivers: system (clock, SysTick, watchdog, reset cause), gpio, timebase,
-            uart, flash, lcd, input, syscalls (newlib stubs, no heap)
+            uart, flash, adc, lcd, input, syscalls (newlib stubs, no heap)
 src/app/    main (state machine), gnss, ui
 test/       host tests and the OCXO/GPS simulation model
 ```
@@ -233,6 +234,7 @@ sentence is used instead:
 
 | Text id | When | Content |
 |---|---|---|
+| 89 | every 10 s | `TC=<chip temperature deg C, 0.01>;VD=<supply voltage VDD mV, 0.1>`, empty if not available, see below |
 | 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70 or 100>;HS=<HSE mode: B bypass, X crystal mode through the 8 MHz crystal>` |
 | 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
 | 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>` |
@@ -274,6 +276,7 @@ $ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70;HS=B*40
 $ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00
 $ZQTXT,01,01,92,N=12;Q=1;L=3600;H=0*7F
 $ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P;CF=0*31
+$ZQTXT,01,01,89,TC=31.27;VD=3301.4*5E
 $ZQTXT,02,01,99,UO=0;DF=yy-mm-dd;CT=80;PO=0.0;PF=100*4C
 $ZQTXT,02,02,99,TM=300;GB=9600;SO=1;QM=AUTO;RM=GNSS;GT=AUTO*7C
 ```
@@ -286,7 +289,7 @@ $ZQCMD,RECAL*34
 $ZQTXT,01,01,98,CMD=RECAL;CONF=1A2B*7E
 ```
 
-A program should interpret 91..99 only after it has seen
+A program should interpret 89 and 91..99 only after it has seen
 `ID=ksjh/zqclock` on the same port. New keys may be added within the same
 `PROTO`; `PROTO` changes when existing keys change meaning. The NMEA query
 `$CCZQQ,TXT*2E` (any talker in place of `CC`) is answered with sentence 90
@@ -295,6 +298,26 @@ with sentence 97; none of them is forwarded to the receiver, and all are
 answered even with the periodic status output switched off. Everything else from the host, including
 binary protocols such as UBX, still goes to the receiver, except the
 commands below.
+
+### Chip temperature and supply voltage
+
+TC and VD in sentence 89 are means over 10 s from the MCU's internal
+temperature sensor and internal reference (`src/core/chip_sensor.h`). They
+help to interpret long measurements: temperature, aging and a drifting
+supply otherwise look alike in the frequency. The firmware only reports
+them, nothing in the control loop uses them.
+
+- Only changes are meaningful. By the datasheet, the absolute temperature
+  can be off by some 20 deg C from part to part, and VD by 3 %.
+- TC follows the board, plus the chip's own heating: values at 70 and
+  100 MHz are not comparable. It is not the temperature of the OCXO.
+- VD is the Bluepill's 3.3 V, measured against the internal reference,
+  which drifts with temperature itself, so only larger changes are the
+  supply's. It is not the voltage behind the EFC: the EFC PWM is pulled up
+  to the 5 V of the OCXO, which the MCU cannot measure. If that changes, Z
+  and K change with it in opposite directions.
+- Both fields are empty if the MCU gives no plausible values (possible with
+  clones).
 
 ### Commands on the host port
 

@@ -5,6 +5,9 @@
  *   $ZQTXT,01,01,<id>,<text>*hh<CR><LF>
  *
  * Text identifiers:
+ *   89  every 10 s: from the MCU's internal sensors, means over 10 s
+ *       (core/chip_sensor.h): TC=<chip temperature deg C, 0.01>;
+ *       VD=<supply voltage VDD mV, 0.1>; empty if not available
  *   90  identification, at start-up, every 60 s and on query:
  *       ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex digits>;
  *       CK=<system clock MHz>;HS=<HSE mode: B bypass, X crystal>
@@ -54,8 +57,8 @@
  * States: W wait for GPS, C calibrating, A acquire, T tracking, L locked,
  * H holdover, M manual EFC (loop open).
  * Values are separated by ';' because ',' is the NMEA field delimiter.
- * A program should interpret 91..99 only after it has seen ID=ksjh/zqclock
- * in a 90 sentence on the same port; PROTO changes only if keys change
+ * A program should interpret 89 and 91..99 only after it has seen
+ * ID=ksjh/zqclock in a 90 sentence on the same port; PROTO changes only if keys change
  * meaning (new keys may be added within the same PROTO).
  *
  * Queries: "$ttZQQ,TXT*hh" (NMEA query sentence: any talker tt asks listener
@@ -66,6 +69,7 @@
 #ifndef STATUS_NMEA_H
 #define STATUS_NMEA_H
 
+#include "chip_sensor.h"
 #include "settings.h"
 
 #include <stdbool.h>
@@ -78,6 +82,7 @@
 // 82 characters + NUL
 #define STATUS_SENTENCE_MAX 83
 
+#define STATUS_CHIP_TEXT_ID 89
 #define STATUS_ID_TEXT_ID 90
 #define STATUS_MAIN_TEXT_ID 91
 #define STATUS_GNSS_TEXT_ID 92
@@ -132,6 +137,7 @@ typedef struct {
   char reset_cause;      // 'P', 'W', 'S', 'X', 'L' or 'U' (sentence 93)
   // 10 MHz failures since power-up, reported up to 9 (sentence 93)
   uint8_t clock_failures;
+  chip_sensor_t chip; // chip temperature and VDD (sentence 89)
 } status_report_t;
 
 // Wraps text into a TXT sentence; returns its length, or 0 if the text is

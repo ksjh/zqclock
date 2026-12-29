@@ -71,7 +71,9 @@ int main(void) {
     r.sys_view[i] = 2;
   }
   r.cal_state = 'V';
-  for (unsigned id = STATUS_MAIN_TEXT_ID; id <= STATUS_CAL_TEXT_ID; id++) {
+  for (unsigned id = STATUS_CHIP_TEXT_ID; id <= STATUS_CAL_TEXT_ID; id++) {
+    if (id == STATUS_ID_TEXT_ID)
+      continue;
     acc[0] = '\0';
     n = status_build(s, sizeof(s), id, &r);
     if (n)

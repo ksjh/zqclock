@@ -23,6 +23,7 @@
  * PB10 USART3 TX (to GPS)      USART3, DMA1 ch2
  * PB11 USART3 RX (from GPS)    USART3, DMA1 ch3
  * PC13 LED                     GPIO, active low
+ * -    chip temperature, VDD   ADC1 ch16, ch17 (internal)
  */
 #ifndef BOARD_H
 #define BOARD_H

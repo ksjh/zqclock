@@ -4,6 +4,8 @@
 The firmware sends standard NMEA 0183 TXT sentences with talker ZQ on its
 host port, between the passed-through receiver sentences:
 
+  89  TC=chip temperature deg C;VD=supply voltage VDD mV: from the internal
+      sensors of the MCU, empty if not available (every 10 s)
   90  ID=ksjh/zqclock;PROTO=1;FW=...;UID=...;CK=system clock MHz;HS=HSE mode B bypass/X crystal
       (start-up, every 60 s, on query)
   91  S=state;X=time error ns;F=frequency ppb;P=pwm;T=tau s;C=second counter (every second)
@@ -143,7 +145,7 @@ import zqclock_receiver  # noqa: E402
 
 SIGNATURE = "ksjh/zqclock"
 SUPPORTED_PROTO = 1
-COLUMNS = ["host_time_utc", "uid", "FW", "CK", "HS", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "CF", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "KN", "KF", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT"]
+COLUMNS = ["host_time_utc", "uid", "FW", "CK", "HS", "S", "X", "F", "P", "T", "C", "N", "Q", "L", "H", "RF", "V", "EL", "O", "R", "E", "M", "RC", "CF", "QS", "QE", "QC", "QA", "SG", "SR", "SE", "SC", "SJ", "SI", "B", "BS", "HD", "GO", "HO", "KS", "K", "Z", "KT", "KE", "KN", "KF", "UO", "DF", "CT", "PO", "PF", "TM", "GB", "SO", "QM", "RM", "GT", "TC", "VD"]
 
 
 def checksum(body: str) -> str:
@@ -501,7 +503,7 @@ class Monitor:
             return record
         elif text_id == 98:
             self.replies.append(values)
-        elif text_id in (93, 94, 95, 96, 97, 99):
+        elif text_id in (89, 93, 94, 95, 96, 97, 99):
             self.diag.update(values)  # repeated in every row until they change
         return None
 
@@ -1015,6 +1017,7 @@ def selftest() -> int:
         "$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=70;HS=B*40",
         "$ZQTXT,01,01,93,O=3;R=0;E=7;M=42;RC=P;CF=0*31",
         "$ZQTXT,01,01,96,B=9600;BS=2;HD=5;GO=0;HO=1*38",
+        "$ZQTXT,01,01,89,TC=31.27;VD=3301.4*5E",
         "\ufffdb\r\x01\x10\x00$ZQTXT,01,01,94,QS=-1;QE=-10521;QC=3600;QA=0*42",  # behind a UBX frame
         "$ZQTXT,01,01,91,S=L;X=12.3;F=-1.234;P=50012;T=300;C=86400*00",
         "$ZQTXT,02,01,99,UO=0;DF=yy-mm-dd;CT=80;PO=0.0;PF=100*4C",  # settings, two parts
@@ -1026,6 +1029,7 @@ def selftest() -> int:
     ok = (len(records) == 1 and records[0]["S"] == "L" and records[0]["X"] == "12.3" and records[0]["C"] == "86400" and records[0]["F"] == "-1.234"
           and records[0]["N"] == "12" and records[0]["M"] == "42" and records[0]["QS"] == "-1" and records[0]["uid"] == "3A7F21C4"
           and records[0]["RC"] == "P" and records[0]["CF"] == "0" and records[0]["EL"] == "-1" and records[0]["B"] == "9600" and records[0]["HD"] == "5"
+          and records[0]["TC"] == "31.27" and records[0]["VD"] == "3301.4"
           and records[0]["PF"] == "100" and records[0]["GT"] == "AUTO" and records[0]["TM"] == "300"
           and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode()
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())

@@ -21,6 +21,7 @@
 #include "core/timescale.h"
 #include "core/units.h"
 #include "gnss.h"
+#include "hw/adc.h"
 #include "hw/board.h"
 #include "hw/flash.h"
 #include "hw/input.h"
@@ -602,6 +603,12 @@ static void send_status(void) {
     // only built while constellations are reported
     gnss_host_send(s);
   }
+  // Half a period after the others, so it does not add to their second
+  if (status_count % DIAG_PERIOD_S == DIAG_PERIOD_S / 2u) {
+    r.chip = adc_take();
+    if (status_build(s, sizeof(s), STATUS_CHIP_TEXT_ID, &r))
+      gnss_host_send(s);
+  }
   status_count++;
 }
 
@@ -951,6 +958,7 @@ int main(void) {
   gnss_set_listen_only(app.settings.gnss_tx == GNSS_TX_OFF);
   ts_tracker_reset(&tracker);
   ui_init();
+  adc_init();
 
   last_sample_ms = last_uptime_ms = system_ms();
   for (;;) {
@@ -960,6 +968,7 @@ int main(void) {
     }
     gnss_poll();
     process_pps();
+    adc_poll();
 
     const uint32_t now = system_ms();
     if (now - last_uptime_ms >= 1000u) {

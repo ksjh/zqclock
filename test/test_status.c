@@ -58,10 +58,43 @@ int main(void) {
   CHECK(strstr(s, ";HS=X*") != NULL);
 
   // Typical status
-  status_report_t r = {'L', 12345, -1234, 50012, 300, 12,    23, 1,   3600,
-                       0,   3,     0,     7,     42,  'P',   0,  0,   0,
-                       0,   {0},   {0},   86400, -1,  38400, 0,  5,   0,
-                       1,   'N',   0,     0,     0,   0,     0,  'W', 2};
+  status_report_t r = {'L',
+                       12345,
+                       -1234,
+                       50012,
+                       300,
+                       12,
+                       23,
+                       1,
+                       3600,
+                       0,
+                       3,
+                       0,
+                       7,
+                       42,
+                       'P',
+                       0,
+                       0,
+                       0,
+                       0,
+                       {0},
+                       {0},
+                       86400,
+                       -1,
+                       38400,
+                       0,
+                       5,
+                       0,
+                       1,
+                       'N',
+                       0,
+                       0,
+                       0,
+                       0,
+                       0,
+                       'W',
+                       2,
+                       {true, true, 3127, 33014}};
   n = status_build(s, sizeof(s), 91, &r);
   printf("%s", s);
   check_sentence(s, n, 91);
@@ -109,6 +142,19 @@ int main(void) {
   CHECK(strstr(s, ",94,QS=-1;QE=-10521;QC=3600;QA=0*") != NULL);
 
   // 97: calibration; K, Z and KT only with a valid calibration
+  // 89: chip temperature and supply voltage, empty if not available
+  n = status_build(s, sizeof(s), 89, &r);
+  printf("%s", s);
+  check_sentence(s, n, 89);
+  CHECK(strstr(s, ",89,TC=31.27;VD=3301.4*") != NULL);
+  r.chip.temp_valid = false;
+  status_build(s, sizeof(s), 89, &r);
+  CHECK(strstr(s, ",89,TC=;VD=3301.4*") != NULL);
+  r.chip.vdd_valid = false;
+  n = status_build(s, sizeof(s), 89, &r);
+  check_sentence(s, n, 89);
+  CHECK(strstr(s, ",89,TC=;VD=*") != NULL);
+
   r.cal_state = 'V';
   r.k_ppt_e3 = 10234;
   r.pwm0 = 50012;
@@ -186,7 +232,10 @@ int main(void) {
                        255,
                        65535,
                        'W',
-                       255};
+                       255,
+                       {true, true, INT32_MIN, INT32_MIN}};
+  n = status_build(s, sizeof(s), 89, &w);
+  check_sentence(s, n, 89);
   for (unsigned id = 91; id <= 97; id++) {
     n = status_build(s, sizeof(s), id, &w);
     check_sentence(s, n, id);

@@ -22,6 +22,7 @@ add_executable(zqclock
     src/app/main.c
     src/app/gnss.c
     src/app/ui.c
+    src/hw/adc.c
     src/hw/system.c
     src/hw/gpio.c
     src/hw/timebase.c
@@ -31,6 +32,7 @@ add_executable(zqclock
     src/hw/input.c
     src/hw/syscalls.c
     src/core/calibration.c
+    src/core/chip_sensor.c
     src/core/civil_time.c
     src/core/clock_note.c
     src/core/display_clock.c

@@ -12,6 +12,7 @@
 #ifndef UNITS_H
 #define UNITS_H
 
+#define UV_PER_MV 1000
 #define PS_PER_NS 1000
 #define PS_PER_US 1000000
 #define PS_PER_MS 1000000000
