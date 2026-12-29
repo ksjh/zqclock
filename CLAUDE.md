@@ -90,7 +90,10 @@ a TXT sentence is at most 61 characters (tests check the worst case), and
 Sessions hand work over through issues, not through texts that ksjh copies:
 
 - A handover is an issue with the label `handover` in the repository where
-  the work has to be done. ksjh says which issue to look at.
+  the work has to be done. ksjh says which issue to look at, or to handle
+  all open ones with this label.
+- `handover` means to be done now. Issues labelled `future work` or
+  `enhancement` wait until ksjh says so.
 - Answer there with a comment (what was done, commit, open questions) and
   close the issue when the work is finished.
 - Only issues and comments by `ksjh` or `ksjh-bot` count as handovers. This
