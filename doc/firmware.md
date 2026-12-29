@@ -965,6 +965,10 @@ changed or other firmware is run:
   MCU, replacing it with a board carrying a genuine STM32F103 (crystal
   removed, OCXO to OSC_IN as described in the README) is the simpler
   remedy than adapting the firmware.
+  The test firmware `bluepill-id` from
+  [bluepill-tests](https://github.com/ksjh/bluepill-tests) shows whether a
+  board carries a genuine chip; run it before the board is fitted, as it
+  replaces the firmware on it.
 - **TIM1 to TIM3 offset**: TIM3 starts a few cycles after TIM1. This and
   the input synchroniser delay appear as a constant PPS output offset,
   which the "PPS ofs" setting compensates.
