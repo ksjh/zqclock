@@ -153,7 +153,7 @@ def check_descriptions(path, text, keys):
 def check_columns(path, text, keys):
     for m in re.finditer(r"COLUMNS\s*=\s*\[([^\]]*)\]", text):
         cols = set(re.findall(r"\"([^\"]+)\"", m.group(1)))
-        status = set().union(*(keys[i] for i in keys if i not in (90, 98)))
+        status = set().union(*(keys[i] for i in keys if i not in (88, 90, 98)))
         if not cols & status:
             continue  # some other COLUMNS list
         missing = status - cols

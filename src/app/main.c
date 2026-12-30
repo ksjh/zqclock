@@ -518,8 +518,8 @@ static void send_settings(void) {
 
 static void send_id(void) {
   char s[STATUS_SENTENCE_MAX];
-  if (status_build_id(s, sizeof(s), FIRMWARE_VERSION, app.uid,
-                      app.clock_crystal)) {
+  if (status_build_id(s, sizeof(s), FIRMWARE_VERSION, app.uid, ZQ_SYSCLK_MHZ,
+                      app.clock_crystal ? 'X' : 'B')) {
     gnss_host_send(s);
   }
 }
@@ -849,6 +849,21 @@ static void handle_host_line(const char *line) {
 // at power-up, "Wait / 10MHz" this long before the error
 #define HSE_START_MS 10000u
 
+// refused chip: sentences 90 and 88 this often, so that a host finds the
+// unit within 1 s at any baud rate it tries
+#define REFUSED_PERIOD_MS 500u
+
+// Tells the host why the unit does not run. Sent also with the status output
+// switched off, and without reading the port: commands are not answered.
+static void send_refused(void) {
+  char s[STATUS_SENTENCE_MAX];
+  size_t n = status_build_id(s, sizeof(s), FIRMWARE_VERSION, app.uid,
+                             (int)(SystemCoreClock / 1000000u), 0);
+  uart_write(UART_HOST, (const uint8_t *)s, n);
+  n = status_build_refused(s, sizeof(s));
+  uart_write(UART_HOST, (const uint8_t *)s, n);
+}
+
 // No 10 MHz (at start-up or lost while running): outputs off, show the error
 // and wait for the OCXO. Once its clock is back and stable: at start-up,
 // return with the HSE running and how it runs; lost while running, restart,
@@ -870,6 +885,9 @@ static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
   ui_init();
   uint32_t hse_ok_ms = 0;
   uint32_t waited_ms = 0;
+  if (app.clock_chip) {
+    uart_init(UART_HOST, app.settings.gps_baud);
+  }
   bool retried = false;
   system_hse_probe_preferred();
   for (;;) {
@@ -882,6 +900,10 @@ static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
     }
     if (app.clock_chip) {
       // Only another build or another chip helps
+      uart_poll(UART_HOST);
+      if (waited_ms % REFUSED_PERIOD_MS == 0) {
+        send_refused();
+      }
       continue;
     }
     if (app.clock_unstable) {

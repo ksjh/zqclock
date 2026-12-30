@@ -26,6 +26,10 @@ typedef enum {
 // some 120 ms more for the check of a crystal-mode start.
 clock_start_t system_clock_init(void);
 
+// Clock of APB1 (UARTs) in Hz: half the system clock, or 8 MHz on the
+// internal oscillator after a failed clock start
+uint32_t system_apb1_hz(void);
+
 // SysTick at 1 kHz; `tick_hook` is called from the SysTick interrupt
 void system_tick_init(void (*tick_hook)(void));
 

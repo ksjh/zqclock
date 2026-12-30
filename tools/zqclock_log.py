@@ -4,6 +4,8 @@
 The firmware sends standard NMEA 0183 TXT sentences with talker ZQ on its
 host port, between the passed-through receiver sentences:
 
+  88  NR=reason CHIP;BC=system clock of the build MHz: the firmware refuses to
+      run on this chip (every 0.5 s with 90, only then)
   90  ID=ksjh/zqclock;PROTO=1;FW=...;UID=...;CK=system clock MHz;HS=HSE mode B bypass/X crystal
       (start-up, every 60 s, on query)
   91  S=state;X=time error ns;F=frequency ppb;P=pwm;T=tau s;C=second counter (every second)
@@ -461,6 +463,7 @@ class Monitor:
         self.identified = False
         self.uid = ""
         self.ident = {}  # FW, CK and HS from 90
+        self.refused = False  # 88 seen
         self.current = None  # record being assembled from 91 and 92
         self.diag = {}  # latest 93 and 94 values
         self.replies = []  # command replies (98) not yet taken
@@ -499,6 +502,11 @@ class Monitor:
             record.update(self.diag)
             self.current = None
             return record
+        elif text_id == 88:
+            if not self.refused:
+                print("the unit does not run: its %s MHz firmware does not support this chip (NR=%s)"
+                      % (values.get("BC"), values.get("NR")), file=sys.stderr)
+            self.refused = True
         elif text_id == 98:
             self.replies.append(values)
         elif text_id in (93, 94, 95, 96, 97, 99):

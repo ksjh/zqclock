@@ -233,6 +233,7 @@ sentence is used instead:
 
 | Text id | When | Content |
 |---|---|---|
+| 88 | every 0.5 s together with 90, only while the firmware refuses to run on this chip (see "System clock") | `NR=<reason: CHIP>;BC=<system clock of this build, MHz>` |
 | 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70, 100 or 200>;HS=<HSE mode: B bypass, X crystal mode through the 8 MHz crystal>` |
 | 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
 | 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>` |
@@ -895,11 +896,38 @@ works very similarly but has a die of its own.
   (`src/hw/mh2103.c`), which also sets the flash timing. The chip ignores
   the wait states.
 - **Only one variant:** the firmware compares the checksum of the boot ROM
-  with the one variant whose clock routine is known. On every other chip,
-  a genuine STM32F103 included, it does not start the clock and shows
-  `MH2103A / needed`; flash one of the other builds then.
+  with the one variant whose clock routine is known. It refuses to run on
+  every other chip, see below.
 - **Which chip is it?** `bluepill-id` tells (see "Hardware assumptions to
   check").
+
+**On any other chip the 200 MHz build refuses to run**: on a genuine
+STM32F103, on other clones, and on members of the MH2103A family with
+another boot ROM. It does not fall back to a slower clock, because each
+build is made for one clock. Flash the 70 or 100 MHz build then. Until
+power-off or reset:
+
+| | On a refused chip |
+|---|---|
+| Clock | internal 8 MHz oscillator; the HSE stays off, the 10 MHz is not looked for |
+| Display | `MH2103A / needed` |
+| Host port | sentences 90 and 88 every 0.5 s, at the stored `GPS bd`, also with the status output off. Nothing else, and no answer to queries and commands |
+| PPS output (PB1) | low |
+| Lock outputs, LED | inactive |
+| EFC (PA9) | not controlled, its level is not defined. The OCXO runs and its 10 MHz is present, but it can be off by 1 ppm or more: do not use it |
+| Settings and calibration | read, never written |
+| Button and encoder | no function, the factory reset at power-up included |
+| Receiver port | not used |
+
+```
+$ZQTXT,01,01,90,ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=8;HS=*3D
+$ZQTXT,01,01,88,NR=CHIP;BC=200*55
+```
+
+`CK=8` is the clock in use, and `HS` is empty because the HSE is off. The
+baud rate is derived from the internal oscillator, which is accurate to
+about 1 % at room temperature; at 460800 baud the divider adds another 2 %,
+so the text may then be unreadable.
 
 The interrupts use the priorities 0, 2 and 4, in every build: chips with 3
 priority bits instead of 4 ignore the lowest one, so 0 and 1 would be the

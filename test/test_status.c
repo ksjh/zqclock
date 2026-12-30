@@ -46,7 +46,7 @@ int main(void) {
   size_t n;
 
   // Identification
-  n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u, false);
+  n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u, ZQ_SYSCLK_MHZ, 'B');
   printf("%s", s);
   check_sentence(s, n, 90);
   CHECK(strstr(s, "ID=ksjh/zqclock;PROTO=1;FW=1.0-dev;UID=3A7F21C4;CK=") !=
@@ -54,9 +54,18 @@ int main(void) {
   CHECK(strstr(s, ZQ_SYSCLK_MHZ == 70    ? ";CK=70;HS=B*"
                   : ZQ_SYSCLK_MHZ == 100 ? ";CK=100;HS=B*"
                                          : ";CK=200;HS=B*") != NULL);
-  n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u, true);
+  n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u, ZQ_SYSCLK_MHZ, 'X');
   check_sentence(s, n, 90);
   CHECK(strstr(s, ";HS=X*") != NULL);
+
+  // Refused chip: on the internal oscillator, HSE off
+  n = status_build_id(s, sizeof(s), "1.0-dev", 0x3A7F21C4u, 8, 0);
+  check_sentence(s, n, 90);
+  CHECK(strstr(s, ";CK=8;HS=*") != NULL);
+  n = status_build_refused(s, sizeof(s));
+  printf("%s", s);
+  check_sentence(s, n, 88);
+  CHECK(strstr(s, ",88,NR=CHIP;BC=") != NULL);
 
   // Typical status
   status_report_t r = {'L', 12345, -1234, 50012, 300, 12,    23, 1,   3600,

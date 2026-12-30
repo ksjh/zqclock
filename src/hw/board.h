@@ -31,7 +31,6 @@
 #include "stm32f1xx.h"
 
 #define BOARD_HCLK_HZ ((uint32_t)ZQ_SYSCLK_HZ)
-#define BOARD_APB1_HZ (BOARD_HCLK_HZ / 2u)
 
 // Encoder direction: with 1, turning right (clockwise) increases values and
 // moves to the next screen; checked on a stock BH3SAP unit (December 2026).

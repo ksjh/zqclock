@@ -286,6 +286,11 @@ clock_start_t system_clock_init(void) {
   return r;
 }
 
+uint32_t system_apb1_hz(void) {
+  // The only prescaler used is 2
+  return RCC->CFGR & RCC_CFGR_PPRE1 ? SystemCoreClock / 2u : SystemCoreClock;
+}
+
 void NMI_Handler(void) {
   if (RCC->CIR & RCC_CIR_CSSF) {
     // The hardware has already switched SYSCLK to HSI (8 MHz) and

@@ -5,9 +5,13 @@
  *   $ZQTXT,01,01,<id>,<text>*hh<CR><LF>
  *
  * Text identifiers:
+ *   88  every 0.5 s, together with 90, while the firmware refuses to run on
+ *       this chip (200 MHz build on a chip that is not supported):
+ *       NR=<reason: CHIP>;BC=<system clock of this build, MHz>
  *   90  identification, at start-up, every 60 s and on query:
  *       ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex digits>;
- *       CK=<system clock MHz>;HS=<HSE mode: B bypass, X crystal>
+ *       CK=<system clock MHz>;HS=<HSE mode: B bypass, X crystal>;
+ *       with 88: CK=8 (internal oscillator), HS empty (HSE off)
  *   91  every second: S=<state>;X=<time error ns, 0.1 ns>;
  *       F=<frequency ppb>;P=<pwm>;T=<tau s>;C=<second counter>
  *   92  every second: N=<satellites>;Q=<fix quality>;L=<s locked>;
@@ -78,6 +82,7 @@
 // 82 characters + NUL
 #define STATUS_SENTENCE_MAX 83
 
+#define STATUS_REFUSED_TEXT_ID 88
 #define STATUS_ID_TEXT_ID 90
 #define STATUS_MAIN_TEXT_ID 91
 #define STATUS_GNSS_TEXT_ID 92
@@ -142,10 +147,12 @@ size_t status_sentence(char *out, size_t size, unsigned text_id,
 size_t status_sentence_part(char *out, size_t size, unsigned total,
                             unsigned part, unsigned text_id, const char *text);
 
-// `crystal`: the HSE runs in crystal mode (through the Bluepill's 8 MHz
-// crystal) instead of bypass
+// `clock_mhz`: the system clock in use; `hse_mode`: 'B' bypass, 'X' crystal
+// mode (through the Bluepill's 8 MHz crystal), 0 if the HSE is off
 size_t status_build_id(char *out, size_t size, const char *firmware,
-                       uint32_t uid, bool crystal);
+                       uint32_t uid, int clock_mhz, char hse_mode);
+// 88: this build does not run on this chip
+size_t status_build_refused(char *out, size_t size);
 size_t status_build(char *out, size_t size, unsigned text_id,
                     const status_report_t *r);
 

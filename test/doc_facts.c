@@ -56,7 +56,12 @@ int main(void) {
   printf("clock %d\n", ZQ_SYSCLK_MHZ);
   char acc[256];
   acc[0] = '\0';
-  n = status_build_id(s, sizeof(s), "1.0", 0x12345678u, false);
+  if (status_build_refused(s, sizeof(s)))
+    collect_keys(s, acc, sizeof(acc));
+  print_keys(STATUS_REFUSED_TEXT_ID, acc);
+
+  acc[0] = '\0';
+  n = status_build_id(s, sizeof(s), "1.0", 0x12345678u, ZQ_SYSCLK_MHZ, 'B');
   if (n)
     collect_keys(s, acc, sizeof(acc));
   print_keys(STATUS_ID_TEXT_ID, acc);

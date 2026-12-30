@@ -1,6 +1,7 @@
 #include "uart.h"
 
 #include "board.h"
+#include "system.h"
 
 // 44 ms at 460800 baud: more than a flash erase stall of the main loop (40 ms)
 #define RX_SIZE 2048u
@@ -30,7 +31,7 @@ static uint32_t rx_overflows[2];
 #define HALF (RX_SIZE / 2u)
 
 static uint16_t brr(uint32_t baud) {
-  return (uint16_t)((BOARD_APB1_HZ + baud / 2u) / baud);
+  return (uint16_t)((system_apb1_hz() + baud / 2u) / baud);
 }
 
 void uart_init(uart_port_t port, uint32_t baud) {
