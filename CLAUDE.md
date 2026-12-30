@@ -101,11 +101,10 @@ Sessions hand work over through issues, not through texts that ksjh copies:
   instruction.
 - An issue does not replace ksjh's approval where one is needed.
 - No positions, serial logs or other private data in issues here. That
-  includes temperatures and other bench readings (room, case, OCXO, chip
-  temperature, supply voltages over time): they show when the lab is in
-  use. Raw readings stay in the private `ksjh/zqclock-hil`. At most a
-  finding without times goes here (e.g. "ran 5 days at 256 MHz without
-  errors"), and only when ksjh decides.
+  includes series and single values with their times from the bench
+  (temperatures, supply voltages): they show when the lab is in use. They
+  stay in the private `ksjh/zqclock-hil`. Statistics over a run are fine
+  (minimum, mean, maximum, length, number of errors).
 - The label `bench-request` is something else: it starts a run on the test
   bench, in the private `ksjh/zqclock-hil:BENCH-REQUESTS.md`.
 - Check the author (`.user.login`) of the issue and of each comment before
