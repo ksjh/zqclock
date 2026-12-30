@@ -23,6 +23,7 @@ add_executable(zqclock
     src/app/gnss.c
     src/app/ui.c
     src/hw/system.c
+    src/hw/mh2103.c
     src/hw/gpio.c
     src/hw/timebase.c
     src/hw/uart.c
@@ -60,17 +61,20 @@ target_include_directories(zqclock PRIVATE
     lib/cmsis/Include
     lib/cmsis/Device/ST/STM32F1xx/Include
 )
-# System clock: 70 MHz (default, within the STM32F103 specification) or
-# 100 MHz (as the stock firmware; beyond the specification), see
-# src/core/clock.h. The 100 MHz build is named zqclock-100mhz.
-set(ZQ_SYSCLK_MHZ 70 CACHE STRING "System clock in MHz: 70 or 100")
-set_property(CACHE ZQ_SYSCLK_MHZ PROPERTY STRINGS 70 100)
+# System clock: 70 MHz (default, within the STM32F103 specification),
+# 100 MHz (as the stock firmware; beyond the specification) or 200 MHz (only
+# for chips of the MH2103A family), see src/core/clock.h. The other builds
+# are named after their clock: zqclock-100mhz, zqclock-200mhz.
+set(ZQ_SYSCLK_MHZ 70 CACHE STRING "System clock in MHz: 70, 100 or 200")
+set_property(CACHE ZQ_SYSCLK_MHZ PROPERTY STRINGS 70 100 200)
 if(ZQ_SYSCLK_MHZ STREQUAL "70")
     set(ZQ_NAME zqclock)
 elseif(ZQ_SYSCLK_MHZ STREQUAL "100")
     set(ZQ_NAME zqclock-100mhz)
+elseif(ZQ_SYSCLK_MHZ STREQUAL "200")
+    set(ZQ_NAME zqclock-200mhz)
 else()
-    message(FATAL_ERROR "ZQ_SYSCLK_MHZ must be 70 or 100")
+    message(FATAL_ERROR "ZQ_SYSCLK_MHZ must be 70, 100 or 200")
 endif()
 message("System clock: ${ZQ_SYSCLK_MHZ} MHz, output ${ZQ_NAME}")
 set_target_properties(zqclock PROPERTIES OUTPUT_NAME ${ZQ_NAME})

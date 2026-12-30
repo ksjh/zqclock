@@ -42,6 +42,12 @@ int main(void) {
   CHECK_EQ_INT(ts_ps_to_ticks(-300000000000LL), -21000000);
   CHECK_EQ_INT(ts_ps_to_ticks(7142), 0);
   CHECK_EQ_INT(ts_ps_to_ticks(7143), 1);
+#elif ZQ_SYSCLK_MHZ == 200
+  CHECK_EQ_INT(ts_ticks_to_ps(1), 5000);
+  CHECK_EQ_INT(ts_ps_to_ticks(100000), 20);
+  CHECK_EQ_INT(ts_ps_to_ticks(-300000000000LL), -60000000);
+  CHECK_EQ_INT(ts_ps_to_ticks(2499), 0);
+  CHECK_EQ_INT(ts_ps_to_ticks(2500), 1);
 #else
   CHECK_EQ_INT(ts_ticks_to_ps(1), 10000);
   CHECK_EQ_INT(ts_ps_to_ticks(100000), 10);
@@ -244,6 +250,10 @@ int main(void) {
     CHECK_EQ_INT(ticks, -32);
     // the loop moves the remaining +4.5 ns
     CHECK_EQ_INT(rest, 4543);
+#elif ZQ_SYSCLK_MHZ == 200
+    // -455 ns or -450 ns: -90.52 ticks
+    CHECK_EQ_INT(ticks, -91);
+    CHECK_EQ_INT(rest, 2400);
 #else
     CHECK_EQ_INT(ticks, -45);
     CHECK_EQ_INT(rest, -2600);

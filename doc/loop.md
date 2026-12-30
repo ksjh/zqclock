@@ -32,11 +32,11 @@ of the PPS output, without a separate time interval counter.
 ## Measurement
 
 - **Capture:** TIM1 CH1 (PA8) captures the GPS PPS on the tick counter at
-  the system clock: 14.3 ns per tick at 70 MHz, 10 ns at 100 MHz
+  the system clock: 14.3 ns per tick at 70 MHz, 10 ns at 100 MHz, 5 ns at 200 MHz
   (`doc/firmware.md`, "System clock"). The phase change between two
   captures comes from the 16-bit capture values alone, so a late interrupt
   costs nothing (`src/core/timescale.h`). After a gap of more than 400 s
-  (280 s at 100 MHz) or a capture overrun the tracker resynchronises
+  (280 s at 100 MHz, 140 s at 200 MHz) or a capture overrun the tracker resynchronises
   (`R` on the diagnostics screen).
 - **Resolution:** the capture quantises x to one tick. With the PPS noise
   of a receiver (some 10 ns) this averages out; the loop sees x in ps.

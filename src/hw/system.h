@@ -16,11 +16,12 @@ typedef enum {
   CLOCK_WRONG,   // started only in crystal mode, but not on the OCXO's
                  // 10 MHz (e.g. on the crystal's own 8 MHz), or the
                  // frequency could not be measured
+  CLOCK_CHIP,    // this build does not support the chip (200 MHz build only)
 } clock_start_t;
 
 // Starts the HSE, first in bypass mode, then in crystal mode with a
 // frequency check, and switches to it x7 = 70 MHz (or x10 = 100 MHz,
-// core/clock.h). With CLOCK_NONE or CLOCK_WRONG the MCU stays on the
+// x20 = 200 MHz, core/clock.h). Otherwise the MCU stays on the
 // internal 8 MHz oscillator. Takes some 100 ms on HSI without the 10 MHz,
 // some 120 ms more for the check of a crystal-mode start.
 clock_start_t system_clock_init(void);

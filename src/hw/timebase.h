@@ -19,7 +19,7 @@
  * runs a few ticks behind TIM1 (trigger delay); this constant is part of that
  * offset.
  *
- * Interrupt priorities: TIM2 (arming) 0, TIM1 (capture) 1, SysTick 3.
+ * Interrupt priorities: TIM2 (arming) 0, TIM1 (capture) 2, SysTick 4.
  * Flash erase stalls the CPU, interrupts included, for ~20-40 ms, so
  * settings are only written 600-750 ms after an on-time edge was armed
  * (timebase_edge_ms), when every pulse of that second has been armed

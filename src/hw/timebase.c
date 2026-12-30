@@ -143,8 +143,9 @@ void timebase_init(uint16_t pwm, uint8_t contrast_percent) {
   TIM2->DIER = TIM_DIER_CC1IE;
   TIM1->SR = 0;
   TIM1->DIER = TIM_DIER_CC1IE;
+  // even priorities only, see system_tick_init()
   NVIC_SetPriority(TIM2_IRQn, 0);
-  NVIC_SetPriority(TIM1_CC_IRQn, 1);
+  NVIC_SetPriority(TIM1_CC_IRQn, 2);
   NVIC_EnableIRQ(TIM2_IRQn);
   NVIC_EnableIRQ(TIM1_CC_IRQn);
 }

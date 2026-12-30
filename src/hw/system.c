@@ -3,6 +3,7 @@
 #include "board.h"
 #include "core/clock_note.h"
 #include "core/hse_check.h"
+#include "mh2103.h"
 
 static volatile uint32_t ms_counter;
 static void (*hook)(void);
@@ -205,23 +206,33 @@ void system_clock_use_hse(void) {
   // leave a genuine chip less than 10 % margin; 3 is reserved in the
   // reference manual, but takes effect there and has at least 10 % margin.
   // FLASH_ACR_LATENCY_2 is bit 2 of the field, i.e. 4 wait states.
-#if ZQ_SYSCLK_MHZ == 100
+  // The MH2103A family ignores the setting; mh2103_set_pll() sets its flash
+  // timing instead.
+#if ZQ_SYSCLK_MHZ == 200
+  const uint32_t wait_states = 0;
+#elif ZQ_SYSCLK_MHZ == 100
   const uint32_t wait_states = 3;
 #else
   const uint32_t wait_states = 2;
 #endif
   FLASH->ACR = FLASH_ACR_PRFTBE | (wait_states << FLASH_ACR_LATENCY_Pos);
 
-  // PLL = HSE x 7 (70 MHz) or x 10 (100 MHz); AHB /1, APB2 /1, APB1 /2
-  // (35 MHz within the 36 MHz maximum, or 50 MHz beyond it: APB1 must stay
-  // at SYSCLK/2 for TIM2/TIM3 to count at the full rate)
-#if ZQ_SYSCLK_MHZ == 100
-  const uint32_t pllmul = RCC_CFGR_PLLMULL10;
+  // PLL = HSE x 7 (70 MHz), x 10 (100 MHz) or x 20 (200 MHz); AHB /1,
+  // APB2 /1, APB1 /2 (35 MHz within the 36 MHz maximum of the STM32F103, or
+  // 50 MHz beyond it: APB1 must stay at SYSCLK/2 for TIM2/TIM3 to count at
+  // the full rate)
+  const uint32_t buses =
+      RCC_CFGR_HPRE_DIV1 | RCC_CFGR_PPRE2_DIV1 | RCC_CFGR_PPRE1_DIV2;
+#if ZQ_SYSCLK_MHZ == 200
+  mh2103_set_pll(ZQ_SYSCLK_MHZ / 10);
+  // Keep what the ROM routine has set
+  RCC->CFGR =
+      (RCC->CFGR & ~(RCC_CFGR_HPRE | RCC_CFGR_PPRE1 | RCC_CFGR_PPRE2)) | buses;
+#elif ZQ_SYSCLK_MHZ == 100
+  RCC->CFGR = RCC_CFGR_PLLSRC | RCC_CFGR_PLLMULL10 | buses;
 #else
-  const uint32_t pllmul = RCC_CFGR_PLLMULL7;
+  RCC->CFGR = RCC_CFGR_PLLSRC | RCC_CFGR_PLLMULL7 | buses;
 #endif
-  RCC->CFGR = RCC_CFGR_PLLSRC | pllmul | RCC_CFGR_HPRE_DIV1 |
-              RCC_CFGR_PPRE2_DIV1 | RCC_CFGR_PPRE1_DIV2;
   RCC->CR |= RCC_CR_PLLON;
   while (!(RCC->CR & RCC_CR_PLLRDY)) {
   }
@@ -242,7 +253,10 @@ clock_start_t system_clock_init(void) {
   // in bypass mode since power-up only crystal mode: it may start slowly,
   // so bypass has to wait for system_hse_probe().
   clock_start_t r;
-  if (note.prefer_crystal) {
+  if (ZQ_SYSCLK_MHZ > 100 && !mh2103_detect()) {
+    // The PLL of other chips ends at x 16, and they lack the ROM routine
+    r = CLOCK_CHIP;
+  } else if (note.prefer_crystal) {
     r = !hse_start(false) ? CLOCK_NONE
         : hse_is_ocxo()   ? CLOCK_CRYSTAL
                           : CLOCK_WRONG;
@@ -262,7 +276,7 @@ clock_start_t system_clock_init(void) {
     // started once, but not again in this short time: system_hse_probe()
     r = CLOCK_NONE;
   }
-  if (r == CLOCK_NONE || r == CLOCK_WRONG) {
+  if (r == CLOCK_NONE || r == CLOCK_WRONG || r == CLOCK_CHIP) {
     hse_off();
     RCC->CR &= ~RCC_CR_HSEBYP;
     SystemCoreClock = 8000000u;
@@ -335,8 +349,9 @@ void system_tick_init(void (*tick_hook)(void)) {
   hook = tick_hook;
   SysTick->LOAD = SystemCoreClock / 1000u - 1u;
   SysTick->VAL = 0;
-  // lowest of the interrupts used
-  NVIC_SetPriority(SysTick_IRQn, 3);
+  // Lowest of the interrupts used. Only even priorities: chips with 3
+  // priority bits instead of 4 ignore the lowest one
+  NVIC_SetPriority(SysTick_IRQn, 4);
   SysTick->CTRL = SysTick_CTRL_CLKSOURCE_Msk | SysTick_CTRL_TICKINT_Msk |
                   SysTick_CTRL_ENABLE_Msk;
 }

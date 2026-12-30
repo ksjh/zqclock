@@ -11,8 +11,8 @@ set(CORE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../src/core)
 
 add_compile_options(-Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all)
 
-# System clock the tests assume (core/clock.h): 70 (default) or 100
-set(ZQ_SYSCLK_MHZ 70 CACHE STRING "System clock in MHz: 70 or 100")
+# System clock the tests assume (core/clock.h): 70 (default), 100 or 200
+set(ZQ_SYSCLK_MHZ 70 CACHE STRING "System clock in MHz: 70, 100 or 200")
 add_compile_definitions(ZQ_SYSCLK_MHZ=${ZQ_SYSCLK_MHZ})
 add_link_options(-fsanitize=address,undefined)
 

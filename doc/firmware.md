@@ -233,7 +233,7 @@ sentence is used instead:
 
 | Text id | When | Content |
 |---|---|---|
-| 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70 or 100>;HS=<HSE mode: B bypass, X crystal mode through the 8 MHz crystal>` |
+| 90 | start-up, every 60 s, on query | `ID=ksjh/zqclock;PROTO=1;FW=<version>;UID=<8 hex>;CK=<system clock MHz, 70, 100 or 200>;HS=<HSE mode: B bypass, X crystal mode through the 8 MHz crystal>` |
 | 91 | every second | `S=<state>;X=<time error ns, 0.1 ns>;F=<frequency ppb>;P=<PWM>;T=<tau s>;C=<second counter>` |
 | 92 | every second | `N=<satellites used>;Q=<fix quality>;L=<s locked>;H=<s holdover>;RF=<reference: G GNSS, P PPS only>;V=<satellites in view, empty if unknown>;EL=<EFC limit since the last lock: 1 upper, -1 lower, 0 none>` |
 | 93 | every 10 s | `O=<outliers>;R=<resyncs>;E=<NMEA errors>;M=<missing PPS s>;RC=<cause of the last reset: P power-on, W watchdog, S software (restart after the 10 MHz returned, or factory reset), X reset pin, L low-power, U unknown>;CF=<10 MHz failures since power-up, up to 9>` |
@@ -493,8 +493,9 @@ them, such as Quectel's LG290P (460800 by default, see below):
   continuously (e.g. 10 Hz with many satellites, about 30 kB/s) fills the
   ring in about 70 ms, at the full 460800 baud in 44 ms. `GO` in sentence
   96 counts ring overflows; it should stay 0.
-- The baud rate divider is off by -0.06 % (70 MHz build) or -0.45 %
-  (100 MHz) at 460800, well within what a UART tolerates.
+- The baud rate divider is off by -0.06 % (70 MHz build), -0.45 %
+  (100 MHz) or +0.01 % (200 MHz) at 460800, well within what a UART
+  tolerates.
 - The host port runs at the same rate: the USB-UART adapter has to support
   it (CH340/CH343, CP2102, FT232R do).
 - zqclock knows no commands of these receivers: set `GPS bd` to the
@@ -523,8 +524,9 @@ V1.4):
   `GA`, `GB`/`BD`, `GQ`, `GI` for NavIC; `GN` for combined sentences).
 - PPS accuracy 5 ns (1σ) in the specification, measured with a signal
   simulator at -130 dBm. The firmware measures the PPS in ticks of the
-  system clock (14.29 ns at 70 MHz, 10 ns at 100 MHz; 4.1 or 2.9 ns
-  RMS of quantisation), so the 100 MHz build gains relatively more here.
+  system clock (14.29 ns at 70 MHz, 10 ns at 100 MHz, 5 ns at 200 MHz; 4.1,
+  2.9 or 1.4 ns RMS of quantisation), so the faster builds gain relatively
+  more here.
   zqclock corrects a PPS quantisation error only from u-blox TIM-TP.
 
 Changing "GPS bd" in the menu tells the receiver to switch (same commands,
@@ -731,7 +733,7 @@ M8T-class receivers) and reports, in UBX-TIM-TP, the quantisation error
 Limits:
 
 - **Capture resolution.** TIM1 captures with 14.3 ns resolution (70 MHz;
-  10 ns in the 100 MHz build, see "System clock"),
+  10 ns in the 100 MHz and 5 ns in the 200 MHz build, see "System clock"),
   which is of the same order as the M8T sawtooth. Once qErr is removed, the
   capture quantisation itself becomes a hanging bridge whenever the
   receiver sawtooth moves slowly. In the simulation (21 ns sawtooth, 2 ns
@@ -840,7 +842,7 @@ without leaving `L`). The value is stored in 0.1 ns steps since settings
 version 7; version 6 records (whole ns) are converted when the firmware
 starts.
 
-## System clock: 70 MHz or 100 MHz
+## System clock: 70 MHz, 100 MHz or 200 MHz
 
 The firmware is built for one system clock (`src/core/clock.h`):
 
@@ -848,10 +850,13 @@ The firmware is built for one system clock (`src/core/clock.h`):
 |---|---|---|---|---|---|
 | `zqclock` (default) | 70 | 10 MHz × 7 | 14.3 ns | 1.07 kHz | within (max. 72 MHz, APB1 35 MHz) |
 | `zqclock-100mhz` | 100 | 10 MHz × 10 | 10 ns | 1.53 kHz | beyond: SYSCLK 100 MHz, APB1 50 MHz (max. 36 MHz), 3 flash wait states (reserved) |
+| `zqclock-200mhz` | 200 | 10 MHz × 20 | 5 ns | 3.05 kHz | only for chips of the MH2103A family (see below) |
 
 ```sh
 cmake -B build-100 -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=100
 cmake --build build-100        # build-100/zqclock-100mhz.elf and .bin
+cmake -B build-200 -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=200
+cmake --build build-200        # build-200/zqclock-200mhz.elf and .bin
 ```
 
 APB1 has to stay at SYSCLK/2: TIM2 and TIM3 sit on APB1 and must count at
@@ -859,7 +864,7 @@ the same rate as TIM1, which a prescaler of 4 would halve. The stock
 firmware uses the same clocks (× 10, APB1 /2, see
 `doc/stock-firmware.md`), so many units evidently tolerate them; the margin
 over temperature and supply voltage is not specified. Sentence 90 reports
-the clock (`CK=70` or `CK=100`) and the HSE mode (`HS`).
+the clock (`CK=70`, `CK=100` or `CK=200`) and the HSE mode (`HS`).
 
 The flash needs wait states at these clocks: 2 in the 70 MHz build, as
 specified for 48 to 72 MHz, and 3 in the 100 MHz build, where the stock
@@ -875,6 +880,31 @@ So 2 wait states leave less than 10 % margin at 100 MHz, and 3 at least
 10 %. The reference manual lists 3 as reserved, but the setting takes
 effect on the genuine chips measured. Clones may ignore it.
 
+**The 200 MHz build is for chips of the MH2103A family only** and has not
+run on hardware yet. The MH2103A is a Cortex-M3 microcontroller by
+Megahunt, compatible with the STM32F103, but faster. Such chips are often
+sold with STM32F103C8T6 markings: die photos show
+[an original MH2103ACBT6](https://www.richis-lab.de/STM32_11.htm),
+[a fake STM32F103C8T6 with the same dies](https://www.richis-lab.de/STM32_12.htm)
+and [a chip marked 2514F062](https://www.richis-lab.de/STM32_13.htm), which
+works very similarly but has a die of its own.
+
+- **Clock:** the family is intended for up to 216 MHz. 200 MHz is the
+  highest multiple of 10 MHz below that with a round tick (5 ns).
+- **PLL:** factors above 16 need a routine in the chip's ROM
+  (`src/hw/mh2103.c`), which also sets the flash timing. The chip ignores
+  the wait states.
+- **Only one variant:** the firmware compares the checksum of the boot ROM
+  with the one variant whose clock routine is known. On every other chip,
+  a genuine STM32F103 included, it does not start the clock and shows
+  `MH2103A / needed`; flash one of the other builds then.
+- **Which chip is it?** `bluepill-id` tells (see "Hardware assumptions to
+  check").
+
+The interrupts use the priorities 0, 2 and 4, in every build: chips with 3
+priority bits instead of 4 ignore the lowest one, so 0 and 1 would be the
+same.
+
 The gain is the capture resolution, which matters once the qErr
 correction has removed the receiver's sawtooth. Simulation (host test
 `test_qerr`, closed loop, one seed, T = 300 s; sd of the true time error
@@ -886,9 +916,9 @@ without → with qErr correction; see "Limits" in the qErr section):
 | 333 s | 1.17 → 1.21 ns (correction stays off) | 1.37 → 0.82 ns |
 
 The time constants, the 16-bit phase arithmetic and the PPS offset follow
-the clock; the 32-bit timebase wraps every 43 s instead of 61 s (only
-differences are used). A calibration does not depend on the clock (K is
-measured per PWM step), but switching between the builds keeps the
+the clock; the 32-bit timebase wraps every 61 s at 70 MHz, 43 s at 100 MHz
+and 21 s at 200 MHz (only differences are used). A calibration does not
+depend on the clock (K is measured per PWM step), but switching between the builds keeps the
 settings, so a recalibration is not needed.
 
 ## Bluepill pin usage
@@ -1012,7 +1042,8 @@ changed or other firmware is run:
    should blink at 0.5 Hz (it toggles with each PPS output edge).
 2. Scope: PB1 (PPS out) 100 ms pulses at 1 Hz (both edges on the timer
    tick, so the width is exact; other widths with `PPS out`); PA9 PWM ~1.07 kHz
-   (1.53 kHz in the 100 MHz build), swinging 0–5 V (open-drain with the
+   (1.53 kHz in the 100 MHz and 3.05 kHz in the 200 MHz build), swinging
+   0–5 V (open-drain with the
    board's pull-up).
 3. With GPS: "GPS ok" after the fix, then "Cal C..." – watch the `EFC` screen
    change during calibration.
@@ -1037,7 +1068,8 @@ changed or other firmware is run:
     period before the 10 MHz edge (setup and hold margins of roughly
     40–50 ns). The remainder stays below the 100 ns lock threshold.
   - Phase steps of the timescale (acquisition) in whole 10 MHz periods:
-    7 ticks at 70 MHz, 10 at 100 MHz. Any other step moves the 10 MHz
+    7 ticks at 70 MHz, 10 at 100 MHz, 20 at 200 MHz. Any other
+    step moves the 10 MHz
     edges within the tick grid.
   - Where the 10 MHz edges lie in the tick grid is unknown after every
     power-up: the system clock is the PLL's multiple of the 10 MHz, so

@@ -853,7 +853,8 @@ static void handle_host_line(const char *line) {
 // and wait for the OCXO. Once its clock is back and stable: at start-up,
 // return with the HSE running and how it runs; lost while running, restart,
 // as timers and baud rates were set up for the PLL clock. `start` is how the
-// clock start failed (CLOCK_NONE also when it was lost while running).
+// clock start failed (CLOCK_NONE also when it was lost while running). On a
+// chip that this build does not support (CLOCK_CHIP) it never returns.
 static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
   if (!at_startup) {
     system_clock_note_lost();
@@ -862,8 +863,9 @@ static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
   board_gps_lock(0);
   board_freq_lock(0);
   app.mode = MODE_NO_CLOCK;
-  app.clock_wait = at_startup;
+  app.clock_wait = at_startup && start != CLOCK_CHIP;
   app.clock_wrong = start == CLOCK_WRONG;
+  app.clock_chip = start == CLOCK_CHIP;
   app.clock_unstable = !at_startup && system_clock_unusable();
   ui_init();
   uint32_t hse_ok_ms = 0;
@@ -877,6 +879,10 @@ static clock_start_t no_clock_loop(bool at_startup, clock_start_t start) {
     waited_ms += 100u;
     if (waited_ms >= HSE_START_MS) {
       app.clock_wait = false;
+    }
+    if (app.clock_chip) {
+      // Only another build or another chip helps
+      continue;
     }
     if (app.clock_unstable) {
       // Restarting at once would only fail again

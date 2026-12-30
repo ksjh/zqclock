@@ -21,7 +21,8 @@
  *   power-up, while a cold OCXO starts; "NO 10MHz / HSE 8.0M" with the
  *   measured frequency, or "HSE ?", if it runs in crystal mode, but not on
  *   the OCXO's 10 MHz; "10MHz / unstable" if it drops out again soon
- *   after every start).
+ *   after every start). The 200 MHz build shows "MH2103A / needed" on any
+ *   other chip.
  *
  * Screen names: Time, Date, Lock, Freq, EFC, Phase, qErr, GPS, Systems,
  *   Signals, Diag, Lat, Lon, Locator, Alt, Cal, Version, Unit ID.

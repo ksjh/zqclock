@@ -214,7 +214,7 @@ worth trying when the unit never locks although the GPS is fine. It does
 not help with `HI`/`LO` on the EFC screen: the PWM range is exhausted,
 which a new calibration only confirms (`E3`). It is not needed after a
 firmware update that keeps the settings, nor when switching between the
-70 MHz and 100 MHz builds. Over the host port: `$ZQCMD,RECAL`, see
+70, 100 and 200 MHz builds. Over the host port: `$ZQCMD,RECAL`, see
 "Commands on the host port" in `doc/firmware.md`.
 
 How exact the calibration has to be: the loop computes its gains from K,
@@ -292,6 +292,7 @@ save settings and calibration first (see "Changing the Bluepill").
 | `NO 10MHz / OCXO?` | no 10 MHz at OSC_IN: OCXO supply, wiring (README, "OCXO wiring") |
 | `10MHz / unstable` | the 10 MHz drops out again within a minute of every start, usually in crystal mode with the factory wiring: move the OCXO wire to OSC_IN (README, "OCXO wiring"); the unit tries again every 10 min |
 | `NO 10MHz / HSE 8.0M` | the clock runs in crystal mode at the frequency shown (`HSE ?`: could not be measured); at 8 MHz the OCXO does not get through the 8 MHz crystal (factory wiring): OCXO supply, or move the wire to OSC_IN (README, "OCXO wiring") |
+| `MH2103A / needed` | the 200 MHz build on a chip that cannot run it: flash the 70 or 100 MHz build ("System clock" in `doc/firmware.md`) |
 | Stays at `NoFix` | antenna, receiver, or a baud rate mismatch (the firmware searches by itself; see "Receiver baud rate" in `doc/firmware.md`) |
 | `No PPS` with a fix | PPS not reaching PA8 (receiver without PPS output, wrong level) |
 | Calibration error `E2` | the EFC has no effect: PA9 pull-up missing (see "Hardware assumptions to check") |

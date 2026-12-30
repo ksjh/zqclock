@@ -10,9 +10,9 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    - name: Build and run host tests (70 and 100 MHz system clock)
+    - name: Build and run host tests (70, 100 and 200 MHz system clock)
       run: |
-        for mhz in 70 100; do
+        for mhz in 70 100 200; do
           cmake -S test -B build-test-$mhz -DZQ_SYSCLK_MHZ=$mhz
           cmake --build build-test-$mhz
           ctest --test-dir build-test-$mhz --output-on-failure
@@ -39,17 +39,18 @@ jobs:
     steps:
     - uses: actions/checkout@v7
 
-    - name: Build with PlatformIO (70 and 100 MHz)
+    - name: Build with PlatformIO (70, 100 and 200 MHz)
       run: |
         pip install platformio
-        pio run -v -e zqclock -e zqclock-100mhz > pio.log 2>&1 || { cat pio.log; exit 1; }
+        pio run -v -e zqclock -e zqclock-100mhz -e zqclock-200mhz > pio.log 2>&1 || { cat pio.log; exit 1; }
         # the compiler and linker command lines, and the sizes
         grep -m1 -E 'ui\.c\s*$' pio.log || true
         grep -m1 -E 'zqclock\.elf ' pio.log || true
         grep -E '^(RAM|Flash):' pio.log || true
         ls -l .pio/build/*/*.bin
-        # the two system clocks must give different images
+        # the system clocks must give different images
         ! cmp -s .pio/build/zqclock/zqclock.bin .pio/build/zqclock-100mhz/zqclock-100mhz.bin
+        ! cmp -s .pio/build/zqclock-100mhz/zqclock-100mhz.bin .pio/build/zqclock-200mhz/zqclock-200mhz.bin
 
   firmware:
     runs-on: ubuntu-latest
@@ -60,7 +61,7 @@ jobs:
       with:
         release: 'latest'
 
-    - name: Build firmware (70 MHz default, 100 MHz option)
+    - name: Build firmware (70 MHz default, 100 and 200 MHz options)
       run: |
         cmake -B build -DCMAKE_BUILD_TYPE=Release
         cmake --build build
@@ -68,6 +69,9 @@ jobs:
         cmake -B build-100 -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=100
         cmake --build build-100
         arm-none-eabi-size build-100/zqclock-100mhz.elf
+        cmake -B build-200 -DCMAKE_BUILD_TYPE=Release -DZQ_SYSCLK_MHZ=200
+        cmake --build build-200
+        arm-none-eabi-size build-200/zqclock-200mhz.elf
 
     - uses: actions/upload-artifact@v7
       with:
@@ -77,3 +81,5 @@ jobs:
           build/zqclock.bin
           build-100/zqclock-100mhz.elf
           build-100/zqclock-100mhz.bin
+          build-200/zqclock-200mhz.elf
+          build-200/zqclock-200mhz.bin

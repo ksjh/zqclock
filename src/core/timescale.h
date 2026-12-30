@@ -1,11 +1,12 @@
 /*
  * Arithmetic of the local timescale on a tick counter at the system clock
- * (core/clock.h: 70 MHz, or 100 MHz as a build option).
+ * (core/clock.h: 70 MHz, or 100 or 200 MHz as a build option).
  *
  * Phase from 16-bit captures: between two GPS PPS captures exactly
  * k * f + d ticks pass, where d is the phase change (|d| << 2^15 for any
- * usable oscillator: 32767 ticks are 468 us at 70 MHz, 328 us at 100 MHz).
- * With m = f mod 2^16 (7552 at 70 MHz, 57600 at 100 MHz),
+ * usable oscillator: 32767 ticks are 468 us at 70 MHz, 328 us at 100 MHz,
+ * 164 us at 200 MHz).
+ * With m = f mod 2^16 (7552 at 70 MHz, 57600 at 100 MHz, 49664 at 200 MHz),
  * d = int16(cap - prev - k * m). This needs no
  * overflow counting and no interrupt latency guarantee: the capture
  * register holds the value until it is read, so the interrupt may run late,
@@ -27,15 +28,16 @@
 
 #define TS_TICKS_PER_SECOND ZQ_SYSCLK_HZ
 // Beyond this gap d could exceed the 16-bit range at 1 ppm (468 s at
-// 70 MHz, 328 s at 100 MHz, with some margin)
-#define TS_MAX_GAP_S (ZQ_SYSCLK_MHZ == 70 ? 400 : 280)
+// 70 MHz, 328 s at 100 MHz, 164 s at 200 MHz), with some margin: 400 s,
+// 280 s and 140 s
+#define TS_MAX_GAP_S (28000 / ZQ_SYSCLK_MHZ)
 #define TS_MISMATCH_LIMIT 3
 
 // Phase change in ticks between two captures `seconds` apart.
 int32_t ts_phase_delta(uint16_t cap, uint16_t prev_cap, uint32_t seconds);
 
 // Conversions; 1 tick = 1e6 / f[MHz] ps (14285.714 ps at 70 MHz, 10000 ps
-// at 100 MHz), rounded
+// at 100 MHz, 5000 ps at 200 MHz), rounded
 int64_t ts_ticks_to_ps(int64_t ticks);
 int64_t ts_ps_to_ticks(int64_t ps);
 
@@ -85,8 +87,9 @@ void ts_tracker_step(ts_tracker_t *t, int64_t step_ticks);
  * driver waits until TIM3 has passed TS_ARM_MIN before loading `compare`,
  * so the match happens in the following period.
  */
-// ticks, 58 us: more than the worst interrupt latency outside flash writes
-#define TS_ARM_MIN 4096
+// ticks: 58 us at 70 MHz, 41 us at 100 and 200 MHz, more than the worst
+// interrupt latency outside flash writes
+#define TS_ARM_MIN (ZQ_SYSCLK_MHZ > 100 ? 8192 : 4096)
 
 typedef struct {
   uint16_t wrap;

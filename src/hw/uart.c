@@ -72,7 +72,7 @@ void uart_init(uart_port_t port, uint32_t baud) {
   NVIC_ClearPendingIRQ(irq);
   p->rx_dma->CCR =
       DMA_CCR_MINC | DMA_CCR_CIRC | DMA_CCR_HTIE | DMA_CCR_TCIE | DMA_CCR_EN;
-  NVIC_SetPriority(irq, 3);
+  NVIC_SetPriority(irq, 4);
   NVIC_EnableIRQ(irq);
 
   // TX: memory -> peripheral, configured per transfer

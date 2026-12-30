@@ -194,7 +194,7 @@ with:
   done when (e.g. when the unit was switched on);
 - a photo of the OCXO's label, and the receiver used (internal ATGM336H
   or NEO-6M, or which external one) and where the antenna is;
-- the firmware build (70 MHz or 100 MHz; the CSV also shows it), and any
+- the firmware build (70, 100 or 200 MHz; the CSV also shows it), and any
   modifications of the unit;
 - the room conditions (heated room, workshop, outdoors) if known.
 

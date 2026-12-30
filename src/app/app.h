@@ -30,6 +30,8 @@ typedef struct {
   bool clock_wrong;
   // MODE_NO_CLOCK: the 10 MHz drops out again soon after every start
   bool clock_unstable;
+  // MODE_NO_CLOCK: the 200 MHz build on a chip that cannot run it
+  bool clock_chip;
   // HSE in crystal mode, through the 8 MHz crystal (factory wiring),
   // instead of bypass
   bool clock_crystal;

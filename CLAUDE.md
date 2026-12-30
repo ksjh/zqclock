@@ -2,13 +2,14 @@
 
 Firmware for the BH3SAP GPSDO (STM32F103, 10 MHz OCXO), CMSIS headers and
 own drivers, no vendor HAL. Hardware-independent code in `src/core` is
-tested on the host; the firmware builds for 70 MHz (default) and 100 MHz.
+tested on the host; the firmware builds for 70 MHz (default), 100 MHz
+and 200 MHz (only for chips of the MH2103A family).
 
 ## Build and test
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
-for mhz in 70 100; do
+for mhz in 70 100 200; do
   cmake -S test -B build-test-$mhz -DZQ_SYSCLK_MHZ=$mhz
   cmake --build build-test-$mhz && ctest --test-dir build-test-$mhz
 done
@@ -22,7 +23,7 @@ must stay free of warnings. `platformio.ini` is a second build of the same
 sources for PlatformIO users (CI job `platformio`): it picks up new files in
 `src/` by itself. A new compile flag or option has to go into both
 `cmake/gcc-arm-none-eabi.cmake` and `platformio.ini`. Every change to
-`src/core` comes with host tests; tests must pass for both system clocks.
+`src/core` comes with host tests; tests must pass for all system clocks.
 
 ## Code style
 
