@@ -1,5 +1,7 @@
 # Characterising a unit's OCXO
 
+# Warning: This project was written largely by an AI. Its code, documentation, simulations and analyses have not been independently verified, and a 48-hour measurement contradicted key design assumptions. Do not rely on any of it.
+
 The BH3SAP GPSDO has been built with several OCXOs (Isotemp 143-141 in
 early units, Bowei OX256B in later ones, and others), and the firmware has
 so far been tuned against a simulation model of one OCXO. Logs from real
