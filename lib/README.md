@@ -1,5 +1,7 @@
 # Third-party files
 
+# Warning: This project was written largely by an AI. Its code, documentation, simulations and analyses have not been independently verified, and a 48-hour measurement contradicted key design assumptions. Do not rely on any of it.
+
 Only what the firmware needs, unmodified:
 
 | Path | Origin | License |
