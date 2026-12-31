@@ -1,5 +1,7 @@
 # Operating zqclock
 
+# Warning: This project was written largely by an AI. Its code, documentation, simulations and analyses have not been independently verified, and a 48-hour measurement contradicted key design assumptions. Do not rely on any of it.
+
 What happens after the firmware is flashed and each time the unit is
 switched on, what the GPS and PPS have to deliver, how long to wait, and
 when the outputs can be used. The reference for the screens, menu and
