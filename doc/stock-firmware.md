@@ -1,5 +1,7 @@
 # Stock firmware
 
+# Warning: This project was written largely by an AI. Its code, documentation, simulations and analyses have not been independently verified, and a 48-hour measurement contradicted key design assumptions. Do not rely on any of it.
+
 How the firmware the BH3SAP GPSDO ships with works, and what it
 configures, as far as it matters for zqclock. zqclock contains no code
 from the stock firmware: the analysis served to learn how the hardware is
