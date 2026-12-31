@@ -1,5 +1,7 @@
 # zqclock PI loop vs. other firmware for this GPSDO
 
+# Warning: This project was written largely by an AI. Its code, documentation, simulations and analyses have not been independently verified, and a 48-hour measurement contradicted key design assumptions. Do not rely on any of it.
+
 A simulation comparison (December 2026): zqclock's calibration and PI loop
 against the three correction algorithms of the earlier alternative
 firmware (fredzo's fork as in `ksjh/gpsdo-fw`: "Eric-H", its default, plus
