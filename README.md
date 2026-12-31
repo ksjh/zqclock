@@ -1,6 +1,7 @@
 # zqclock
 
-⚠️ Do not use this firmware.
+# ⚠️ Do not use this firmware.
+
 This is a failed experiment in AI-generated firmware, kept as a cautionary example. The code was written by Claude (Anthropic). It contains fundamental logic errors, and its control loop does not work reliably. Do not flash it, and do not use it as a basis for your own work.
 
 Open firmware for the BH3SAP GPSDO, the GPS-disciplined 10 MHz OCXO built
