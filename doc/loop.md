@@ -1,5 +1,7 @@
 # The control loop
 
+# Warning: This project was written largely by an AI. Its code, documentation, simulations and analyses have not been independently verified, and a 48-hour measurement contradicted key design assumptions. Do not rely on any of it.
+
 How zqclock steers the OCXO to the GPS, from the PPS capture to the EFC
 voltage, with every parameter and the reason for its value. The stages as
 the user sees them are in `doc/operation.md`, the simulated figures in
