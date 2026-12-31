@@ -1,5 +1,7 @@
 # zqclock firmware: architecture and operation
 
+# Warning: This project was written largely by an AI. Its code, documentation, simulations and analyses have not been independently verified, and a 48-hour measurement contradicted key design assumptions. Do not rely on any of it.
+
 Built on CMSIS headers and own drivers, without the STM32 HAL.
 **Partially tested, not fully verified**: what has been tested on hardware
 and what is open is listed in [issue #7](https://github.com/ksjh/zqclock/issues/7); see also "First test" below.
