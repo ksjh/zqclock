@@ -192,6 +192,20 @@ def command(text: str) -> bytes:
     return ("$%s*%s\r\n" % (body, checksum(body))).encode("ascii")
 
 
+# More than any line at the right rate (NMEA: 82)
+LINE_MAX = 256
+
+
+class LineLimit:
+    """Mix-in for a serial port: readline() returns after LINE_MAX bytes at the
+    latest. The port's timeout only ends it after a pause in the data. A port
+    faster than the unit receives no line end at all, so without the limit
+    readline() would block for as long as the unit sends."""
+
+    def readline(self, size=LINE_MAX):
+        return super().readline(size)
+
+
 def read_sentences(port, wanted, timeout_s):
     """Reads lines until every text id in `wanted` (a dict id -> number of
     parts) has been seen; returns {id: merged values} or None on timeout."""
@@ -1034,7 +1048,7 @@ def selftest() -> int:
           and id_query() == b"$CCZQQ,TXT*%s\r\n" % checksum("CCZQQ,TXT").encode()
           and command("LOOP,MANUAL") == b"$ZQCMD,LOOP,MANUAL*%s\r\n" % checksum("ZQCMD,LOOP,MANUAL").encode())
     print("selftest", "OK" if ok else "FAILED", records)
-    return ((0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_list() | selftest_baud() | selftest_sweep() | selftest_settings()
+    return ((0 if ok else 1) | selftest_evaluate() | selftest_command() | selftest_list() | selftest_line_limit() | selftest_baud() | selftest_sweep() | selftest_settings()
             | selftest_calibration() | selftest_plan() | zqclock_receiver.selftest())
 
 
@@ -1187,6 +1201,43 @@ class FakeUnit:
 
     def reset_input_buffer(self):
         self.out = []
+
+
+def selftest_line_limit() -> int:
+    import io
+
+    class Endless(io.RawIOBase):
+        # A unit at 9600 seen at 115200: data without pause or line end
+        count = 0
+
+        def readable(self):
+            return True
+
+        def readinto(self, b):
+            self.count += len(b)
+            if self.count > 100 * LINE_MAX:
+                raise RuntimeError("readline does not return")
+            b[:] = b"\x80" * len(b)
+            return len(b)
+
+    class Port(LineLimit, Endless):
+        baudrate = 115200
+
+        def reset_input_buffer(self):
+            pass
+
+        def write(self, data):
+            return len(data)
+
+    port = Port()
+    checks = {"line limit": len(port.readline()) == LINE_MAX,
+              "timeout holds": read_sentences(port, {90: 1}, 0.0) is None}
+    failed = [k for k, ok in checks.items() if not ok]
+    if failed:
+        print("selftest line limit FAILED:", failed)
+        return 1
+    print("selftest line limit OK")
+    return 0
 
 
 def selftest_baud() -> int:
@@ -1645,8 +1696,11 @@ def main() -> int:
 
     import serial  # pyserial
 
+    class Port(LineLimit, serial.Serial):
+        pass
+
     def open_port(timeout_s):
-        port = serial.Serial(args.port, 9600 if args.baud == "auto" else args.baud, timeout=timeout_s)
+        port = Port(args.port, 9600 if args.baud == "auto" else args.baud, timeout=timeout_s)
         if args.baud == "auto":
             port.timeout = 0.5
             rate = find_baud(port)
